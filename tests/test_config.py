@@ -134,6 +134,14 @@ class ProviderResolutionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "--base-url"):
             self.parse("--provider", "openai-compatible", "--model", "m")
 
+    def test_the_project_model_is_the_default(self):
+        # Felix chose Claude Haiku 5.5 through the Anthropic API on 7 Oct 2026.
+        clean = {key: value for key, value in os.environ.items() if not key.startswith("GUI_AGENT_")}
+        with patch.dict(os.environ, clean, clear=True):
+            args = self.parse()
+        self.assertEqual((args.provider, args.model), ("anthropic", "claude-haiku-5-5"))
+        self.assertEqual(runner.execution_config(args)["base_url"], "https://api.anthropic.com")
+
     def test_provider_model_and_url_defaults_come_from_the_environment(self):
         env = {
             "GUI_AGENT_PROVIDER": "vllm",

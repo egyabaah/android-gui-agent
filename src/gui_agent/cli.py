@@ -28,11 +28,12 @@ def add_experiment_options(parser):
     parser.add_argument(
         "--manifest-sha256", help="Expected byte hash; defaults to original manifest .sha256 sidecar."
     )
-    # Defaults may come from the environment or .env (GUI_AGENT_PROVIDER/MODEL/BASE_URL).
+    # The project model (Claude Haiku 5.5) is the default; the environment or .env may
+    # override it (GUI_AGENT_PROVIDER/MODEL/BASE_URL).
     parser.add_argument(
-        "--provider", choices=sorted(PRESETS), default=os.environ.get("GUI_AGENT_PROVIDER", "openai")
+        "--provider", choices=sorted(PRESETS), default=os.environ.get("GUI_AGENT_PROVIDER", "anthropic")
     )
-    parser.add_argument("--model", default=os.environ.get("GUI_AGENT_MODEL", "gpt-6.1-sol"))
+    parser.add_argument("--model", default=os.environ.get("GUI_AGENT_MODEL", "claude-haiku-5-5"))
     parser.add_argument("--base-url", default=os.environ.get("GUI_AGENT_BASE_URL"))
     parser.add_argument("--api-key-env", help="Environment variable name, never the credential itself.")
     parser.add_argument(

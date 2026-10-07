@@ -13,7 +13,7 @@ privately and are not redistributed here.
 | One GUI agent exposing `step()` | `src/gui_agent/agent.py` (`GuiAgent.step`) | done |
 | Three tasks covering the three difficulty rows | [tasks](#tasks) | done |
 | Three recorded, evaluated runs per task | final collection, 18 episodes | pending |
-| The exact model is named | frozen configuration and `docs/model-card.md` | pending (model choice) |
+| The exact model is named | Claude Haiku 5.5 (`claude-haiku-5-5`); frozen configuration and `docs/model-card.md` | chosen; probe and freeze pending |
 | Working implementation and a demo | [development runs](#development-runs-so-far) on all three tasks, fully recorded; demo clip | partly done |
 | A run-log row per run, with failure classes | `gui-agent report` → `results/run-log.md` | tooling done; rows pending |
 | At least one genuine failure analysed | dev runs: rejected actions, never claiming done, the Markor file-name loop; final failures | partly done |
@@ -51,7 +51,8 @@ every case.
    Then materialize the final task parameters once:
 
    ```bash
-   gui-agent freeze data/final_inputs.json --phase final --provider <p> --model <m> [same flags as the run]
+   gui-agent freeze data/final_inputs.json --phase final \
+     --provider anthropic --model claude-haiku-5-5 [same flags as the run]
    ```
 
    This writes `data/final_inputs.json` and its `.sha256` digest, and both are committed.
@@ -61,8 +62,8 @@ every case.
    case and variant:
 
    ```bash
-   gui-agent run --phase final --manifest data/final_inputs.json --provider <p> --model <m> \
-     --emulator-only --allow-task-data-reset
+   gui-agent run --phase final --manifest data/final_inputs.json \
+     --provider anthropic --model claude-haiku-5-5 --emulator-only --allow-task-data-reset
    ```
 
    Which variant runs first alternates across pairs: 5 pairs start with one variant and 4 with
@@ -103,17 +104,21 @@ task. Improvement claims then cover that task only.
 
 ## Model choice
 
-1. **Smoke.** `gui-agent doctor --probe` on every candidate with a key: does it answer with a
-   valid action, how fast, and under which returned model ID?
-2. **Pilot.** The Contacts development case (baseline, seed 101) on the two strongest passing
-   models plus HyperQwen. They are ranked first by verified completion, then by invalid and
-   false-done actions, then by wall time.
-3. **Gate.** Felix confirms the model. It is recorded in `docs/model-card.md` and frozen.
-   The model never changes between variants or after final results have been seen.
+Felix chose **Claude Haiku 5.5** (`claude-haiku-5-5`, Anthropic Messages API) on 7 Oct 2026.
+Development ran on a local Qwen3.8-27B, which the final study does not use. Before the freeze:
+
+1. **Probe.** `gui-agent doctor --probe` sends one real request. It shows whether the API
+   accepts our request (screenshot plus strict JSON schema), how fast it answers and which
+   model ID comes back.
+2. **Development runs.** Seed 101 of all three tasks on both variants, end to end on the
+   emulator, with the same code and flags as the final runs.
+3. **Freeze.** The configuration is frozen with the final inputs and recorded in
+   `docs/model-card.md`. The model never changes between variants or after final results have
+   been seen.
 
 ## Development runs (so far)
 
-All runs used HyperQwen (`qwen3.8-27b`) on the baseline variant and development seeds. The
+All runs used a local Qwen3.8-27B (`qwen3.8-27b` on vLLM), the baseline variant and development seeds. The
 numbers come from `gui-agent report`. Runs on the same task and seed had identical task
 parameters (same parameter hash).
 

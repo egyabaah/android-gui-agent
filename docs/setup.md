@@ -33,7 +33,8 @@ gui-agent --help
 cp .env.example .env    # PowerShell: Copy-Item .env.example .env
 ```
 
-Fill in only the providers you use. `.env` is gitignored. `gui-agent` loads it from the current
+Fill in only the providers you use. The project model, Claude Haiku 5.5, needs
+`ANTHROPIC_API_KEY`. `.env` is gitignored. `gui-agent` loads it from the current
 directory at start-up, and real environment variables win over it. Key values are never printed
 and never written to run outputs: runs record the variable name only. `doctor` shows whether
 the configured key is set and `doctor --probe` checks that it works. Which flag selects which
@@ -111,11 +112,14 @@ an ASCII apostrophe, but API 33 shows "Don’t allow", so the prompt would other
 ```bash
 cd agentic-ai-group-project
 export PATH="$HOME/.local/share/androidworld/venv/bin:$PATH"
-gui-agent doctor --live --probe --provider openai --model gpt-6.1-sol
+gui-agent doctor --live --probe
 gui-agent run --phase development --tasks ContactsAddContact --trials 1 --variants baseline \
-  --provider openai --model gpt-6.1-sol --emulator-only --allow-task-data-reset
+  --emulator-only --allow-task-data-reset
 gui-agent report runs/<collection-id> --output-dir runs/<collection-id>/report
 ```
+
+- Without `--provider` and `--model`, every command uses the project model: Claude Haiku 5.5
+  (`anthropic`, `claude-haiku-5-5`), which needs `ANTHROPIC_API_KEY` in `.env`.
 
 - `doctor` prints a fix for every failed check.
 - `--emulator-only --allow-task-data-reset` acknowledges that AndroidWorld resets the task apps'

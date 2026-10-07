@@ -1,5 +1,8 @@
 # Model providers
 
+The project model is Claude Haiku 5.5: `--provider anthropic --model claude-haiku-5-5`, the
+CLI default. The other presets stay available for comparison.
+
 `--provider` picks a preset: an API protocol, a default endpoint, a key variable and a
 structured-output mode. Flags override any of these. All resolved values are frozen into every
 run's configuration, together with the exact model ID.
@@ -19,24 +22,22 @@ run's configuration, together with the exact model ID.
 | `anthropic-compatible` | Anthropic Messages (SDK) | required (no `/v1`) | `--api-key-env` if any | `tool` |
 
 `GUI_AGENT_PROVIDER`, `GUI_AGENT_MODEL` and `GUI_AGENT_BASE_URL` (in the environment or `.env`)
-set the defaults for `--provider`, `--model` and `--base-url`.
+override the defaults for `--provider`, `--model` and `--base-url`.
 
 ## Examples
 
 ```bash
+gui-agent doctor --probe                       # the project model, claude-haiku-5-5
 gui-agent doctor --probe --provider openai     --model gpt-6.1-sol
-gui-agent doctor --probe --provider anthropic  --model claude-opus-5-5 --reasoning-effort low
 gui-agent doctor --probe --provider gemini     --model gemini-3.8-flash
 gui-agent doctor --probe --provider openrouter --model openai/gpt-6.1-sol
 gui-agent doctor --probe --provider deepseek   --model deepseek-chat
 gui-agent doctor --probe --provider opencode   --model kimi-k3
-gui-agent doctor --probe --provider vllm       --model qwen3.8-27b --base-url http://192.168.0.122:8000/v1
+gui-agent doctor --probe --provider vllm       --model <served model> --base-url http://<host>:8000/v1
 gui-agent doctor --probe --provider ollama     --model <name from `ollama list`>
 ```
 
-Model IDs change. Use the exact ID from your provider's model list; the names above are the
-ones we tried. The `vllm` line is HyperQwen, a Qwen3.8-27B (W4A16) server on our LAN. It is
-reachable from the LAN only.
+Model IDs change. Use the exact ID from your provider's model list.
 
 ## Structured output
 
@@ -85,9 +86,9 @@ next mode to try.
   Anything else stops the episode as a provider error. Each step records which rule matched
   (`identity_match`).
 
-## Smoke matrix
+## Probe evidence
 
-Run the probe once per candidate. Each run saves its evidence as
-`runs/doctor/probe-<provider>-<time>.json` (gitignored): the request configuration, latency,
-returned model, usage and the raw reply. The results go into
-`docs/model-card.md` once the model is chosen. The procedure is in [evaluation.md](evaluation.md#model-choice).
+Each `doctor --probe` saves its evidence as `runs/doctor/probe-<provider>-<time>.json`
+(gitignored): the request configuration, latency, returned model, usage and the raw reply. The
+project model's probe goes into `docs/model-card.md`. The procedure is in
+[evaluation.md](evaluation.md#model-choice).

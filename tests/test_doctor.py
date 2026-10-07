@@ -54,6 +54,9 @@ def host(prepared, packages=PACKAGES):
 
 class DoctorTests(unittest.TestCase):
     def run_doctor(self, *argv, prepared=False, env=None, packages=PACKAGES):
+        # Doctor mechanics run on the stdlib OpenAI transport, whatever the project default is.
+        if "--provider" not in argv:
+            argv = ("--provider", "openai", "--model", "gpt-6.1-sol", *argv)
         with (
             host(prepared, packages),
             patch.dict(os.environ, env if env is not None else {"OPENAI_API_KEY": "k"}, clear=True),
