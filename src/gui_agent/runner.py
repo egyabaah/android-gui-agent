@@ -1,5 +1,4 @@
 """Por defecto crea un plan con resultados null. --execute usa SOLO un emulador dedicado."""
-import argparse
 import copy
 from datetime import datetime, timezone
 import hashlib
@@ -17,108 +16,10 @@ import uuid
 from .agent import GuiAgent, evaluate_episode
 from .tasks import TASKS, VARIANTS, make_plan, resolve_tasks
 from .supervisor import atomic_json, append_event, ExclusiveEmulatorLock, PhaseMonitor, supervise, write_csv
+from .device import (Recorder, environment_metadata, find_adb, find_avd_directory,
+                     recover_recording, require_console_recording, require_emulator)
 
 PACKAGE = Path(__file__).resolve().parent
-
-
-def find_adb(explicit=None):
-    candidates = [explicit, shutil.which("adb"),
-                  str(Path.home()/"AppData/Local/Android/Sdk/platform-tools/adb.exe"),
-                  str(Path.home()/"Android/Sdk/platform-tools/adb"),
-                  str(Path.home()/"Library/Android/sdk/platform-tools/adb")]
-    for path in candidates:
-        if path and Path(path).is_file():
-            return str(Path(path).resolve())
-    raise RuntimeError("Falta adb. Sigue INSTALACION_Y_EJECUCION.md; no se instala automáticamente.")
-
-
-def require_emulator(adb, console_port, expected_avd):
-    if not expected_avd or not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", expected_avd):
-        raise ValueError("Indica --avd-name con el nombre exacto del AVD descartable que has creado.")
-    if console_port < 5554 or console_port > 5682 or console_port % 2:
-        raise ValueError("Puerto de consola de emulador inválido.")
-    serial = f"emulator-{console_port}"
-    check = subprocess.run([adb, "-s", serial, "get-state"], capture_output=True, text=True, timeout=10)
-    if check.returncode or check.stdout.strip() != "device":
-        raise RuntimeError(f"No está disponible el emulador {serial}.")
-    identity = subprocess.run([adb, "-s", serial, "emu", "avd", "name"],
-                              capture_output=True, text=True, timeout=10)
-    lines = [line.strip() for line in identity.stdout.splitlines() if line.strip() and line.strip() != "OK"]
-    if identity.returncode or lines != [expected_avd]:
-        raise RuntimeError("El nombre del AVD conectado no coincide con --avd-name; no se modificaron sus apps.")
-    return serial
-
-
-def find_avd_directory(avd_name, explicit=None):
-    """Lee la ruta declarada por el SDK; no modifica configuración ni snapshots."""
-    avd_root = Path(os.environ.get("ANDROID_AVD_HOME", str(Path.home()/".android/avd")))
-    candidate = Path(explicit) if explicit else avd_root / (avd_name + ".avd")
-    descriptor = avd_root / (avd_name + ".ini")
-    if not explicit and descriptor.is_file():
-        for line in descriptor.read_text(encoding="utf-8").splitlines():
-            if line.startswith("path="):
-                candidate = Path(line.partition("=")[2])
-                break
-    candidate = candidate.expanduser().resolve()
-    if not candidate.is_dir() or not (candidate / "config.ini").is_file():
-        raise RuntimeError("No se localiza el directorio del AVD para recoger el vídeo; usa --avd-directory.")
-    return candidate
-
-
-class Recorder:
-    """Consola WebM con límite solicitado explícito; duración real requiere prueba.
-
-    Requiere una versión del emulador que soporte `emu screenrecord`. El vídeo
-    se conserva en console_out y se copia; su integridad se revisa manualmente.
-    """
-    def __init__(self, adb, serial, run_dir, avd_directory=None):
-        if not re.fullmatch(r"emulator-\d+", serial):
-            raise ValueError("No se permiten dispositivos físicos.")
-        self.adb, self.serial, self.run_dir = adb, serial, Path(run_dir)
-        self.file_name = "agentic_tum_" + uuid.uuid4().hex + ".webm"
-        self.output_path = (self.run_dir / self.file_name).resolve()
-        self.avd_directory = Path(avd_directory) if avd_directory else None
-        self.started, self.start_time = False, None
-        self.start_attempted, self.stop_acknowledged = False, False
-
-    def command(self, operation):
-        options = ["--time-limit", "14400"] if operation == "start" else []
-        result = subprocess.run([self.adb, "-s", self.serial, "emu", "screenrecord", operation,
-                                 *options, str(self.output_path)],
-                                capture_output=True, text=True, timeout=15)
-        with (self.run_dir / "recording_command.log").open("a", encoding="utf-8") as handle:
-            handle.write(operation + "\n" + result.stdout + result.stderr + "\n")
-        ok = result.returncode == 0 and "OK" in result.stdout.splitlines() and "KO:" not in result.stdout
-        return ok, result
-
-    def start(self):
-        if self.avd_directory is None:
-            raise RuntimeError("Falta la ruta del AVD; no se inicia una grabación imposible de recoger.")
-        self.start_attempted = True
-        self.start_time = time.monotonic()
-        ok, result = self.command("start")
-        if not ok:
-            raise RuntimeError("El emulador no inició la grabación: " + result.stdout + result.stderr)
-        self.started = True
-
-    def stop(self):
-        if not self.start_attempted:
-            return {"present": False, "start_attempted": False, "stop_acknowledged": None}
-        elapsed = time.monotonic()-self.start_time
-        ok, result = self.command("stop")
-        self.stop_acknowledged = ok
-        # Recent emulators write absolute targets directly; older ones may use console_out.
-        source = self.output_path if self.output_path.is_file() else self.avd_directory / "console_out" / self.file_name
-        local = self.run_dir / "recording.webm"
-        if ok and source.is_file():
-            shutil.copyfile(source, local)
-        present = ok and local.is_file() and local.stat().st_size > 0
-        return {"present": present, "file": local.name if present else None,
-                "source_preserved": str(source), "run_seconds": elapsed,
-                "backend": "emulator_console_webm", "start_attempted": self.start_attempted,
-                "start_acknowledged": self.started, "stop_acknowledged": ok,
-                "full_episode_visually_verified": None, "visual_review": "pending",
-                "error": (result.stdout + result.stderr).strip() if not present else None}
 
 
 def source_hash():
@@ -133,7 +34,6 @@ def collection_state(rows):
     return {"benchmark_evaluated": bool(rows) and all(r["status"] == "evaluated" for r in rows),
             "recordings_collected": bool(rows) and all((r.get("recording") or {}).get("present") for r in rows),
             "deliverables_complete": False}
-
 
 
 def execution_config(args):
@@ -412,26 +312,6 @@ def run_worker(request_path):
     return 0 if row["cleanup_status"] in {"complete", "not_needed"} and row["recorder_stop_confirmed"] else 2
 
 
-def recover_recording(adb, serial, run_dir, avd_directory):
-    """Best-effort stop/copy after a killed worker; never label it complete."""
-    state_path = run_dir / "recording_state.json"
-    if not state_path.is_file():
-        return {"present": False, "visual_review": "unavailable"}
-    state = json.loads(state_path.read_text(encoding="utf-8"))
-    recorder = Recorder(adb, serial, run_dir, avd_directory)
-    recorder.output_path = Path(state["output_path"])
-    recorder.file_name = state["file_name"]
-    # Recorder start acknowledgement may itself have been interrupted; stop once to reconcile.
-    recorder.start_attempted, recorder.started, recorder.start_time = True, True, time.monotonic()
-    try:
-        recovered = recorder.stop()
-    except Exception as exc:
-        recovered = {"present": False, "error_type": type(exc).__name__}
-    recovered.update(visual_review="incomplete", full_episode_visually_verified=False,
-                     recovered_after_interruption=True, run_seconds=None)
-    return recovered
-
-
 def worker_environment():
     """The worker imports this exact source tree, installed or not."""
     env = dict(os.environ)
@@ -448,23 +328,6 @@ def write_collection(out, metadata, rows):
         "real_model_calls", "cleanup_status")} for row in rows])
 
 
-def environment_metadata(adb, serial):
-    """Readonly metadata for the verified disposable AVD; no personal device access."""
-    commands = {"build_fingerprint": ["shell", "getprop", "ro.build.fingerprint"],
-                "locale": ["shell", "getprop", "persist.sys.locale"],
-                "timezone": ["shell", "getprop", "persist.sys.timezone"],
-                "display_size": ["shell", "wm", "size"],
-                "display_density": ["shell", "wm", "density"],
-                "package_versions": ["shell", "pm", "list", "packages", "--show-versioncode"]}
-    metadata = {}
-    for key, command in commands.items():
-        result = subprocess.run([adb, "-s", serial, *command], capture_output=True, text=True, timeout=10)
-        if result.returncode:
-            raise RuntimeError(f"Cannot record emulator {key}; no task initialized.")
-        metadata[key] = result.stdout.strip()
-    return metadata
-
-
 def execute(args, rows):
     if not args.emulator_only or not args.allow_task_data_reset:
         raise RuntimeError("--execute requires --emulator-only and --allow-task-data-reset for the named disposable AVD.")
@@ -479,10 +342,7 @@ def execute(args, rows):
     serial = require_emulator(adb, args.console_port, args.avd_name)
     avd_directory = find_avd_directory(args.avd_name, args.avd_directory)
     platform = environment_metadata(adb, serial)
-    support = subprocess.run([adb, "-s", serial, "emu", "help", "screenrecord"],
-                             capture_output=True, text=True, timeout=10)
-    if support.returncode or "start" not in support.stdout or "stop" not in support.stdout or "KO:" in support.stdout:
-        raise RuntimeError("Emulator console recording is unavailable; no task was initialized.")
+    require_console_recording(adb, serial)
     out = (Path(args.output_dir) / uuid.uuid4().hex).resolve()
     out.mkdir(parents=True, exist_ok=False)
     frozen = freeze_document(args, rows)
@@ -518,7 +378,7 @@ def execute(args, rows):
             atomic_json(run_dir / "request.json", request)
             write_collection(out, metadata, rows)
             watchdog = supervise([sys.executable, "-B", "-m", "gui_agent",
-                                  "--worker-request", str(run_dir / "request.json")], run_dir,
+                                  "_worker", str(run_dir / "request.json")], run_dir,
                                  attempt_seconds=args.attempt_seconds, policy_seconds=args.policy_seconds,
                                  env=worker_environment())
             result_path = run_dir / "result.json"
@@ -564,99 +424,3 @@ def execute(args, rows):
     return {"metadata": metadata, "rows": rows}
 
 
-def build_parser():
-    parser = argparse.ArgumentParser(description="Option B GUI agent: plan is offline; live execution is explicit.")
-    mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--plan", action="store_true")
-    mode.add_argument("--execute", action="store_true")
-    mode.add_argument("--freeze", metavar="OUTPUT", help="Generate and save actual task params; no emulator/model calls.")
-    mode.add_argument("--worker-request", help=argparse.SUPPRESS)
-    parser.add_argument("--tasks", help="Comma-separated task IDs; defaults to accepted trio B.")
-    parser.add_argument("--trials", help="Comma-separated trial IDs, e.g. 1 or 1,2,3.")
-    parser.add_argument("--variants", help="baseline,evidence_state or either one.")
-    parser.add_argument("--phase", choices=["development", "final"], default="development")
-    parser.add_argument("--manifest", help="Frozen materialized input manifest required for final execution.")
-    parser.add_argument("--manifest-sha256", help="Expected byte hash; defaults to original manifest .sha256 sidecar.")
-    parser.add_argument("--provider", choices=["openai", "compatible", "ollama"], default="openai")
-    parser.add_argument("--model", default="gpt-6.1-sol")
-    parser.add_argument("--base-url")
-    parser.add_argument("--api-key-env", help="Environment variable name, never the credential itself.")
-    parser.add_argument("--expected-returned-model", help="Explicit returned identity for a provider alias/snapshot.")
-    parser.add_argument("--allow-insecure-http", action="store_true", help="Explicitly allow keyed HTTP to a trusted local endpoint.")
-    parser.add_argument("--text-only", action="store_true")
-    parser.add_argument("--max-steps", type=int, default=80)
-    parser.add_argument("--max-model-requests", type=int, default=80)
-    parser.add_argument("--max-ui-actions", type=int, default=60)
-    parser.add_argument("--policy-seconds", type=float, default=900)
-    parser.add_argument("--attempt-seconds", type=float, default=1500)
-    parser.add_argument("--request-timeout", type=float, default=60)
-    parser.add_argument("--request-margin-seconds", type=float, default=15,
-                        help="Watchdog slack after the client request timeout.")
-    parser.add_argument("--observe-seconds", type=float, default=10, help="Screen observation deadline.")
-    parser.add_argument("--execute-seconds", type=float, default=15, help="UI action deadline (typing included).")
-    parser.add_argument("--emulator-only", action="store_true")
-    parser.add_argument("--allow-task-data-reset", action="store_true")
-    parser.add_argument("--avd-name")
-    parser.add_argument("--avd-directory")
-    parser.add_argument("--adb")
-    parser.add_argument("--console-port", type=int, default=5554)
-    parser.add_argument("--androidworld-revision")
-    parser.add_argument("--output-dir", default="runs", help="Collections are written here (default: ./runs).")
-    parser.add_argument("--plan-output", default=str(Path("runs") / "plan.json"))
-    parser.add_argument("--lock-dir", help="Shared directory for exclusive AVD lock; default system temp/agentic-gui-locks.")
-    return parser
-
-
-def main(argv=None):
-    parser = build_parser()
-    args = parser.parse_args(argv)
-    if args.worker_request:
-        try:
-            return run_worker(args.worker_request)
-        except (ValueError, OSError, KeyError, TypeError):
-            print("Worker rejected: missing or invalid parent authority/inputs.", file=sys.stderr)
-            return 1
-    try:
-        import math
-        for name in ("max_steps", "max_model_requests", "max_ui_actions"):
-            if not 1 <= getattr(args, name) <= 200:
-                raise ValueError(f"{name} must be 1..200.")
-        for name in ("policy_seconds", "attempt_seconds", "request_timeout", "request_margin_seconds",
-                     "observe_seconds", "execute_seconds"):
-            if not math.isfinite(getattr(args, name)) or not 0 < getattr(args, name) <= 3600:
-                raise ValueError(f"{name} must be finite, positive and at most 3600.")
-        if args.attempt_seconds <= args.policy_seconds:
-            raise ValueError("Attempt deadline must leave time for setup and teardown beyond the policy loop.")
-        if agent_time_budget(execution_config(args)) <= 0:
-            raise ValueError("policy_seconds must exceed one worst-case step (observe + request timeout "
-                             f"+ margin + execute = {step_reserve_seconds(execution_config(args)):g} s).")
-        # This constructs schema/config only. It never requires a credential or calls a provider.
-        policy_for(execution_config(args), "baseline")
-        rows = make_plan(args.model, tasks=args.tasks, trials=args.trials, variants=args.variants,
-                         phase=args.phase, provider=args.provider)
-        if args.freeze:
-            target = Path(args.freeze)
-            if target.exists() or Path(str(target) + ".sha256").exists():
-                raise ValueError("Refusing to overwrite an existing frozen manifest.")
-            types = installed_tasks(list(dict.fromkeys(row["task"] for row in rows)), args.androidworld_revision)
-            atomic_json(target, freeze_document(args, materialize(rows, types)))
-            digest = hashlib.sha256(target.read_bytes()).hexdigest()
-            Path(str(target) + ".sha256").write_text(digest + "\n", encoding="utf-8")
-            print("Frozen task inputs written; zero emulator/model calls:", target)
-            print("Original manifest SHA-256:", digest)
-            return 0
-        if not args.execute:
-            if args.manifest:
-                rows = read_manifest(args.manifest, args, rows)
-            path = atomic_json(args.plan_output, {"mode": "PLAN_NOT_EXECUTED", "configuration": execution_config(args), "rows": rows})
-            print(f"{len(rows)} pending rows; 0 model/emulator calls. {path}")
-            return 0
-        result = execute(args, rows)
-        return 0 if result["metadata"]["benchmark_evaluated"] and result["metadata"]["recordings_collected"] else 1
-    except (RuntimeError, ValueError, OSError, json.JSONDecodeError) as exc:
-        print("Execution not completed:", str(exc), file=sys.stderr)
-        return 1
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

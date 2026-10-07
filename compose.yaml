@@ -26,7 +26,7 @@ services:
       - -B
       - -m
       - gui_agent
-      - --plan
+      - plan
       - --tasks
       - ContactsAddContact
       - --trials

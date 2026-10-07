@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-from gui_agent import runner
+from gui_agent import cli, device, runner
 from gui_agent.tasks import TASKS, make_plan, resolve_tasks
 from gui_agent.agent import Observation
 
@@ -23,7 +23,7 @@ class RunnerTests(unittest.TestCase):
         return tempfile.TemporaryDirectory(dir=ROOT / "tests" / ".tmp")
 
     def args(self, *argv):
-        return runner.build_parser().parse_args(list(argv))
+        return cli.build_parser().parse_args(list(argv))
 
     def test_final_plan_is_18_pending_paired_trials(self):
         rows = make_plan()
@@ -51,64 +51,6 @@ class RunnerTests(unittest.TestCase):
         with patch.object(Path, "read_bytes", modified):
             self.assertNotEqual(runner.source_hash(), before)
 
-    def test_emulator_identity_must_match_selected_avd(self):
-        outcomes = [SimpleNamespace(returncode=0, stdout="device\n"),
-                    SimpleNamespace(returncode=0, stdout="PersonalAvd\nOK\n")]
-        with patch.object(runner.subprocess, "run", side_effect=outcomes):
-            with self.assertRaises(RuntimeError):
-                runner.require_emulator("unused", 5554, "AgenticTum_Disposable")
-        with self.assertRaises(ValueError):
-            runner.require_emulator("unused", 5554, None)
-
-    def test_recorder_rejects_physical_device(self):
-        with self.assertRaises(ValueError):
-            runner.Recorder("unused", "physical-device", ".")
-
-    def test_recorder_bookkeeping_accepts_mocked_400_seconds_not_real_playback(self):
-        with self.temp() as tmp:
-            avd = Path(tmp) / "test.avd"
-            (avd / "console_out").mkdir(parents=True)
-            recorder = runner.Recorder("unused", "emulator-5554", tmp, avd)
-            command_ok = (True, SimpleNamespace(stdout="OK\n", stderr=""))
-            with patch.object(recorder, "command", return_value=command_ok), \
-                 patch.object(runner.time, "monotonic", side_effect=[100.0, 500.0]):
-                recorder.start()
-                (avd / "console_out" / recorder.file_name).write_bytes(b"fixture-not-real-video")
-                result = recorder.stop()
-            self.assertEqual(result["run_seconds"], 400)
-            self.assertTrue(result["present"])
-            self.assertIsNone(result["full_episode_visually_verified"])
-            self.assertEqual(result["backend"], "emulator_console_webm")
-
-    def test_recorder_uses_absolute_host_path_and_explicit_limit(self):
-        with self.temp() as tmp:
-            run_dir = Path(tmp) / "run"
-            run_dir.mkdir()
-            avd = Path(tmp) / "test.avd"
-            avd.mkdir()
-            recorder = runner.Recorder("unused", "emulator-5554", run_dir, avd)
-            target = None
-
-            def emulator_command(args, **kwargs):
-                nonlocal target
-                self.assertEqual(args[:5], ["unused", "-s", "emulator-5554", "emu", "screenrecord"])
-                if args[5] == "start":
-                    self.assertEqual(args[6:8], ["--time-limit", "14400"])
-                    target = Path(args[-1])
-                    self.assertTrue(target.is_absolute())
-                    self.assertEqual(target.parent, run_dir.resolve())
-                else:
-                    self.assertEqual(args[5], "stop")
-                    self.assertEqual(Path(args[-1]), target)
-                    target.write_bytes(b"emulator-wrote-this-file")
-                return SimpleNamespace(returncode=0, stdout="OK\n", stderr="")
-
-            with patch.object(runner.subprocess, "run", side_effect=emulator_command):
-                recorder.start()
-                result = recorder.stop()
-            self.assertTrue(result["present"])
-            self.assertEqual((run_dir / "recording.webm").read_bytes(), b"emulator-wrote-this-file")
-
     def test_exact_single_selection_and_seed_split(self):
         rows = make_plan(tasks="ContactsAddContact", trials="2", variants="baseline", phase="development")
         self.assertEqual(len(rows), 1)
@@ -132,11 +74,11 @@ class RunnerTests(unittest.TestCase):
                 patch.object(runner, "installed_tasks", side_effect=AssertionError), \
                 patch("gui_agent.providers._open_no_redirect", side_effect=AssertionError):
             target = Path(tmp) / "plan.json"
-            self.assertEqual(runner.main(["--plan", "--tasks", TASKS[0], "--trials", "1",
+            self.assertEqual(cli.main(["plan", "--tasks", TASKS[0], "--trials", "1",
                                          "--variants", "baseline", "--plan-output", str(target)]), 0)
             self.assertEqual(len(json.loads(target.read_text())["rows"]), 1)
             absent = Path(tmp) / "absent.json"
-            self.assertEqual(runner.main(["--tasks", "Unknown", "--plan-output", str(absent)]), 1)
+            self.assertEqual(cli.main(["plan", "--tasks", "Unknown", "--plan-output", str(absent)]), 1)
             self.assertFalse(absent.exists())
 
     def test_registry_requires_expected_task_apps(self):
@@ -156,7 +98,7 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(rows[1]["params"]["text"], "same")
 
     def test_frozen_manifest_rejects_drift_and_duplicate_cases(self):
-        args = self.args("--phase", "final", "--androidworld-revision", "a" * 40)
+        args = self.args("plan", "--phase", "final", "--androidworld-revision", "a" * 40)
         rows = make_plan(tasks=[TASKS[0]], trials=[1])
         for row in rows:
             row.update(params={"name": "Synthetic"}, params_sha256=runner.canonical_hash({"name": "Synthetic"}))
@@ -181,9 +123,9 @@ class RunnerTests(unittest.TestCase):
         rows = make_plan(tasks=[TASKS[0]], trials=[1], variants=["baseline"], phase="development")
         with patch.object(runner, "installed_tasks", side_effect=AssertionError), \
                 patch.dict("os.environ", {}, clear=True):
-            with self.assertRaises(RuntimeError): runner.execute(self.args("--execute"), rows)
+            with self.assertRaises(RuntimeError): runner.execute(self.args("run"), rows)
             with self.assertRaises(ValueError):
-                runner.execute(self.args("--execute", "--emulator-only", "--allow-task-data-reset"), rows)
+                runner.execute(self.args("run", "--emulator-only", "--allow-task-data-reset"), rows)
 
     def worker_fixture(self, tmp, recorder_starts=True, initialization_fails=False, cleanup_fails=False, recorder_stops=True):
         events = []
@@ -232,7 +174,7 @@ class RunnerTests(unittest.TestCase):
                 events.append("record_stop")
                 self.stop_acknowledged = recorder_stops
                 return {"present": self.started and recorder_stops, "visual_review": "pending", "fixture": True}
-        args = self.args()
+        args = self.args("plan")
         row = make_plan(tasks=[TASKS[0]], trials=[1], variants=["baseline"], phase="development")[0]
         row["params"] = {"synthetic": True}
         request = {"run_dir": tmp, "row": row, "configuration": runner.execution_config(args),
@@ -282,7 +224,7 @@ class RunnerTests(unittest.TestCase):
             self.assertIn("close", events)
 
     def parent_fixture(self, tmp, *, interrupted=False, missing_video=False, scored=True):
-        args = self.args("--execute", "--emulator-only", "--allow-task-data-reset",
+        args = self.args("run", "--emulator-only", "--allow-task-data-reset",
                          "--avd-name", "DisposableFixture", "--androidworld-revision", "a" * 40,
                          "--output-dir", str(Path(tmp) / "results"), "--lock-dir", str(Path(tmp) / "locks"))
         rows = make_plan(tasks=[TASKS[0]], trials=[1], phase="development")
@@ -361,14 +303,14 @@ class RunnerTests(unittest.TestCase):
     def test_cli_rejects_policy_budget_shorter_than_one_worst_case_step(self):
         with self.temp() as tmp:
             target = Path(tmp) / "plan.json"
-            code = runner.main(["--plan", "--tasks", TASKS[0], "--trials", "1", "--variants", "baseline",
+            code = cli.main(["plan", "--tasks", TASKS[0], "--trials", "1", "--variants", "baseline",
                                 "--policy-seconds", "100", "--request-timeout", "90",
                                 "--plan-output", str(target)])
             self.assertEqual(code, 1)
             self.assertFalse(target.exists())
 
     def test_phase_deadlines_are_frozen_configuration(self):
-        config = runner.execution_config(self.args())
+        config = runner.execution_config(self.args("plan"))
         self.assertEqual((config["observe_seconds"], config["execute_seconds"],
                           config["request_margin_seconds"]), (10.0, 15.0, 15.0))
         calls = []
@@ -403,10 +345,10 @@ class RunnerTests(unittest.TestCase):
         with self.temp() as tmp, patch.object(runner, "installed_tasks", side_effect=AssertionError):
             path = Path(tmp) / "request.json"
             runner.atomic_json(path, {"run_dir": tmp})
-            self.assertEqual(runner.main(["--worker-request", str(path)]), 1)
+            self.assertEqual(cli.main(["_worker", str(path)]), 1)
 
     def test_manifest_changed_bytes_rejected_even_when_param_hash_updated(self):
-        args = self.args("--phase", "final", "--androidworld-revision", "a" * 40)
+        args = self.args("plan", "--phase", "final", "--androidworld-revision", "a" * 40)
         rows = make_plan(tasks=[TASKS[0]], trials=[1])
         for row in rows:
             row.update(params={"a": 1}, params_sha256=runner.canonical_hash({"a": 1}))
@@ -426,7 +368,7 @@ class RunnerTests(unittest.TestCase):
             root = Path(tmp)
             run_dir = root / "attempts" / "one"
             run_dir.mkdir(parents=True)
-            args = self.args("--androidworld-revision", "a" * 40)
+            args = self.args("plan", "--androidworld-revision", "a" * 40)
             rows = make_plan(tasks=[TASKS[0]], trials=[1], variants=["baseline"])
             rows[0].update(params={"fake": 1}, params_sha256=runner.canonical_hash({"fake": 1}))
             inputs = runner.freeze_document(args, rows)
@@ -457,7 +399,7 @@ class WatchdogIntegrationTests(unittest.TestCase):
     def run_child(self, overrides, behavior, step_seconds, attempt_seconds):
         with tempfile.TemporaryDirectory(dir=ROOT / "tests" / ".tmp") as tmp:
             run_dir = Path(tmp)
-            config = runner.execution_config(runner.build_parser().parse_args([]))
+            config = runner.execution_config(cli.build_parser().parse_args(["plan"]))
             config.update(overrides)
             row = make_plan(tasks=[TASKS[0]], trials=[1], variants=["baseline"], phase="development")[0]
             row["params"] = {"synthetic": True}

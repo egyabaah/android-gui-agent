@@ -1,5 +1,5 @@
 """Entry point for ``python -m gui_agent``."""
 
-from .runner import main
+from .cli import main
 
 raise SystemExit(main())
