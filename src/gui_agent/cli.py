@@ -114,8 +114,8 @@ def build_parser():
     summary.add_argument("collections", nargs="+", help="Collection directories, e.g. runs/<id>.")
     summary.add_argument(
         "--annotations",
-        default=str(Path("results") / "annotations.csv"),
-        help="Human review CSV (failure classes); a template is written if it does not exist.",
+        help="Human review CSV (failure classes); default <output-dir>/annotations.csv. "
+        "A template is written if it does not exist.",
     )
     summary.add_argument("--output-dir", default="results")
     worker = commands.add_parser("_worker")  # internal: one supervised episode
@@ -192,7 +192,8 @@ def main(argv=None):
         return code
     if args.command == "report":
         try:
-            result = report.build(args.collections, annotations=args.annotations)
+            annotations = args.annotations or Path(args.output_dir) / "annotations.csv"
+            result = report.build(args.collections, annotations=annotations)
             print("Report written:", report.write(result, args.output_dir))
             return 0
         except (OSError, ValueError, KeyError, json.JSONDecodeError) as exc:

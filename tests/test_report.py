@@ -220,6 +220,11 @@ class ReportTests(unittest.TestCase):
         self.assertTrue((out / "run-log.md").is_file() and self.annotations.is_file())
         self.assertEqual(cli.main(["report", str(self.tmp / "absent"), "--output-dir", str(out)]), 1)
 
+    def test_annotations_default_to_the_output_directory(self):
+        out = self.tmp / "dev-report"
+        self.assertEqual(cli.main(["report", str(self.first), "--output-dir", str(out)]), 0)
+        self.assertTrue((out / "annotations.csv").is_file())
+
 
 if __name__ == "__main__":
     unittest.main()
