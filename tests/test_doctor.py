@@ -1,0 +1,125 @@
+"""``gui-agent doctor``: readiness checks and the one-request probe (no emulator, no network)."""
+
+import io
+import json
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+import urllib.error
+from contextlib import ExitStack
+from pathlib import Path
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+from gui_agent import cli, device, doctor, runner
+from gui_agent.policy import action_schema
+
+PACKAGES = {"com.google.android.contacts", "net.gsantner.markor", "com.simplemobiletools.smsmessenger"}
+
+
+class FakeResponse:
+    def __init__(self, payload):
+        self.payload = json.dumps(payload).encode("utf-8")
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        return False
+
+    def read(self, *_):
+        return self.payload
+
+
+def host(prepared, packages=PACKAGES):
+    """Stub every host probe: a prepared live host, or a laptop without Android tooling."""
+    stack = ExitStack()
+    if prepared:
+        stack.enter_context(patch.object(device, "find_adb", return_value="/sdk/adb"))
+        stack.enter_context(patch.object(device, "require_emulator", return_value="emulator-5554"))
+        stack.enter_context(patch.object(device, "require_console_recording", return_value=None))
+        stack.enter_context(patch.object(doctor, "_packages", return_value=set(packages)))
+        stack.enter_context(patch.object(runner, "installed_tasks", return_value={}))
+    else:
+        missing_adb = RuntimeError("adb not found; see docs/setup.md (it is never installed automatically).")
+        stack.enter_context(patch.object(device, "find_adb", side_effect=missing_adb))
+        no_aw = RuntimeError("Use the prepared AndroidWorld Python environment.")
+        stack.enter_context(patch.object(runner, "installed_tasks", side_effect=no_aw))
+    stack.enter_context(patch.object(doctor, "_kvm", return_value=("ok", "/dev/kvm is usable", "")))
+    return stack
+
+
+class DoctorTests(unittest.TestCase):
+    def run_doctor(self, *argv, prepared=False, env=None, packages=PACKAGES):
+        with (
+            host(prepared, packages),
+            patch.dict(os.environ, env if env is not None else {"OPENAI_API_KEY": "k"}, clear=True),
+        ):
+            rows, code = doctor.run(cli.build_parser().parse_args(["doctor", *argv]))
+        return {row["name"]: row for row in rows}, code
+
+    def test_laptop_without_android_tooling_passes_unless_live_is_required(self):
+        rows, code = self.run_doctor()
+        self.assertEqual(code, 0)
+        self.assertEqual((rows["python"]["status"], rows["api key"]["status"]), ("ok", "ok"))
+        self.assertEqual((rows["adb"]["status"], rows["emulator"]["status"]), ("fail", "skip"))
+        self.assertIn("docs/setup.md", rows["adb"]["fix"])
+        self.assertEqual(rows["androidworld"]["status"], "fail")
+        self.assertEqual(self.run_doctor("--live")[1], 1)
+
+    def test_missing_key_or_sdk_is_a_failure_that_names_the_fix(self):
+        rows, code = self.run_doctor("--provider", "openai", env={})
+        self.assertEqual((code, rows["api key"]["status"]), (1, "fail"))
+        self.assertIn("OPENAI_API_KEY", rows["api key"]["fix"])
+        self.assertIn(".env", rows["api key"]["fix"])
+        with patch.dict(sys.modules, {"anthropic": None}):
+            rows, code = self.run_doctor(
+                "--provider", "anthropic", "--model", "m", env={"ANTHROPIC_API_KEY": "k"}
+            )
+        self.assertEqual((code, rows["sdk"]["status"]), (1, "fail"))
+        self.assertIn("gui-agent[anthropic]", rows["sdk"]["fix"])
+        rows, code = self.run_doctor("--provider", "openai-compatible")
+        self.assertEqual((code, rows["provider"]["status"]), (1, "fail"))
+        self.assertIn("--base-url", rows["provider"]["fix"])
+
+    def test_prepared_live_host_is_all_green(self):
+        rows, code = self.run_doctor("--live", prepared=True)
+        self.assertEqual(code, 0)
+        for name in ("androidworld", "adb", "emulator", "task apps", "recording", "kvm"):
+            self.assertEqual(rows[name]["status"], "ok", name)
+        rows, code = self.run_doctor("--live", prepared=True, packages=PACKAGES - {"net.gsantner.markor"})
+        self.assertEqual((code, rows["task apps"]["status"]), (1, "fail"))
+        self.assertIn("net.gsantner.markor", rows["task apps"]["detail"])
+
+    def test_probe_sends_one_request_and_keeps_the_evidence(self):
+        action = {key: None for key in action_schema()["properties"]} | {"action_type": "click", "index": 0}
+        reply = {
+            "id": "resp_1",
+            "model": "gpt-6.1-sol-2026-08-07",
+            "status": "completed",
+            "output": [{"content": [{"type": "output_text", "text": json.dumps(action)}]}],
+            "usage": {"input_tokens": 900, "output_tokens": 30},
+        }
+        (ROOT / "tests" / ".tmp").mkdir(exist_ok=True)
+        out = Path(tempfile.mkdtemp(dir=ROOT / "tests" / ".tmp"))
+        self.addCleanup(shutil.rmtree, out)
+        with patch("gui_agent.providers.http._open_no_redirect", return_value=FakeResponse(reply)) as sent:
+            rows, code = self.run_doctor("--probe", "--output-dir", str(out))
+        self.assertEqual((code, rows["probe"]["status"], sent.call_count), (0, "ok", 1))
+        self.assertIn("gpt-6.1-sol-2026-08-07 (dated_snapshot)", rows["probe"]["detail"])
+        (evidence,) = (out / "doctor").glob("probe-openai-*.json")
+        saved = json.loads(evidence.read_text(encoding="utf-8"))
+        self.assertEqual((saved["passed"], saved["action"]["action_type"]), (True, "click"))
+        self.assertNotIn('"k"', evidence.read_text(encoding="utf-8"))
+        rejected = urllib.error.HTTPError("u", 400, "Bad Request", {}, io.BytesIO(b'{"error": "schema"}'))
+        with patch("gui_agent.providers.http._open_no_redirect", side_effect=rejected):
+            rows, code = self.run_doctor("--probe", "--output-dir", str(out))
+        self.assertEqual((code, rows["probe"]["status"]), (1, "fail"))
+        self.assertIn("--structured-mode", rows["probe"]["fix"])
+
+
+if __name__ == "__main__":
+    unittest.main()

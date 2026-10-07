@@ -1,6 +1,6 @@
-"""Command line: ``gui-agent plan | freeze | run`` (``python -m gui_agent`` works too).
+"""Command line: ``gui-agent plan | freeze | run | report | doctor`` (``python -m gui_agent`` works too).
 
-``plan`` and ``freeze`` never touch an emulator or a model. ``run`` drives the named
+``plan``, ``freeze`` and ``report`` never touch an emulator or a model; ``doctor`` only reads. ``run`` drives the named
 disposable emulator; every episode runs in a supervised ``_worker`` child process.
 """
 
@@ -12,9 +12,9 @@ import os
 import sys
 from pathlib import Path
 
-from . import runner
+from . import doctor, report, runner
 from .dotenv import load_dotenv
-from .providers.presets import PRESETS, STRUCTURED_MODES, resolve
+from .providers.presets import PRESETS, STRUCTURED_MODES
 from .supervisor import atomic_json
 from .tasks import make_plan
 
@@ -70,11 +70,15 @@ def add_experiment_options(parser):
     )
     parser.add_argument("--emulator-only", action="store_true")
     parser.add_argument("--allow-task-data-reset", action="store_true")
-    parser.add_argument("--avd-name")
+    parser.add_argument(
+        "--avd-name",
+        default=os.environ.get("GUI_AGENT_AVD_NAME", "AgenticTum_Disposable"),
+        help="Disposable AVD.",
+    )
     parser.add_argument("--avd-directory")
     parser.add_argument("--adb")
     parser.add_argument("--console-port", type=int, default=5554)
-    parser.add_argument("--androidworld-revision")
+    parser.add_argument("--androidworld-revision", default=runner.ANDROIDWORLD_REVISION)
     parser.add_argument(
         "--output-dir", default="runs", help="Collections are written here (default: ./runs)."
     )
@@ -88,7 +92,7 @@ def build_parser():
     parser = argparse.ArgumentParser(
         prog="gui-agent", description="GUI agent for AndroidWorld tasks: plan, freeze inputs, run episodes."
     )
-    commands = parser.add_subparsers(dest="command", required=True, metavar="{plan,freeze,run}")
+    commands = parser.add_subparsers(dest="command", required=True, metavar="{plan,freeze,run,report,doctor}")
     shared = argparse.ArgumentParser(add_help=False)
     add_experiment_options(shared)
     commands.add_parser(
@@ -99,23 +103,24 @@ def build_parser():
     )
     freeze.add_argument("output", help="Manifest path; its .sha256 sidecar is written beside it.")
     commands.add_parser("run", parents=[shared], help="Run episodes on the named disposable emulator (live).")
+    check = commands.add_parser(
+        "doctor", parents=[shared], help="Check this machine and the configured provider; prints fixes."
+    )
+    check.add_argument("--live", action="store_true", help="Also require the AndroidWorld host checks.")
+    check.add_argument("--probe", action="store_true", help="Send one small request to the provider.")
+    summary = commands.add_parser(
+        "report", help="Summarize collections: course run log, task x variant table, CSV and JSON."
+    )
+    summary.add_argument("collections", nargs="+", help="Collection directories, e.g. runs/<id>.")
+    summary.add_argument(
+        "--annotations",
+        default=str(Path("results") / "annotations.csv"),
+        help="Human review CSV (failure classes); a template is written if it does not exist.",
+    )
+    summary.add_argument("--output-dir", default="results")
     worker = commands.add_parser("_worker")  # internal: one supervised episode
     worker.add_argument("request")
     return parser
-
-
-def resolve_provider(args):
-    """Freeze the preset's endpoint, key variable and structured mode into explicit options."""
-    resolved = resolve(
-        args.provider,
-        base_url=args.base_url,
-        api_key_env=args.api_key_env,
-        structured_mode=args.structured_mode,
-        text_only=args.text_only,
-    )
-    args.base_url, args.api_key_env = resolved["base_url"], resolved["api_key_env"]
-    args.structured_mode, args.text_only = resolved["structured_mode"], resolved["text_only"]
-    return args
 
 
 def validate_options(args):
@@ -181,8 +186,20 @@ def main(argv=None):
         except (ValueError, OSError, KeyError, TypeError):
             print("Worker rejected: missing or invalid parent authority/inputs.", file=sys.stderr)
             return 1
+    if args.command == "doctor":
+        rows, code = doctor.run(args)
+        print(doctor.render(rows))
+        return code
+    if args.command == "report":
+        try:
+            result = report.build(args.collections, annotations=args.annotations)
+            print("Report written:", report.write(result, args.output_dir))
+            return 0
+        except (OSError, ValueError, KeyError, json.JSONDecodeError) as exc:
+            print("Report not written:", exc, file=sys.stderr)
+            return 1
     try:
-        resolve_provider(args)
+        runner.resolve_provider(args)
         validate_options(args)
         # This constructs schema/config only. It never requires a credential or calls a provider.
         runner.policy_for(runner.execution_config(args), "baseline")

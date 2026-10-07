@@ -22,10 +22,29 @@ from .device import (
     require_console_recording,
     require_emulator,
 )
+from .providers.presets import resolve
 from .supervisor import ExclusiveEmulatorLock, PhaseMonitor, append_event, atomic_json, supervise, write_csv
 from .tasks import resolve_tasks
 
 PACKAGE = Path(__file__).resolve().parent
+
+
+# The AndroidWorld commit every live run is checked against (docs/setup.md installs it).
+ANDROIDWORLD_REVISION = "2dfc5ca3dc590efe9c72ce768f2b04182f2f75c7"
+
+
+def resolve_provider(args):
+    """Freeze the preset's endpoint, key variable and structured mode into explicit options."""
+    resolved = resolve(
+        args.provider,
+        base_url=args.base_url,
+        api_key_env=args.api_key_env,
+        structured_mode=args.structured_mode,
+        text_only=args.text_only,
+    )
+    args.base_url, args.api_key_env = resolved["base_url"], resolved["api_key_env"]
+    args.structured_mode, args.text_only = resolved["structured_mode"], resolved["text_only"]
+    return args
 
 
 def source_hash():

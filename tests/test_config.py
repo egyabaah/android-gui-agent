@@ -65,7 +65,7 @@ class DotenvTests(unittest.TestCase):
 class ProviderResolutionTests(unittest.TestCase):
     def parse(self, *argv):
         args = cli.build_parser().parse_args(["plan", *argv])
-        cli.resolve_provider(args)
+        runner.resolve_provider(args)
         return args
 
     def test_preset_values_are_resolved_into_the_frozen_configuration(self):
