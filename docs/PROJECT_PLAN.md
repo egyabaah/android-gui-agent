@@ -4,13 +4,13 @@ The assignment needs a working GUI agent, three difficulty-row tasks with three 
 
 ## Scope and owners
 
-Keep the three selected tasks. Compare the same model and task parameters with the base policy versus the bundled intervention (numeric memory, Python product, phase controller). The current runner makes an 18-row paired plan. A 12-row core (nine baseline rows plus three improved Browser rows) is a possible time-saving interpretation only if the instructor accepts it and the intervention is restricted to Browser; the runner first needs selection support. If there is no clarification, aim for the full 18 rows and preserve failures.
+Keep the three selected tasks: `ContactsAddContact`, `MarkorCreateNote`, and `BrowserMultiply`. The [task selection handoff](TASK_SELECTION.md) records the complete course menu and the HyperQwen model choice. Compare the same model and task parameters with the base policy versus the bundled intervention (numeric memory, Python product, phase controller). The current runner makes an 18-row paired plan. A 12-row core (nine baseline rows plus three improved Browser rows) is a possible time-saving interpretation only if the instructor accepts it and the intervention is restricted to Browser; the runner first needs selection support. If there is no clarification, aim for the full 18 rows and preserve failures.
 
 Assign one person as the **integration/code owner** and one as the **single emulator/run owner**. A third role, which can be combined with either, owns **evidence, report, and presentation**. Only the emulator owner runs episodes; others can inspect completed traces and videos. If two people edit code, use separate branches and merge before the experiment freeze.
 
 | Gate | Work and exit condition | Target |
 |---|---|---|
-| 1. Runnable pilot | Add bounded task/trial/variant selection. Run one contact episode end to end: initial state, model action, official verifier, cleanup, trace, and complete playable video. Fix integration errors before expanding. | Wednesday |
+| 1. Runnable pilot | Connect HyperQwen, add bounded task/trial/variant selection, and run one contact episode end to end: initial state, model action, official verifier, cleanup, trace, and complete playable video. Fix integration errors before expanding. | Wednesday |
 | 2. Fair comparison | Give both variants the same bounded accessible-observation history. Preserve rejected model outputs for diagnosis. Test `BrowserMultiply` on a real visible sequence, including repeated factors, without reading hidden task state. Decide whether the current treatment can be evaluated honestly. | Wednesday evening |
 | 3. Freeze | Record model ID, AndroidWorld SHA, source commit, prompt/temperature, perception mode, seeds, task parameters, step/time budget, and episode order. Run focused offline tests and one final pilot. No unrecorded code changes during collection. | Thursday early |
 | 4. Evaluate | Run selected episodes sequentially on one AVD. Keep every attempt and infrastructure failure. Check verifier score, agent claim, trace, and video as each finishes; do not retry ordinary agent failures until they pass. | Thursday |

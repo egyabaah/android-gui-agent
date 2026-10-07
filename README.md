@@ -8,6 +8,8 @@ This repository contains the group's GUI agent, offline tests, experiment plan, 
 | Intermediate | `MarkorCreateNote` | The requested note exists. |
 | Memory | `BrowserMultiply` | The product of five displayed factors is submitted. |
 
+The [task selection and Codex Desktop handoff](docs/TASK_SELECTION.md) records the full 15-task course menu, AndroidWorld complexity values, why these three were selected, and the pending HyperQwen integration.
+
 **Status, 7 October 2026:** The offline suite passes. On the prepared Linux laptop, the adapter read an AndroidWorld screen and accessibility tree; all three tasks initialized, returned a pre-action verifier score of 0, and cleaned up. A short emulator-console WebM played back. No complete agent episode has been evaluated on AndroidWorld, so there are no official success results yet. The [18-row plan](data/experiment_plan.json) has pending/null outcomes. Any files under `evidence/synthetic/` are explicitly labelled simulator or model-on-simulator data.
 
 ## Run the project
