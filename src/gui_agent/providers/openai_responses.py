@@ -23,8 +23,11 @@ class OpenAIResponses:
         api_key_env="OPENAI_API_KEY",
         base_url="https://api.openai.com/v1",
         allow_insecure_http=False,
+        reasoning_effort=None,
+        max_output_tokens=8192,
     ):
         self.model, self.timeout, self.api_key_env, self.base_url = model, timeout, api_key_env, base_url
+        self.reasoning_effort, self.max_output_tokens = reasoning_effort, max_output_tokens
         self.url = _endpoint(base_url, "/responses", keyed=True, allow_insecure_http=allow_insecure_http)
 
     def preflight(self):
@@ -48,8 +51,10 @@ class OpenAIResponses:
             },
             "store": False,
             "tools": [],
-            "max_output_tokens": 4096,
+            "max_output_tokens": self.max_output_tokens,
         }
+        if self.reasoning_effort:
+            body["reasoning"] = {"effort": self.reasoning_effort}
         data = _post_json(self.url, body, api_key=key, timeout=self.timeout, metadata=metadata)
         metadata.update(response_id=data.get("id"), actual_model=data.get("model"), usage=data.get("usage"))
         chunks, refusals = [], []

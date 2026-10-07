@@ -8,8 +8,21 @@ from .http import ProviderResponseError, _endpoint, _post_json
 class OllamaNative:
     name = "ollama"
 
-    def __init__(self, model, *, timeout=30, base_url="http://localhost:11434"):
+    def __init__(
+        self,
+        model,
+        *,
+        timeout=30,
+        base_url="http://localhost:11434",
+        max_output_tokens=8192,
+        temperature=None,
+    ):
         self.model, self.timeout, self.base_url = model, timeout, base_url
+        # Ollama samples at 0.8 by default; this project pins greedy decoding unless told otherwise.
+        self.options = {
+            "num_predict": max_output_tokens,
+            "temperature": 0 if temperature is None else temperature,
+        }
         self.url = _endpoint(base_url, "/api/chat")
 
     def preflight(self):
@@ -24,7 +37,7 @@ class OllamaNative:
             "messages": copied,
             "format": schema,
             "stream": False,
-            "options": {"temperature": 0, "num_predict": 1200},
+            "options": dict(self.options),
         }
         data = _post_json(self.url, body, api_key=None, timeout=self.timeout, metadata=metadata)
         message = data.get("message") if isinstance(data.get("message"), dict) else {}

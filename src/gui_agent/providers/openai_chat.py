@@ -2,14 +2,36 @@
 
 import os
 
-from .http import ProviderResponseError, _endpoint, _post_json, _safe_raw
+from .http import (
+    ProviderResponseError,
+    _endpoint,
+    _post_json,
+    _safe_raw,
+    extract_json_object,
+    schema_instruction,
+)
 
 
 class OpenAIChat:
-    name = "compatible"
+    name = "openai_chat"
 
-    def __init__(self, model, *, base_url, timeout=30, api_key_env=None, allow_insecure_http=False):
+    def __init__(
+        self,
+        model,
+        *,
+        base_url,
+        timeout=30,
+        api_key_env=None,
+        allow_insecure_http=False,
+        structured_mode="json_schema",
+        max_output_tokens=8192,
+        temperature=None,
+    ):
         self.model, self.timeout, self.api_key_env, self.base_url = model, timeout, api_key_env, base_url
+        if structured_mode not in {"json_schema", "json_object", "prompt"}:
+            raise ValueError(f"Chat completions cannot use structured mode {structured_mode!r}.")
+        self.structured_mode, self.max_output_tokens = structured_mode, max_output_tokens
+        self.temperature = temperature
         self.url = _endpoint(
             base_url, "/chat/completions", keyed=bool(api_key_env), allow_insecure_http=allow_insecure_http
         )
@@ -29,15 +51,24 @@ class OpenAIChat:
         user_content = [{"type": "text", "text": messages[1]["content"]}]
         if image_data_url:
             user_content.append({"type": "image_url", "image_url": {"url": image_data_url}})
+        system = dict(messages[0])
+        if self.structured_mode != "json_schema":
+            system["content"] += schema_instruction(schema)
         body = {
             "model": self.model,
-            "messages": [messages[0], {"role": "user", "content": user_content}],
+            "messages": [system, {"role": "user", "content": user_content}],
             "stream": False,
-            "response_format": {
+            "max_tokens": self.max_output_tokens,
+        }
+        if self.structured_mode == "json_schema":
+            body["response_format"] = {
                 "type": "json_schema",
                 "json_schema": {"name": "gui_action", "strict": True, "schema": schema},
-            },
-        }
+            }
+        elif self.structured_mode == "json_object":
+            body["response_format"] = {"type": "json_object"}
+        if self.temperature is not None:
+            body["temperature"] = self.temperature
         data = _post_json(self.url, body, api_key=key, timeout=self.timeout, metadata=metadata)
         metadata.update(response_id=data.get("id"), actual_model=data.get("model"), usage=data.get("usage"))
         choices = data.get("choices")
@@ -52,4 +83,4 @@ class OpenAIChat:
             raise ProviderResponseError("Provider response was incomplete or failed.", metadata)
         if not isinstance(raw, str) or not raw:
             raise ProviderResponseError("Provider response contained no action text.", metadata)
-        return raw
+        return raw if self.structured_mode == "json_schema" else extract_json_object(raw)

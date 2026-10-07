@@ -104,3 +104,17 @@ def _post_json(url, body, *, api_key, timeout, metadata):
         metadata["raw_output"] = _safe_raw(data, api_key)
         raise ProviderResponseError("Provider returned a non-object HTTP response.", metadata)
     return data
+
+
+def schema_instruction(schema):
+    """Prompt text for transports that cannot enforce the schema themselves."""
+    return (
+        "\n\nReply with exactly one JSON object and no other text. It must validate against this "
+        "JSON Schema:\n" + json.dumps(schema, ensure_ascii=False)
+    )
+
+
+def extract_json_object(text):
+    """Return the outermost {...} span of a reply (drops prose and ``` fences); unchanged if none."""
+    start, end = text.find("{"), text.rfind("}")
+    return text[start : end + 1] if 0 <= start < end else text

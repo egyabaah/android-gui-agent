@@ -8,10 +8,13 @@ import argparse
 import hashlib
 import json
 import math
+import os
 import sys
 from pathlib import Path
 
 from . import runner
+from .dotenv import load_dotenv
+from .providers.presets import PRESETS, STRUCTURED_MODES, resolve
 from .supervisor import atomic_json
 from .tasks import make_plan
 
@@ -25,10 +28,21 @@ def add_experiment_options(parser):
     parser.add_argument(
         "--manifest-sha256", help="Expected byte hash; defaults to original manifest .sha256 sidecar."
     )
-    parser.add_argument("--provider", choices=["openai", "compatible", "ollama"], default="openai")
-    parser.add_argument("--model", default="gpt-6.1-sol")
-    parser.add_argument("--base-url")
+    # Defaults may come from the environment or .env (GUI_AGENT_PROVIDER/MODEL/BASE_URL).
+    parser.add_argument(
+        "--provider", choices=sorted(PRESETS), default=os.environ.get("GUI_AGENT_PROVIDER", "openai")
+    )
+    parser.add_argument("--model", default=os.environ.get("GUI_AGENT_MODEL", "gpt-6.1-sol"))
+    parser.add_argument("--base-url", default=os.environ.get("GUI_AGENT_BASE_URL"))
     parser.add_argument("--api-key-env", help="Environment variable name, never the credential itself.")
+    parser.add_argument(
+        "--structured-mode",
+        choices=STRUCTURED_MODES,
+        help="How the action schema is enforced; defaults to the provider preset.",
+    )
+    parser.add_argument("--reasoning-effort", help="Provider reasoning effort, e.g. low or medium (frozen).")
+    parser.add_argument("--max-output-tokens", type=int, default=8192)
+    parser.add_argument("--temperature", type=float, help="Sampling temperature; default: provider default.")
     parser.add_argument(
         "--expected-returned-model", help="Explicit returned identity for a provider alias/snapshot."
     )
@@ -90,6 +104,20 @@ def build_parser():
     return parser
 
 
+def resolve_provider(args):
+    """Freeze the preset's endpoint, key variable and structured mode into explicit options."""
+    resolved = resolve(
+        args.provider,
+        base_url=args.base_url,
+        api_key_env=args.api_key_env,
+        structured_mode=args.structured_mode,
+        text_only=args.text_only,
+    )
+    args.base_url, args.api_key_env = resolved["base_url"], resolved["api_key_env"]
+    args.structured_mode, args.text_only = resolved["structured_mode"], resolved["text_only"]
+    return args
+
+
 def validate_options(args):
     for name in ("max_steps", "max_model_requests", "max_ui_actions"):
         if not 1 <= getattr(args, name) <= 200:
@@ -104,6 +132,10 @@ def validate_options(args):
     ):
         if not math.isfinite(getattr(args, name)) or not 0 < getattr(args, name) <= 3600:
             raise ValueError(f"{name} must be finite, positive and at most 3600.")
+    if not 1 <= args.max_output_tokens <= 65536:
+        raise ValueError("max_output_tokens must be 1..65536.")
+    if args.temperature is not None and not (math.isfinite(args.temperature) and 0 <= args.temperature <= 2):
+        raise ValueError("temperature must be between 0 and 2.")
     if args.attempt_seconds <= args.policy_seconds:
         raise ValueError("Attempt deadline must leave time for setup and teardown beyond the policy loop.")
     config = runner.execution_config(args)
@@ -141,6 +173,7 @@ def plan(args, rows):
 
 
 def main(argv=None):
+    load_dotenv(Path(".env"))  # before the parser reads GUI_AGENT_* defaults; real env wins
     args = build_parser().parse_args(argv)
     if args.command == "_worker":
         try:
@@ -149,6 +182,7 @@ def main(argv=None):
             print("Worker rejected: missing or invalid parent authority/inputs.", file=sys.stderr)
             return 1
     try:
+        resolve_provider(args)
         validate_options(args)
         # This constructs schema/config only. It never requires a credential or calls a provider.
         runner.policy_for(runner.execution_config(args), "baseline")

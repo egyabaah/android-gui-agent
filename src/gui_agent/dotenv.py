@@ -1,0 +1,33 @@
+"""Minimal .env loader (stdlib only). Real environment variables always win; values are never logged."""
+
+import os
+from pathlib import Path
+
+
+def _value(raw):
+    raw = raw.strip()
+    if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in "\"'":
+        return raw[1:-1]
+    return raw.split(" #", 1)[0].strip()
+
+
+def load_dotenv(path=".env", environ=None):
+    """Set KEY=value pairs from `path` that are not already set; return the loaded key names."""
+    environ = os.environ if environ is None else environ
+    path = Path(path)
+    if not path.is_file():
+        return []
+    loaded = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[len("export ") :]
+        key, separator, raw = line.partition("=")
+        key = key.strip()
+        if not separator or not key.isidentifier() or key in environ:
+            continue
+        environ[key] = _value(raw)
+        loaded.append(key)
+    return loaded

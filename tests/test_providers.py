@@ -63,10 +63,13 @@ class ProviderTests(unittest.TestCase):
     def test_keyed_http_requires_loopback_or_explicit_opt_in(self):
         with self.assertRaisesRegex(ValueError, "Keyed HTTP"):
             create_policy(
-                "compatible", "model", base_url="http://example.test/v1", api_key_env="TEST_GUI_API_KEY"
+                "openai-compatible",
+                "model",
+                base_url="http://example.test/v1",
+                api_key_env="TEST_GUI_API_KEY",
             )
         allowed = create_policy(
-            "compatible",
+            "openai-compatible",
             "model",
             base_url="http://example.test/v1",
             api_key_env="TEST_GUI_API_KEY",
@@ -74,7 +77,7 @@ class ProviderTests(unittest.TestCase):
         )
         self.assertEqual(allowed.backend.url, "http://example.test/v1/chat/completions")
         loopback = create_policy(
-            "compatible", "model", base_url="http://127.0.0.1:8000/v1", api_key_env="TEST_GUI_API_KEY"
+            "openai-compatible", "model", base_url="http://127.0.0.1:8000/v1", api_key_env="TEST_GUI_API_KEY"
         )
         self.assertTrue(loopback.backend.url.startswith("http://127.0.0.1"))
         with self.assertRaises(ValueError):
@@ -416,7 +419,7 @@ class ProviderTests(unittest.TestCase):
             "model": "qwen3.8-27b",
             "choices": [{"finish_reason": "stop", "message": {"role": "assistant", "content": action()}}],
         }
-        policy = create_policy("compatible", "qwen3.8-27b", base_url="http://localhost:8000/v1")
+        policy = create_policy("vllm", "qwen3.8-27b")
         with patch(
             "gui_agent.providers.http._open_no_redirect", return_value=FakeResponse(response)
         ) as urlopen:
@@ -428,7 +431,7 @@ class ProviderTests(unittest.TestCase):
         self.assertEqual(json.loads(request.data)["model"], "qwen3.8-27b")
         self.assertNotIn("Authorization", request.headers)
         with self.assertRaises(ValueError):
-            create_policy("compatible", "qwen3.8-27b")
+            create_policy("openai-compatible", "qwen3.8-27b")
 
     def test_fields_unused_by_the_action_type_are_dropped_and_recorded(self):
         # Shapes from the first live HyperQwen pilot: right intent, stray fields.
@@ -449,7 +452,7 @@ class ProviderTests(unittest.TestCase):
                 "model": "qwen3.8-27b",
                 "choices": [{"finish_reason": "stop", "message": {"role": "assistant", "content": raw}}],
             }
-            policy = create_policy("compatible", "qwen3.8-27b", base_url="http://localhost:8000/v1")
+            policy = create_policy("vllm", "qwen3.8-27b")
             with (
                 self.subTest(expected=expected),
                 patch("gui_agent.providers.http._open_no_redirect", return_value=FakeResponse(response)),
@@ -475,7 +478,7 @@ class ProviderTests(unittest.TestCase):
                     }
                 ],
             }
-            policy = create_policy("compatible", "qwen3.8-27b", base_url="http://localhost:8000/v1")
+            policy = create_policy("vllm", "qwen3.8-27b")
             with (
                 self.subTest(kind=kind),
                 patch("gui_agent.providers.http._open_no_redirect", return_value=FakeResponse(response)),
@@ -493,7 +496,7 @@ class ProviderTests(unittest.TestCase):
                 "model": "qwen3.8-27b",
                 "choices": [{"finish_reason": "stop", "message": {"role": "assistant", "content": raw}}],
             }
-            policy = create_policy("compatible", "qwen3.8-27b", base_url="http://localhost:8000/v1")
+            policy = create_policy("vllm", "qwen3.8-27b")
             with (
                 self.subTest(message=message),
                 patch("gui_agent.providers.http._open_no_redirect", return_value=FakeResponse(response)),
@@ -519,6 +522,91 @@ class ProviderTests(unittest.TestCase):
         sent = json.loads(urlopen.call_args.args[0].data)
         self.assertEqual(sent["messages"][1]["images"], ["iVBORw0KZml4dHVyZQ=="])
         self.assertEqual(sent["model"], "local-model")
+
+    def chat_response(self, content):
+        return {
+            "id": "chat_1",
+            "model": "m",
+            "choices": [{"finish_reason": "stop", "message": {"role": "assistant", "content": content}}],
+        }
+
+    def test_chat_structured_modes_shape_the_request(self):
+        for mode, response_format in (
+            ("json_schema", "json_schema"),
+            ("json_object", "json_object"),
+            ("prompt", None),
+        ):
+            policy = create_policy("vllm", "m", structured_mode=mode, max_output_tokens=900, temperature=0.0)
+            with (
+                self.subTest(mode=mode),
+                patch(
+                    "gui_agent.providers.http._open_no_redirect",
+                    return_value=FakeResponse(self.chat_response(action())),
+                ) as urlopen,
+            ):
+                policy.decide("Goal", OBS, [])
+                sent = json.loads(urlopen.call_args.args[0].data)
+                self.assertEqual((sent.get("response_format") or {}).get("type"), response_format)
+                self.assertEqual((sent["max_tokens"], sent["temperature"]), (900, 0.0))
+                schema_in_prompt = '"action_type"' in sent["messages"][0]["content"]
+                self.assertEqual(schema_in_prompt, mode != "json_schema")
+
+    def test_chat_omits_temperature_unless_configured(self):
+        policy = create_policy("vllm", "m")
+        with patch(
+            "gui_agent.providers.http._open_no_redirect",
+            return_value=FakeResponse(self.chat_response(action())),
+        ) as urlopen:
+            policy.decide("Goal", OBS, [])
+        self.assertNotIn("temperature", json.loads(urlopen.call_args.args[0].data))
+
+    def test_prompt_mode_accepts_fenced_json_with_omitted_nulls_and_extra_keys(self):
+        reply = 'Sure.\n```json\n{"action_type": "click", "index": 0, "reason": "visible"}\n```'
+        policy = create_policy("vllm", "m", structured_mode="prompt")
+        with patch(
+            "gui_agent.providers.http._open_no_redirect", return_value=FakeResponse(self.chat_response(reply))
+        ):
+            decision, metadata = policy.decide("Goal", OBS, [])
+        self.assertEqual(decision, {"action_type": "click", "index": 0})
+        self.assertEqual(metadata["ignored_fields"], ["reason"])
+
+    def test_openai_reasoning_effort_and_output_cap_are_sent_only_when_set(self):
+        response = {
+            "id": "r",
+            "model": "m",
+            "status": "completed",
+            "output": [{"content": [{"type": "output_text", "text": action()}]}],
+        }
+        for effort in (None, "low"):
+            policy = create_policy(
+                "openai", "m", api_key_env="TEST_GUI_API_KEY", reasoning_effort=effort, max_output_tokens=2048
+            )
+            with (
+                self.subTest(effort=effort),
+                patch.dict("os.environ", {"TEST_GUI_API_KEY": "secret"}),
+                patch(
+                    "gui_agent.providers.http._open_no_redirect", return_value=FakeResponse(response)
+                ) as urlopen,
+            ):
+                policy.decide("Goal", OBS, [])
+                sent = json.loads(urlopen.call_args.args[0].data)
+                self.assertEqual(sent["max_output_tokens"], 2048)
+                self.assertEqual(sent.get("reasoning"), None if effort is None else {"effort": "low"})
+
+    def test_ollama_caps_output_and_keeps_greedy_default(self):
+        response = {
+            "model": "local-model",
+            "done_reason": "stop",
+            "message": {"role": "assistant", "content": action()},
+        }
+        policy = create_policy("ollama", "local-model", max_output_tokens=777)
+        with patch(
+            "gui_agent.providers.http._open_no_redirect", return_value=FakeResponse(response)
+        ) as urlopen:
+            policy.decide("Goal", OBS, [])
+        self.assertEqual(
+            json.loads(urlopen.call_args.args[0].data)["options"], {"num_predict": 777, "temperature": 0}
+        )
 
 
 if __name__ == "__main__":

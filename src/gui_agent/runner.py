@@ -53,6 +53,10 @@ def execution_config(args):
             "model",
             "base_url",
             "api_key_env",
+            "structured_mode",
+            "reasoning_effort",
+            "max_output_tokens",
+            "temperature",
             "expected_returned_model",
             "allow_insecure_http",
             "text_only",
@@ -101,6 +105,10 @@ def policy_for(config, variant):
         images=not config["text_only"],
         expected_returned_model=config["expected_returned_model"],
         allow_insecure_http=config["allow_insecure_http"],
+        structured_mode=config["structured_mode"],
+        reasoning_effort=config["reasoning_effort"],
+        max_output_tokens=config["max_output_tokens"],
+        temperature=config["temperature"],
     )
 
 

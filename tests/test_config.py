@@ -1,0 +1,117 @@
+"""Provider presets, .env loading and CLI provider resolution (no network)."""
+
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+from gui_agent import cli, runner
+from gui_agent.dotenv import load_dotenv
+from gui_agent.providers.presets import PRESETS, PROTOCOLS, STRUCTURED_MODES
+
+
+class PresetTests(unittest.TestCase):
+    def test_every_preset_names_a_transport_and_a_documented_key(self):
+        example = (ROOT / ".env.example").read_text(encoding="utf-8")
+        for name, preset in PRESETS.items():
+            with self.subTest(preset=name):
+                self.assertIn(preset.protocol, PROTOCOLS)
+                self.assertIn(preset.structured_mode, STRUCTURED_MODES)
+                if preset.key_env:
+                    self.assertIn(preset.key_env + "=", example)
+        self.assertLessEqual(
+            {
+                "openai",
+                "anthropic",
+                "gemini",
+                "openrouter",
+                "deepseek",
+                "opencode",
+                "vllm",
+                "lmstudio",
+                "ollama",
+            },
+            set(PRESETS),
+        )
+
+
+class DotenvTests(unittest.TestCase):
+    def test_loads_values_without_overriding_the_real_environment(self):
+        with tempfile.TemporaryDirectory(dir=ROOT / "tests" / ".tmp") as tmp:
+            path = Path(tmp) / ".env"
+            path.write_text(
+                "# comment\n\nexport A_KEY=one\nB_KEY=\"two words\"\nC_KEY='three'\n"
+                "D_KEY=four # note\nnot a pair\nREAL=from-file\n",
+                encoding="utf-8",
+            )
+            environ = {"REAL": "from-shell"}
+            loaded = load_dotenv(path, environ)
+        self.assertEqual(
+            environ,
+            {"A_KEY": "one", "B_KEY": "two words", "C_KEY": "three", "D_KEY": "four", "REAL": "from-shell"},
+        )
+        self.assertEqual(sorted(loaded), ["A_KEY", "B_KEY", "C_KEY", "D_KEY"])
+
+    def test_missing_file_is_not_an_error(self):
+        environ = {}
+        self.assertEqual(load_dotenv(ROOT / "tests" / ".tmp" / "absent.env", environ), [])
+        self.assertEqual(environ, {})
+
+
+class ProviderResolutionTests(unittest.TestCase):
+    def parse(self, *argv):
+        args = cli.build_parser().parse_args(["plan", *argv])
+        cli.resolve_provider(args)
+        return args
+
+    def test_preset_values_are_resolved_into_the_frozen_configuration(self):
+        args = self.parse("--provider", "deepseek", "--model", "deepseek-chat")
+        config = runner.execution_config(args)
+        self.assertEqual(config["base_url"], "https://api.deepseek.com")
+        self.assertEqual(config["api_key_env"], "DEEPSEEK_API_KEY")
+        self.assertEqual(config["structured_mode"], "json_object")
+        self.assertTrue(config["text_only"])
+        for field in ("reasoning_effort", "max_output_tokens", "temperature"):
+            self.assertIn(field, config)
+
+    def test_explicit_flags_win_over_the_preset(self):
+        args = self.parse(
+            "--provider",
+            "openrouter",
+            "--model",
+            "x/y",
+            "--base-url",
+            "http://localhost:9/v1",
+            "--api-key-env",
+            "MY_KEY",
+            "--structured-mode",
+            "prompt",
+        )
+        self.assertEqual(
+            (args.base_url, args.api_key_env, args.structured_mode),
+            ("http://localhost:9/v1", "MY_KEY", "prompt"),
+        )
+
+    def test_generic_endpoint_requires_a_base_url(self):
+        with self.assertRaisesRegex(ValueError, "--base-url"):
+            self.parse("--provider", "openai-compatible", "--model", "m")
+
+    def test_provider_model_and_url_defaults_come_from_the_environment(self):
+        env = {
+            "GUI_AGENT_PROVIDER": "vllm",
+            "GUI_AGENT_MODEL": "qwen3.8-27b",
+            "GUI_AGENT_BASE_URL": "http://192.0.2.1:8000/v1",
+        }
+        with patch.dict(os.environ, env):
+            args = self.parse()
+        self.assertEqual(
+            (args.provider, args.model, args.base_url), ("vllm", "qwen3.8-27b", "http://192.0.2.1:8000/v1")
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

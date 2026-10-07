@@ -4,7 +4,8 @@ import base64
 import json
 
 from .agent import ACTION_CONTRACTS, observation_id, validate_action
-from .providers import OllamaNative, OpenAIChat, OpenAIResponses, ProviderResponseError
+from .providers import ProviderResponseError, build_backend
+from .providers.presets import PRESETS
 
 APPS = ["Contacts", "Markor", "Simple SMS Messenger"]
 VARIANTS = {"baseline", "evidence_state"}
@@ -116,8 +117,9 @@ def normalize_action(raw, observation, *, evidence_state=False, previous_evidenc
             evidence_state=evidence_state, current_observation_id=current_id if evidence_state else None
         )["properties"]
     )
-    if set(parsed) != expected:
-        raise ValueError("Model action does not match the required field set.")
+    # Schema-enforcing providers always send every field; prompt-mode replies may omit nulls or add notes.
+    extra = sorted(set(parsed) - expected)
+    parsed = {key: parsed.get(key) for key in expected}
     evidence = parsed.pop("evidence_state", None)
     if evidence_state:
         if not isinstance(evidence, dict) or set(evidence) != {
@@ -151,7 +153,7 @@ def normalize_action(raw, observation, *, evidence_state=False, previous_evidenc
     action = {key: value for key, value in parsed.items() if value is not None}
     action, ignored = canonical_action(action)
     if report is not None:
-        report["ignored_fields"] = ignored
+        report["ignored_fields"] = sorted(set(ignored) | set(extra))
     if action.get("action_type") in TERMINAL_ACTIONS:
         action = {"action_type": "status", "goal_status": action["action_type"]}
     action = validate_action(action, observation)
@@ -267,6 +269,10 @@ def create_policy(
     images=True,
     expected_returned_model=None,
     allow_insecure_http=False,
+    structured_mode=None,
+    reasoning_effort=None,
+    max_output_tokens=8192,
+    temperature=None,
 ):
     """Build only the selected backend; preflight does not make a network call."""
     if not isinstance(model, str) or not model.strip():
@@ -279,28 +285,21 @@ def create_policy(
         raise ValueError("Expected returned model must be a nonempty model ID.")
     if type(allow_insecure_http) is not bool:
         raise ValueError("allow_insecure_http must be a boolean.")
-    if provider in {"openai", "openai-responses"}:
-        backend = OpenAIResponses(
-            model,
-            timeout=timeout,
-            api_key_env=api_key_env or "OPENAI_API_KEY",
-            base_url=base_url or "https://api.openai.com/v1",
-            allow_insecure_http=allow_insecure_http,
-        )
-    elif provider in {"compatible", "openai-compatible"}:
-        if not base_url:
-            raise ValueError("An explicit OpenAI-compatible base URL is required.")
-        backend = OpenAIChat(
-            model,
-            timeout=timeout,
-            base_url=base_url,
-            api_key_env=api_key_env,
-            allow_insecure_http=allow_insecure_http,
-        )
-    elif provider == "ollama":
-        backend = OllamaNative(model, timeout=timeout, base_url=base_url or "http://localhost:11434")
-    else:
-        raise ValueError("Unknown provider; no fallback was selected.")
+    backend = build_backend(
+        provider,
+        model,
+        timeout=timeout,
+        base_url=base_url,
+        api_key_env=api_key_env,
+        allow_insecure_http=allow_insecure_http,
+        structured_mode=structured_mode,
+        reasoning_effort=reasoning_effort,
+        max_output_tokens=max_output_tokens,
+        temperature=temperature,
+    )
     return ModelPolicy(
-        backend, variant=variant, images=images, expected_returned_model=expected_returned_model
+        backend,
+        variant=variant,
+        images=images and PRESETS[provider].images,
+        expected_returned_model=expected_returned_model,
     )
