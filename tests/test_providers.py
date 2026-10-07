@@ -289,13 +289,12 @@ class ProviderTests(unittest.TestCase):
             create_policy("compatible", "qwen3.8-27b")
 
     def test_fields_unused_by_the_action_type_are_dropped_and_recorded(self):
-        # Real HyperQwen outputs from the first live pilot: right intent, stray fields.
+        # Shapes from the first live HyperQwen pilot: right intent, stray fields.
         observation = Observation([{"text": "Create contact", "clickable": True, "enabled": True}] * 3)
-        cases = [(action(action_type="open_app", index=None, text="Contacts",
-                         app_name="Contacts", goal_status="infeasible"),
-                  {"action_type": "open_app", "app_name": "Contacts"}, ["goal_status", "text"]),
-                 (action(index=2, x=960, y=2050, goal_status="infeasible"),
-                  {"action_type": "click", "index": 2}, ["goal_status", "x", "y"]),
+        cases = [(action(action_type="open_app", index=None, text="Contacts", app_name="Contacts"),
+                  {"action_type": "open_app", "app_name": "Contacts"}, ["text"]),
+                 (action(index=2, x=960, y=2050),
+                  {"action_type": "click", "index": 2}, ["x", "y"]),
                  (action(index=None, x=960, y=2050),
                   {"action_type": "click", "x": 960, "y": 2050}, []),
                  (action(), {"action_type": "click", "index": 0}, [])]
@@ -308,6 +307,22 @@ class ProviderTests(unittest.TestCase):
                 decision, metadata = policy.decide("Goal", observation, [], {}, False)
                 self.assertEqual(decision, expected)
                 self.assertEqual(metadata["ignored_fields"], ignored)
+
+    def test_finishing_is_one_action_type_not_a_field_on_another_action(self):
+        # The live pilot sent wait + goal_status=complete three times: it knew it was done,
+        # but the schema split "finish" across action_type=status and goal_status.
+        schema = action_schema()
+        self.assertNotIn("goal_status", schema["properties"])
+        self.assertNotIn("status", schema["properties"]["action_type"]["enum"])
+        for kind in ("complete", "infeasible"):
+            response = {"id": "chat_1", "model": "qwen3.8-27b", "choices": [{
+                "finish_reason": "stop", "message": {"role": "assistant",
+                                                     "content": action(action_type=kind, index=None)}}]}
+            policy = create_policy("compatible", "qwen3.8-27b", base_url="http://localhost:8000/v1")
+            with self.subTest(kind=kind), \
+                 patch("providers._open_no_redirect", return_value=FakeResponse(response)):
+                decision, _ = policy.decide("Goal", OBS, [], {}, False)
+                self.assertEqual(decision, {"action_type": "status", "goal_status": kind})
 
     def test_missing_required_field_names_the_field(self):
         for raw, message in ((action(action_type="open_app", index=None, text="Contacts"),
