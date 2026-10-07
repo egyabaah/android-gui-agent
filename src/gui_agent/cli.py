@@ -90,7 +90,8 @@ def add_experiment_options(parser):
 
 def build_parser():
     parser = argparse.ArgumentParser(
-        prog="gui-agent", description="GUI agent for AndroidWorld tasks: plan, freeze inputs, run episodes."
+        prog="gui-agent",
+        description="GUI agent for AndroidWorld tasks: plan, freeze inputs, run episodes, report, check the host.",
     )
     commands = parser.add_subparsers(dest="command", required=True, metavar="{plan,freeze,run,report,doctor}")
     shared = argparse.ArgumentParser(add_help=False)
