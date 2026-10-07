@@ -57,29 +57,38 @@ class ActionOutcomeUnknown(RuntimeError):
     """The UI transport may have submitted an action; never replay it blindly."""
 
 
+# action_type -> (allowed fields, required fields)
+ACTION_CONTRACTS = {"click": ({"index", "x", "y"}, set()),
+                    "input_text": ({"index", "text"}, {"index", "text"}),
+                    "open_app": ({"app_name"}, {"app_name"}),
+                    "scroll": ({"direction"}, {"direction"}),
+                    "navigate_back": (set(), set()), "navigate_home": (set(), set()),
+                    "keyboard_enter": (set(), set()), "wait": (set(), set()),
+                    "status": ({"goal_status"}, {"goal_status"})}
+MEMORY_MATH_CONTRACTS = {"remember_number": ({"index", "slot"}, {"index", "slot"}),
+                         "type_product": ({"index"}, {"index"})}
+
+
+def action_contracts(memory_math=False):
+    return {**ACTION_CONTRACTS, **(MEMORY_MATH_CONTRACTS if memory_math else {})}
+
+
 def validate_action(action, observation, memory_math=False):
     """Contrato estricto antes de permitir una acción; bool no cuenta como int."""
     if not isinstance(action, dict):
         raise ValueError("La acción debe ser un objeto JSON.")
     kind = action.get("action_type")
-    contracts = {"click": ({"index", "x", "y"}, set()),
-                 "input_text": ({"index", "text"}, {"index", "text"}),
-                 "open_app": ({"app_name"}, {"app_name"}),
-                 "scroll": ({"direction"}, {"direction"}),
-                 "navigate_back": (set(), set()), "navigate_home": (set(), set()),
-                 "keyboard_enter": (set(), set()), "wait": (set(), set()),
-                 "status": ({"goal_status"}, {"goal_status"})}
-    if memory_math:
-        contracts.update(remember_number=({"index", "slot"}, {"index", "slot"}),
-                         type_product=({"index"}, {"index"}))
+    contracts = action_contracts(memory_math)
     if kind not in contracts:
         raise ValueError("Acción no disponible: " + str(kind))
     allowed, required = contracts[kind]
     keys = set(action) - {"action_type"}
-    if not required <= keys or not keys <= allowed:
-        raise ValueError("Campos faltantes o inesperados para " + kind)
+    if not required <= keys:
+        raise ValueError(f"{kind} requires {', '.join(sorted(required - keys))}.")
+    if not keys <= allowed:
+        raise ValueError(f"{kind} does not take {', '.join(sorted(keys - allowed))}.")
     if kind == "click" and keys not in ({"index"}, {"x", "y"}):
-        raise ValueError("Click requiere index o el par x,y.")
+        raise ValueError("click requires index or both x and y.")
     if "index" in action:
         index = action["index"]
         if type(index) is not int or not 0 <= index < len(observation.elements):

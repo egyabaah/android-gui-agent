@@ -4,7 +4,7 @@ import base64
 import hashlib
 import json
 
-from core import validate_action
+from core import action_contracts, validate_action
 from providers import CompatibleChat, NativeOllama, OpenAIResponses, ProviderResponseError
 
 
@@ -77,8 +77,22 @@ def action_schema(memory_math=False, *, evidence_state=False, current_observatio
             "additionalProperties": False}
 
 
+def canonical_action(action, memory_math=False):
+    """Keep only the fields the chosen action type uses, as AndroidWorld's JSONAction does.
+
+    Strict schemas force every field to be present, so models often fill unused ones
+    (e.g. goal_status on a click). They are dropped, never executed, and reported.
+    An index wins over x/y for a click, because AndroidWorld taps the element then.
+    """
+    allowed = set(action_contracts(memory_math).get(action.get("action_type"), (set(),))[0])
+    if action.get("action_type") == "click" and "index" in action:
+        allowed -= {"x", "y"}
+    kept = {key: value for key, value in action.items() if key == "action_type" or key in allowed}
+    return kept, sorted(set(action) - set(kept))
+
+
 def normalize_action(raw, observation, memory_math=False, *, evidence_state=False,
-                     previous_evidence=None):
+                     previous_evidence=None, report=None):
     try:
         parsed = json.loads(raw)
     except (TypeError, json.JSONDecodeError):
@@ -111,6 +125,9 @@ def normalize_action(raw, observation, memory_math=False, *, evidence_state=Fals
                 (previous_evidence is not None and assessment == "not_applicable")):
             raise ValueError("Previous postcondition assessment does not match available evidence.")
     action = {key: value for key, value in parsed.items() if value is not None}
+    action, ignored = canonical_action(action, memory_math)
+    if report is not None:
+        report["ignored_fields"] = ignored
     action = validate_action(action, observation, memory_math)
     if evidence_state:
         indices = evidence["observed_element_indices"]
@@ -167,7 +184,8 @@ class ModelPolicy:
         try:
             action, evidence = normalize_action(raw, observation, memory_math,
                                                 evidence_state=evidence_variant,
-                                                previous_evidence=self.previous_evidence)
+                                                previous_evidence=self.previous_evidence,
+                                                report=metadata)
         except ValueError as exc:
             raise ProviderResponseError("Provider action was malformed or invalid: " + str(exc), metadata) from None
         metadata["evidence_state"] = evidence

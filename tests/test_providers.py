@@ -288,6 +288,39 @@ class ProviderTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             create_policy("compatible", "qwen3.8-27b")
 
+    def test_fields_unused_by_the_action_type_are_dropped_and_recorded(self):
+        # Real HyperQwen outputs from the first live pilot: right intent, stray fields.
+        observation = Observation([{"text": "Create contact", "clickable": True, "enabled": True}] * 3)
+        cases = [(action(action_type="open_app", index=None, text="Contacts",
+                         app_name="Contacts", goal_status="infeasible"),
+                  {"action_type": "open_app", "app_name": "Contacts"}, ["goal_status", "text"]),
+                 (action(index=2, x=960, y=2050, goal_status="infeasible"),
+                  {"action_type": "click", "index": 2}, ["goal_status", "x", "y"]),
+                 (action(index=None, x=960, y=2050),
+                  {"action_type": "click", "x": 960, "y": 2050}, []),
+                 (action(), {"action_type": "click", "index": 0}, [])]
+        for raw, expected, ignored in cases:
+            response = {"id": "chat_1", "model": "qwen3.8-27b", "choices": [{
+                "finish_reason": "stop", "message": {"role": "assistant", "content": raw}}]}
+            policy = create_policy("compatible", "qwen3.8-27b", base_url="http://localhost:8000/v1")
+            with self.subTest(expected=expected), \
+                 patch("providers._open_no_redirect", return_value=FakeResponse(response)):
+                decision, metadata = policy.decide("Goal", observation, [], {}, False)
+                self.assertEqual(decision, expected)
+                self.assertEqual(metadata["ignored_fields"], ignored)
+
+    def test_missing_required_field_names_the_field(self):
+        for raw, message in ((action(action_type="open_app", index=None, text="Contacts"),
+                              "open_app requires app_name"),
+                             (action(index=None), "click requires index or both x and y")):
+            response = {"id": "chat_1", "model": "qwen3.8-27b", "choices": [{
+                "finish_reason": "stop", "message": {"role": "assistant", "content": raw}}]}
+            policy = create_policy("compatible", "qwen3.8-27b", base_url="http://localhost:8000/v1")
+            with self.subTest(message=message), \
+                 patch("providers._open_no_redirect", return_value=FakeResponse(response)):
+                with self.assertRaisesRegex(ProviderResponseError, message):
+                    policy.decide("Goal", OBS, [], {}, False)
+
     def test_ollama_native_single_call_and_normalized_action(self):
         response = {"model": "local-model", "done_reason": "stop", "message": {
             "role": "assistant", "content": action()}, "prompt_eval_count": 9, "eval_count": 3}
