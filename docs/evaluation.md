@@ -1,0 +1,146 @@
+# Evaluation
+
+**Research question.** With the same model and the same observed inputs, does evidence-linked
+postcondition checking (`evidence_state`) raise verified task completion over `baseline`?
+
+## Course requirements and where they are met
+
+Sources: the course brief D1 (pp. 6–7 and 48–50) and the block-week syllabus. Both were supplied
+privately and are not redistributed here.
+
+| Requirement | Where | Status |
+| --- | --- | --- |
+| One GUI agent exposing `step()` | `src/gui_agent/agent.py` (`GuiAgent.step`) | done |
+| Three tasks covering the three difficulty rows | [tasks](#tasks) | done |
+| Three recorded, evaluated runs per task | final collection, 18 episodes | pending |
+| The exact model is named | frozen configuration and `docs/model-card.md` | pending (model choice) |
+| Working implementation and a demo | dev pilots with full recordings; demo clip | partly done |
+| A run-log row per run, with failure classes | `gui-agent report` → `results/run-log.md` | tooling done; rows pending |
+| At least one genuine failure analysed | dev pilot 1 (rejected actions) and pilot 2 (never claimed done); final failures | partly done |
+| A documented improvement with before/after | dev pilots 1 → 3; baseline vs `evidence_state` | partly done |
+| Presentation and Q&A | [presentation.md](presentation.md) | pending |
+
+## Tasks
+
+| Course row | Task | Steps (course estimate) | Verified by |
+| --- | --- | --- | --- |
+| Warm-up | `ContactsAddContact` | 5 | the contact exists |
+| Real work | `MarkorCreateNote` | 8 | the note exists with the requested content |
+| Multi-app and memory | `MarkorCreateNoteAndSms` | 9 | note validator and SMS validator; 0.5 when only one passes |
+
+Felix chose this set on 7 Oct 2026 (option B), for the deadline. The note workflow is shared
+between the two Markor tasks, and the composite adds a cross-app transfer. The original
+proposal (Contacts, Calendar, ExpenseFromMarkor) needed more date and extraction work than
+Friday allowed.
+
+The policy receives only the generated goal and what is on screen. It never sees the task
+parameters, app databases or verifier state. AndroidWorld's own task setup resets the apps for
+every case.
+
+## Protocol
+
+1. **Development.** Seeds 101–103 are for development only: pilots, model choice and
+   `evidence_state` checks. Development runs never enter the final tables.
+2. **Freeze.** Before any final run, fix:
+   - the provider and the requested and returned model ID;
+   - the code;
+   - the prompts;
+   - the observation mode;
+   - the budgets.
+
+   Then materialize the final task parameters once:
+
+   ```bash
+   gui-agent freeze data/final_inputs.json --phase final --provider <p> --model <m> [same flags as the run]
+   ```
+
+   This writes `data/final_inputs.json` and its `.sha256` digest, and both are committed.
+   Paired variants get identical copies of each case's parameters. A seed alone does not prove
+   identical inputs; the parameter hashes do.
+3. **Final collection.** 3 tasks × seeds 201–203 × 2 variants = 18 episodes, one per frozen
+   case and variant:
+
+   ```bash
+   gui-agent run --phase final --manifest data/final_inputs.json --provider <p> --model <m> \
+     --emulator-only --allow-task-data-reset
+   ```
+
+   Which variant runs first alternates across pairs: 5 pairs start with one variant and 4 with
+   the other, independent of the task subset. If the batch stops (for example on a quarantined
+   lock), the remaining cases run in a new collection with the same manifest. Nothing is
+   overwritten.
+4. **Review.** Teammates watch every full video and fill `results/annotations.csv`. For each
+   failure that means: the first divergence step, its video timestamp, one of the five failure
+   classes, and the reviewer's name. Then generate the tables:
+
+   ```bash
+   gui-agent report runs/<collection> [runs/<rerun> ...]
+   ```
+
+## Outcomes and counting
+
+- **Primary outcome:** verifier PASS (score 1.0), counted for the first started attempt of each
+  case and variant, out of 3 per task and variant. Later attempts are listed but never replace
+  the first.
+- **Kept apart:**
+  - `PARTIAL`: a composite score of 0.5;
+  - `FAIL`: score 0;
+  - `UNVERIFIED`: no verifier score, e.g. an aborted attempt;
+  - `NOT_RUN`;
+  - a missing video, which makes the evidence incomplete but never turns a measured score into
+    zero;
+  - agent success: the agent claimed completion and the verifier passed.
+- **Also reported:** steps, model requests, wall time, tokens and the returned model ID.
+  Three cases per cell support a small case comparison, not reliability or latency claims.
+
+Failure classes are the course's five: `grounding`, `too_early`, `lost_value`, `wrong_app` and
+`false_done`. A human reviewer picks one per failed run from its first divergence. Infrastructure
+problems have their own fields and are not failure classes.
+
+**Fallback.** If timing projects the 18-run batch past about four hours, we declare a 12-run
+design **before** the freeze: all baseline runs plus three `evidence_state` runs on the hard
+task. Improvement claims then cover that task only.
+
+## Model choice
+
+1. **Smoke.** `gui-agent doctor --probe` on every candidate with a key: does it answer with a
+   valid action, how fast, and under which returned model ID?
+2. **Pilot.** The Contacts development case (baseline, seed 101) on the two strongest passing
+   models plus HyperQwen. They are ranked first by verified completion, then by invalid and
+   false-done actions, then by wall time.
+3. **Gate.** Felix confirms the model. It is recorded in `docs/model-card.md` and frozen.
+   The model never changes between variants or after final results have been seen.
+
+## Development pilots (so far)
+
+All four used `ContactsAddContact` with HyperQwen (`qwen3.8-27b`) on the baseline variant. The
+numbers come from `gui-agent report`.
+
+| Pilot | Seed | Verifier | Claimed done | Stop | Steps | Requests | Time | Tokens in / out |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 101 | FAIL (0.0) | no | `error_budget` | 3 | 3 | 20 s | 14,026 / 146 |
+| 2 | 101 | PASS (1.0) | no | `episode_time_budget` | 47 | 47 | 804 s | 653,848 / 2,304 |
+| 3 | 101 | PASS (1.0) | yes | `agent_done` | 9 | 9 | 122 s | 86,325 / 347 |
+| smoke | 102 | PASS (1.0) | yes | `agent_done` | 9 | 9 | 123 s | 86,250 / 341 |
+
+- **Pilot 1 → 2.** All three of the model's actions had the right intent but were rejected,
+  because the strict schema made the model fill fields its action type does not use (e.g. an
+  app name on a click). The fix was to canonicalize actions as AndroidWorld's `JSONAction`
+  does.
+- **Pilot 2 → 3.** The agent saved the contact by step 9 but never finished: it emitted `wait`
+  with `goal_status=complete` three times, because the schema split "finish" across two fields.
+  The fix was to make `complete` and `infeasible` action types of their own.
+
+The pilots ran different code versions, so `gui-agent report` flags them as mixed provenance.
+They are a development story, not results.
+
+## Sources
+
+- AndroidWorld: [repository](https://github.com/google-research/android_world),
+  [task list](https://google-research.github.io/android_world/task_list.html),
+  [Markor + SMS composite](https://github.com/google-research/android_world/blob/main/android_world/task_evals/composite/markor_sms.py),
+  [paper](https://arxiv.org/abs/2405.14573). The pinned commit is `2dfc5ca`.
+- Course: D1 brief (tasks, run log, failure classes, presentation) and the syllabus
+  (implementation, results, failure and improvement evidence). Both are private copies.
+- Provider documentation was read on 7 Oct 2026 for request formats only. It is not evidence of
+  task performance.

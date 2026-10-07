@@ -1,0 +1,161 @@
+# Setup
+
+| What you want | Where it runs | What you need |
+| --- | --- | --- |
+| Tests, plans, reports, `doctor` | Windows, macOS, Linux | Python 3.11+ (or Docker) |
+| A model probe (`doctor --probe`) | anywhere | the provider's key in `.env` |
+| Live episodes (`gui-agent run`) | Linux x86-64 host with KVM | the steps under [Live host](#live-host-linux) |
+
+Live runs need the runner, AndroidWorld, adb, the emulator and its recording directory on one
+host. The reference host is a Linux laptop: Ryzen 7 8845HS, 27 GiB RAM, emulator 37.2.12,
+Pixel 6 AVD on API 33.
+
+## Offline (any OS)
+
+```bash
+git clone https://github.com/felixapel/agentic-ai-group-project.git
+cd agentic-ai-group-project
+python -m venv .venv
+source .venv/bin/activate          # PowerShell: .venv\Scripts\Activate.ps1
+python -m pip install -e ".[anthropic]"
+python -B -m unittest discover -s tests
+gui-agent --help
+```
+
+- `.[anthropic]` adds the official Anthropic SDK. The rest of the package uses only the
+  standard library.
+- `pip install -e ".[dev]"` adds ruff, at the version CI uses.
+- With uv: `uv sync --all-extras`, then `uv run gui-agent ...`. `uv.lock` pins every version.
+
+## API keys
+
+```bash
+cp .env.example .env    # PowerShell: Copy-Item .env.example .env
+```
+
+Fill in only the providers you use. `.env` is gitignored. `gui-agent` loads it from the current
+directory at start-up, and real environment variables win over it. Key values are never printed
+and never written to run outputs: runs record the variable name only. `doctor` shows whether
+the configured key is set and `doctor --probe` checks that it works. Which flag selects which
+endpoint is in [providers.md](providers.md).
+
+## Docker (any OS)
+
+```bash
+docker compose build
+docker compose run --rm check   # unit tests inside the image
+docker compose run --rm plan    # one planned row, no emulator or model call
+```
+
+The image is a digest-pinned `python:3.11.14-slim-bookworm` running as a non-root user. It
+contains `src/`, `tests/`, `pyproject.toml`, `README.md` and `.env.example` (key names only).
+The services run without network access, mounts or credentials. The image has no Android
+emulator, so it cannot run live episodes.
+
+## Live host (Linux)
+
+Requirements:
+
+- x86-64 Linux with KVM (`/dev/kvm` writable by your user)
+- about 16 GB RAM
+- about 15 GB of free disk
+- git and [uv](https://docs.astral.sh/uv/)
+
+If the Android SDK pieces or the AVD are still missing, you also need the
+[Android command-line tools](https://developer.android.com/studio#command-line-tools-only) in
+`~/Android/Sdk/cmdline-tools/latest` and Java 17 or newer.
+
+### 1. Install
+
+```bash
+scripts/setup_androidworld.sh
+```
+
+The script is idempotent. Every path it uses can be overridden with `AW_HOME`, `ANDROID_HOME`
+or `AVD_NAME`. It installs or checks:
+
+- the SDK pieces: `platform-tools`, `emulator`, `platforms;android-33` and
+  `system-images;android-33;google_apis;x86_64`;
+- AndroidWorld at the pinned commit `2dfc5ca3dc590efe9c72ce768f2b04182f2f75c7`, in
+  `~/.local/share/androidworld/repo`;
+- a Python 3.11 venv in `~/.local/share/androidworld/venv` with the exact package set in
+  [`requirements/live-linux.txt`](../requirements/live-linux.txt), then AndroidWorld and this
+  package as editable installs. The runner checks the installed AndroidWorld commit before
+  every run;
+- the disposable AVD `AgenticTum_Disposable` (Pixel 6, API 33).
+
+### 2. Start the emulator
+
+Keep it running in its own terminal:
+
+```bash
+~/Android/Sdk/emulator/emulator -avd AgenticTum_Disposable -port 5554 -no-snapshot \
+  -grpc localhost:8554 -no-window -no-audio
+```
+
+It boots in about 12 s on the reference host. Drop `-no-window` to watch it.
+
+### 3. Set up the task apps (once)
+
+```bash
+~/.local/share/androidworld/venv/bin/python scripts/setup_task_apps.py
+```
+
+This runs AndroidWorld's own app setup for Contacts, Markor and Simple SMS Messenger only:
+install, onboarding, default SMS app, and a per-app snapshot that every task restores. It also
+denies the Contacts notification prompt for good. AndroidWorld's setup taps "Don't allow" with
+an ASCII apostrophe, but API 33 shows "Don’t allow", so the prompt would otherwise reappear.
+
+### 4. Check, probe, pilot
+
+```bash
+cd agentic-ai-group-project
+export PATH="$HOME/.local/share/androidworld/venv/bin:$PATH"
+gui-agent doctor --live --probe --provider openai --model gpt-6.1-sol
+gui-agent run --phase development --tasks ContactsAddContact --trials 1 --variants baseline \
+  --provider openai --model gpt-6.1-sol --emulator-only --allow-task-data-reset
+gui-agent report runs/<collection-id> --output-dir runs/<collection-id>/report
+```
+
+- `doctor` prints a fix for every failed check.
+- `--emulator-only --allow-task-data-reset` acknowledges that AndroidWorld resets the task apps'
+  data, on the named disposable AVD only.
+- Watch the first pilot's video before you start anything longer.
+- The final protocol (freeze, then 18 runs, then review) is in [evaluation.md](evaluation.md).
+
+### Run outputs
+
+Each `gui-agent run` creates `runs/<collection-id>/` (gitignored):
+
+| File | Content |
+| --- | --- |
+| `inputs.json` | the materialized task inputs this collection used |
+| `results.json`, `results.csv` | one row per planned case, updated after every attempt |
+| `attempts.jsonl` | append-only started/finished events, the order of record |
+| `attempts/<id>/trace.jsonl` | per step: observation, model request metadata and raw output, action, outcome |
+| `attempts/<id>/recording.webm` | full emulator screen recording of the episode |
+| `attempts/<id>/screen_NNN.png` | the screenshot the model saw at each step |
+| `attempts/<id>/result.json`, `worker.log` | final row of the attempt and its worker log |
+
+Videos and screenshots never go into git. They are published with a release instead.
+
+## Troubleshooting
+
+- **Something fails in `doctor`.** Follow its `fix:` line. `doctor --live` checks:
+  - the AndroidWorld commit and task registry;
+  - adb;
+  - the AVD name;
+  - the three task apps;
+  - console recording;
+  - KVM.
+- **"Accessibility Forwarder keeps stopping".** This only happens while no AndroidWorld
+  environment is connected. Each run resets to the home screen before the task starts, so check
+  the first frame of the video.
+- **The batch stopped with a quarantined lock.** A worker hung or teardown was not confirmed,
+  and the runner stops on purpose. Do not just delete the lock and rerun. First check that no
+  worker is still running. Then look at the last attempt's video and trace (a Save or Send may
+  have gone through), and restore the AVD with official setup if in doubt. Only then remove the
+  lock file named in `results.json`. Every started attempt stays in the record.
+- **The Contacts notification prompt is back.** Rerun `scripts/setup_task_apps.py`.
+- **macOS or Windows.** Offline work and Docker are fully supported. Live runs are not set up
+  there: the frozen environment uses the x86-64 API 33 image with KVM. Use the Linux host.

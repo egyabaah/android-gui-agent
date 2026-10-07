@@ -1,10 +1,25 @@
 # Project workflow
 
-The accepted live tasks are ContactsAddContact, MarkorCreateNote and MarkorCreateNoteAndSms. Historical simulator evidence is immutable context, not AndroidWorld performance.
+GUI agent for AndroidWorld. The tasks are `ContactsAddContact`, `MarkorCreateNote` and
+`MarkorCreateNoteAndSms`. The package lives in `src/gui_agent/`, and the CLI is
+`gui-agent plan | freeze | run | report | doctor`. Read README.md and
+[docs/architecture.md](docs/architecture.md) first.
 
-- Inspect branch, status and applicable instructions before editing. Preserve dirty work. One writer owns a file; only the root delegates. Do not push, reset, clean or touch homelab services as a side effect of testing.
-- Offline check: `python3 -B -m unittest discover -s tests -v`. Plan-only check: `python3 -B agent/evaluar_androidworld.py --plan --tasks ContactsAddContact --trials 1 --variants baseline`.
-- Live runs require explicit named disposable AVD and reset acknowledgement, as in docs/SETUP.md. No physical phones, real recipients, personal accounts or hidden task-state access by the policy.
-- Never print secrets, commit credentials or copy them into traces. `.env.example` contains names/empty values only. No automatic service restart, model download or fallback.
-- Preserve every started attempt and unverified result. Score, agent claim, media availability and playback review are separate. Change code/model/params only before freeze or start a separately labelled series.
-- Run relevant behavior tests and inspect the final diff. Independent read-only review follows editing. A live result requires an actual recorded episode and official verifier; fixture success is insufficient.
+- **Before editing:** check the branch, the status and the instructions that apply. Preserve
+  dirty work. One writer owns a file, and only the root agent delegates.
+- **Checks:** `python -B -m unittest discover -s tests` (stdlib only, offline), then
+  `uvx ruff@0.16.10 check .` and `uvx ruff@0.16.10 format --check .`. Behaviour changes are
+  test-first.
+- **Live runs:** only on the named disposable AVD, with
+  `--emulator-only --allow-task-data-reset`. No physical phones, real recipients or personal
+  accounts. The policy never gets hidden task state.
+- **Secrets:** never print, commit or trace them. `.env.example` holds key names only.
+- **No automatic action:** no service restarts, model downloads or fallback models. Do not
+  push, reset, clean or touch homelab services as a side effect of testing.
+- **Evidence:** preserve every started attempt and every unverified result. Score, agent claim,
+  recording and review stay separate fields. After the freeze, a change to code, model or
+  parameters starts a new, separately labelled series.
+- **Results:** a result needs a real recorded episode and the official verifier; fixture
+  success is not a result. Every reported number comes from `gui-agent report`.
+- **Commits:** Conventional Commits, merged into `main` through pull requests. An independent
+  read-only review follows editing.
