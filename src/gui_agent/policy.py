@@ -1,10 +1,9 @@
 """Shared observed-state GUI policy for baseline and evidence-state variants."""
 
 import base64
-import hashlib
 import json
 
-from .agent import ACTION_CONTRACTS, validate_action
+from .agent import ACTION_CONTRACTS, observation_id, validate_action
 from .providers import CompatibleChat, NativeOllama, OpenAIResponses, ProviderResponseError
 
 
@@ -35,11 +34,6 @@ current observation and recent action result. Mark met, not_met, or unknown and
 explain the observed reason. On the first step use not_applicable. This is your
 assessment, not benchmark verification. Any indexed action must cite its target
 index in observed_element_indices. Empty indices are only for global actions."""
-
-
-def observation_id(observation):
-    observed = json.dumps(observation.as_dict(), ensure_ascii=False, sort_keys=True).encode("utf-8")
-    return hashlib.sha256(observed + (observation.image_bytes or b"")).hexdigest()
 
 
 # Finishing is one model-facing action type; the agent core keeps AndroidWorld's

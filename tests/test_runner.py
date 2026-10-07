@@ -36,6 +36,16 @@ class RunnerTests(unittest.TestCase):
             improved = [r["seed"] for r in rows if r["task"] == task and r["variant"] == "evidence_state"]
             self.assertEqual(base, improved)
 
+    def test_final_plan_balances_which_variant_runs_first(self):
+        rows = make_plan()
+        firsts = [r["variant"] for r in rows if r["pair_order"] == 1]
+        self.assertEqual(len(firsts), 9)
+        self.assertLessEqual(abs(firsts.count("baseline") - firsts.count("evidence_state")), 1)
+        # A task's order does not depend on which other tasks were selected.
+        subset = make_plan(tasks=TASKS[1])
+        self.assertEqual([(r["trial"], r["variant"]) for r in subset],
+                         [(r["trial"], r["variant"]) for r in rows if r["task"] == TASKS[1]])
+
     def test_missing_video_is_not_complete_evidence(self):
         report = runner.collection_state([{"status": "evaluated", "recording": {"present": False}}])
         self.assertTrue(report["benchmark_evaluated"])

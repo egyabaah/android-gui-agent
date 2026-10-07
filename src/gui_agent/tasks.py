@@ -43,7 +43,9 @@ def make_plan(model="gpt-6.1-sol", *, tasks=None, trials=None, variants=None,
     rows = []
     for task in tasks:
         for trial in trials:
-            order = list(variants) if trial % 2 else list(reversed(variants))
+            # Alternate over tasks as well as trials, so neither variant runs first in most
+            # pairs; the canonical task index keeps each task's order selection-independent.
+            order = list(variants) if (TASKS.index(task) + trial) % 2 else list(reversed(variants))
             seed = (100 if phase == "development" else 200) + trial
             for pair_order, variant in enumerate(order, 1):
                 rows.append({"case_id": f"{phase}-{task}-{seed}", "phase": phase,
