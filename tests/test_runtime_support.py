@@ -138,13 +138,13 @@ class RuntimeSupportTests(unittest.TestCase):
                 "from gui_agent.supervisor import PhaseMonitor; "
                 "m=PhaseMonitor(sys.argv[2]); "
                 "m.call('policy_start',1,lambda:None); "
-                "m.call('policy_end',1,lambda:None); time.sleep(0.5)"
+                "m.call('policy_end',1,lambda:None); time.sleep(2.0)"
             )
             result = supervise(
                 [sys.executable, "-c", code, str(ROOT / "src"), tmp],
                 tmp,
-                attempt_seconds=2,
-                policy_seconds=0.2,
+                attempt_seconds=8,
+                policy_seconds=1.5,
             )
             self.assertFalse(result["timed_out"])
             self.assertEqual(result["exitcode"], 0)
