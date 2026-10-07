@@ -3,6 +3,7 @@
 *
 !Dockerfile
 !pyproject.toml
+!.env.example
 !README.md
 !src/
 !src/gui_agent/
