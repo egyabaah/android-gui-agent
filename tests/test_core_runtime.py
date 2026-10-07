@@ -179,7 +179,12 @@ class AdapterTests(unittest.TestCase):
                    "android_world.env": types.ModuleType("android_world.env"),
                    "android_world.env.json_action": types.ModuleType("json_action")}
         modules["android_world.env.json_action"].JSONAction = lambda **kwargs: kwargs
-        with patch.dict(sys.modules, modules), patch("PIL.Image.fromarray", return_value=Image()):
+        # Fake Pillow too: the offline suite must not need any third-party package.
+        pil, pil_image = types.ModuleType("PIL"), types.ModuleType("PIL.Image")
+        pil_image.fromarray = lambda pixels: Image()
+        pil.Image = pil_image
+        modules.update({"PIL": pil, "PIL.Image": pil_image})
+        with patch.dict(sys.modules, modules):
             adapter.observe()
             native.pixels = Pixels(b"changed")
             with self.assertRaisesRegex(ValueError, "stale"):
