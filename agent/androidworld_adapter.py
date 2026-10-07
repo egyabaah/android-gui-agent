@@ -1,7 +1,8 @@
 """Adaptador basado en la API oficial consultada el 06-10-2026; integración real pendiente."""
 import dataclasses
+import hashlib
 import io
-from core import Observation
+from core import ActionOutcomeUnknown, Observation
 
 
 def serialize_elements(elements):
@@ -21,6 +22,12 @@ class AndroidWorldEnvironment:
     def __init__(self, env, task):
         self.env, self.task = env, task
         self.last_elements = None
+        self.last_dimensions = None
+        self.last_pixels_sha256 = None
+
+    @staticmethod
+    def _pixels_sha256(pixels):
+        return hashlib.sha256(pixels.tobytes()).hexdigest()
 
     def observe(self):
         # Importación diferida: las demos no necesitan Pillow ni AndroidWorld.
@@ -29,6 +36,8 @@ class AndroidWorldEnvironment:
         elements = serialize_elements(state.ui_elements)
         self.last_elements = elements
         image = Image.fromarray(state.pixels).convert("RGB")
+        self.last_dimensions = (image.width, image.height)
+        self.last_pixels_sha256 = self._pixels_sha256(state.pixels)
         stream = io.BytesIO()
         image.save(stream, format="PNG")
         return Observation(elements, image.width, image.height, "AndroidWorld live test emulator",
@@ -36,15 +45,31 @@ class AndroidWorldEnvironment:
 
     def execute(self, action):
         from android_world.env.json_action import JSONAction
+        if self.last_elements is None:
+            raise ValueError("No current observation; observe before acting.")
+        if "index" in action or (action.get("action_type") == "click" and "x" in action):
+            state = self.env.get_state(wait_to_stabilize=True)
+            current = serialize_elements(state.ui_elements)
+            dimensions = (int(state.pixels.shape[1]), int(state.pixels.shape[0]))
+            if dimensions != self.last_dimensions:
+                raise ValueError("Screen dimensions changed since observation; observe again.")
         if "index" in action:
-            current = serialize_elements(self.env.get_state(wait_to_stabilize=True).ui_elements)
             index = action["index"]
             if self.last_elements is None or index >= len(current) or current[index] != self.last_elements[index]:
                 raise ValueError("La UI cambió desde la observación; vuelve a observar antes de actuar.")
+        if action.get("action_type") == "click" and "x" in action:
+            if (current != self.last_elements or
+                    self._pixels_sha256(state.pixels) != self.last_pixels_sha256):
+                raise ValueError("Coordinate target is stale; observe again before clicking.")
         kwargs = dict(action)
         if kwargs["action_type"] == "input_text":
             kwargs["clear_text"] = True
-        self.env.execute_action(JSONAction(**kwargs))
+        prepared = JSONAction(**kwargs)
+        self.last_elements = None  # An action requires a new observation before the next one.
+        try:
+            self.env.execute_action(prepared)
+        except Exception as exc:
+            raise ActionOutcomeUnknown("Android action submission outcome is unknown; observe before any retry.") from exc
         return {"submitted_to_environment": True, "goal_verified": False}
 
     def verify(self):

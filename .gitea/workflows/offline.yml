@@ -1,0 +1,14 @@
+name: Offline behavior checks
+on: [push, pull_request]
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    container: python:3.11-bookworm
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run offline contracts and watchdog tests
+        run: python -B -m unittest discover -s tests -v
+      - name: Verify single-case planning
+        run: python -B agent/evaluar_androidworld.py --plan --tasks ContactsAddContact --trials 1 --variants baseline

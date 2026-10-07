@@ -1,0 +1,305 @@
+"""Offline request-contract tests. No provider, emulator, or credential is contacted."""
+
+import json
+import io
+from pathlib import Path
+import socket
+import sys
+import unittest
+import urllib.error
+from unittest.mock import patch
+
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "agent"))
+from core import Observation
+from model_policy import action_schema, create_policy, observation_id
+import providers
+from providers import ProviderResponseError
+from providers import _NoRedirect
+
+
+class FakeResponse:
+    def __init__(self, payload):
+        self.payload = json.dumps(payload).encode("utf-8")
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        return False
+
+    def read(self):
+        return self.payload
+
+
+def action(**overrides):
+    data = {key: None for key in action_schema()["properties"]}
+    data.update(action_type="click", index=0)
+    data.update(overrides)
+    return json.dumps(data)
+
+
+def evidence_for(observation=None, **overrides):
+    observation = observation or OBS
+    data = {"observation_id": observation_id(observation),
+            "observed_element_indices": [0], "reason": "Create control is visible",
+            "expected_postcondition": "Editor opens",
+            "previous_postcondition": "not_applicable",
+            "previous_postcondition_reason": "First step has no prior expectation"}
+    data.update(overrides)
+    return data
+
+
+OBS = Observation([{"text": "Create", "clickable": True, "enabled": True}],
+                  image_bytes=b"\x89PNG\r\nfixture", image_format="png")
+
+
+class ProviderTests(unittest.TestCase):
+    def test_keyed_http_requires_loopback_or_explicit_opt_in(self):
+        with self.assertRaisesRegex(ValueError, "Keyed HTTP"):
+            create_policy("compatible", "model", base_url="http://example.test/v1",
+                          api_key_env="TEST_GUI_API_KEY")
+        allowed = create_policy("compatible", "model", base_url="http://example.test/v1",
+                                api_key_env="TEST_GUI_API_KEY", allow_insecure_http=True)
+        self.assertEqual(allowed.backend.url, "http://example.test/v1/chat/completions")
+        loopback = create_policy("compatible", "model", base_url="http://127.0.0.1:8000/v1",
+                                 api_key_env="TEST_GUI_API_KEY")
+        self.assertTrue(loopback.backend.url.startswith("http://127.0.0.1"))
+        with self.assertRaises(ValueError):
+            create_policy("openai", "model", base_url="https://api.example/v1?token=secret")
+        with self.assertRaises(ValueError):
+            create_policy("openai", "model", base_url="https://user:pass@api.example/v1")
+
+    def test_redirect_handler_denies_target_change(self):
+        request = providers.urllib.request.Request("https://api.example/v1/responses",
+                                                   headers={"Authorization": "Bearer secret"})
+        self.assertIsNone(_NoRedirect().redirect_request(
+            request, None, 307, "Temporary Redirect", {"Location": "https://elsewhere.example"},
+            "https://elsewhere.example"))
+
+    def test_http_error_body_and_request_id_are_bounded_and_redacted(self):
+        error = urllib.error.HTTPError("https://api.example/v1/responses", 429, "limit",
+                                       {"x-request-id": "req_42"},
+                                       io.BytesIO(b"prefix do-not-log " + b"x" * 5000))
+        with patch.dict("os.environ", {"TEST_GUI_API_KEY": "do-not-log"}), \
+             patch("providers._open_no_redirect", side_effect=error):
+            with self.assertRaises(ProviderResponseError) as raised:
+                create_policy("openai", "gpt-6.1-sol", api_key_env="TEST_GUI_API_KEY").decide(
+                    "Goal", OBS, [], {}, False)
+        metadata = raised.exception.metadata
+        self.assertEqual(metadata["http_status"], 429)
+        self.assertEqual(metadata["request_id"], "req_42")
+        self.assertTrue(metadata["raw_output_truncated"])
+        self.assertLessEqual(len(metadata["raw_output"]), 4096)
+        self.assertIn("[REDACTED]", metadata["raw_output"])
+        self.assertNotIn("do-not-log", json.dumps(metadata))
+
+    def test_returned_model_is_required_and_exact_unless_declared(self):
+        for actual in (None, "other-model"):
+            response = {"id": "x", "status": "completed", "output": [{"content": [{
+                "type": "output_text", "text": action()}]}]}
+            if actual is not None:
+                response["model"] = actual
+            with self.subTest(actual=actual), \
+                 patch.dict("os.environ", {"TEST_GUI_API_KEY": "secret"}), \
+                 patch("providers._open_no_redirect", return_value=FakeResponse(response)):
+                with self.assertRaisesRegex(ProviderResponseError, "unexpected or missing") as raised:
+                    create_policy("openai", "requested", api_key_env="TEST_GUI_API_KEY").decide(
+                        "Goal", OBS, [], {}, False)
+                self.assertEqual(raised.exception.metadata["actual_model"], actual)
+        response["model"] = "snapshot-2026"
+        with patch.dict("os.environ", {"TEST_GUI_API_KEY": "secret"}), \
+             patch("providers._open_no_redirect", return_value=FakeResponse(response)):
+            decision, metadata = create_policy("openai", "alias", api_key_env="TEST_GUI_API_KEY",
+                                               expected_returned_model="snapshot-2026").decide(
+                "Goal", OBS, [], {}, False)
+        self.assertEqual(decision["action_type"], "click")
+        self.assertEqual(metadata["expected_returned_model"], "snapshot-2026")
+
+    def test_evidence_carries_prior_expectation_and_cites_target(self):
+        captures = []
+        def respond(request, timeout):
+            sent = json.loads(request.data)
+            context = json.loads(sent["input"][0]["content"][0]["text"])
+            captures.append(context)
+            first = len(captures) == 1
+            evidence = evidence_for(previous_postcondition="not_applicable" if first else "met",
+                                    previous_postcondition_reason="First step" if first else "Editor visible")
+            response = {"id": "x", "model": "model", "status": "completed", "output": [{
+                "content": [{"type": "output_text", "text": action(evidence_state=evidence)}]}]}
+            return FakeResponse(response)
+        policy = create_policy("openai", "model", variant="evidence_state",
+                               api_key_env="TEST_GUI_API_KEY", images=False)
+        with patch.dict("os.environ", {"TEST_GUI_API_KEY": "secret"}), \
+             patch("providers._open_no_redirect", side_effect=respond):
+            policy.decide("Goal", OBS, [], {}, False)
+            _, metadata = policy.decide("Goal", OBS, [{"action": {"action_type": "click", "index": 0},
+                                                       "result": {"submitted_to_environment": True}}], {}, False)
+        self.assertIsNone(captures[0]["previous_evidence"])
+        self.assertEqual(captures[1]["previous_evidence"]["expected_postcondition"], "Editor opens")
+        self.assertEqual(metadata["model_postcondition_assessment"]["source"],
+                         "model_assessment_not_verifier")
+        invalid = evidence_for(observed_element_indices=[])
+        response = {"id": "x", "model": "model", "status": "completed", "output": [{
+            "content": [{"type": "output_text", "text": action(evidence_state=invalid)}]}]}
+        with patch.dict("os.environ", {"TEST_GUI_API_KEY": "secret"}), \
+             patch("providers._open_no_redirect", return_value=FakeResponse(response)):
+            with self.assertRaisesRegex(ProviderResponseError, "cite its own target"):
+                create_policy("openai", "model", variant="evidence_state",
+                              api_key_env="TEST_GUI_API_KEY").decide("Goal", OBS, [], {}, False)
+
+    def test_preflight_is_configuration_only(self):
+        policy = create_policy("openai", "gpt-6.1-sol", api_key_env="TEST_GUI_API_KEY")
+        with patch("providers._open_no_redirect") as urlopen, patch.dict("os.environ", {}, clear=True):
+            preflight = policy.preflight()
+        self.assertFalse(preflight["api_key_configured"])
+        self.assertFalse(preflight["inference_tested"])
+        urlopen.assert_not_called()
+        with patch("providers._open_no_redirect") as urlopen, patch.dict("os.environ", {}, clear=True):
+            with self.assertRaises(ProviderResponseError) as raised:
+                policy.decide("Goal", OBS, [], {}, False)
+        self.assertEqual(raised.exception.metadata["request_count"], 0)
+        urlopen.assert_not_called()
+
+    def test_openai_exact_model_image_schema_and_single_request(self):
+        evidence = evidence_for()
+        response = {"id": "resp_1", "model": "gpt-6.1-sol", "status": "completed",
+                    "usage": {"input_tokens": 9, "output_tokens": 4},
+                    "output": [{"type": "message", "content": [{"type": "output_text", "text":
+                                action(evidence_state=evidence)}]}]}
+        policy = create_policy("openai", "gpt-6.1-sol", variant="evidence_state",
+                               api_key_env="TEST_GUI_API_KEY")
+        with patch.dict("os.environ", {"TEST_GUI_API_KEY": "do-not-log"}), \
+             patch("providers._open_no_redirect", return_value=FakeResponse(response)) as urlopen:
+            decision, metadata = policy.decide("Create item", OBS, [], {}, False)
+        self.assertEqual(decision, {"action_type": "click", "index": 0})
+        self.assertEqual(metadata["request_count"], 1)
+        self.assertEqual(metadata["response_id"], "resp_1")
+        self.assertEqual(metadata["actual_model"], "gpt-6.1-sol")
+        self.assertEqual(metadata["evidence_state"], evidence)
+        self.assertTrue(metadata["current_image_sent"])
+        self.assertEqual(urlopen.call_count, 1)
+        request = urlopen.call_args.args[0]
+        sent = json.loads(request.data)
+        self.assertEqual(request.full_url, "https://api.openai.com/v1/responses")
+        self.assertEqual(sent["model"], "gpt-6.1-sol")
+        self.assertIs(sent["store"], False)
+        self.assertEqual(sent["tools"], [])
+        self.assertTrue(sent["text"]["format"]["strict"])
+        self.assertEqual(sent["text"]["format"]["schema"]["type"], "object")
+        self.assertEqual(set(sent["text"]["format"]["schema"]["required"]),
+                         set(sent["text"]["format"]["schema"]["properties"]))
+        self.assertTrue(sent["input"][0]["content"][1]["image_url"].startswith("data:image/png;base64,"))
+        self.assertIn("postcondition", sent["instructions"])
+        self.assertNotIn("do-not-log", json.dumps(metadata))
+
+    def test_variants_have_identical_observed_context(self):
+        requests = []
+
+        def capture(request, timeout):
+            sent = json.loads(request.data)
+            requests.append(sent)
+            evidence = evidence_for()
+            text = action(evidence_state=evidence) if "evidence_state" in sent["text"]["format"]["schema"]["properties"] else action()
+            response = {"id": "x", "model": "gpt-6.1-sol", "status": "completed",
+                        "output": [{"content": [{"type": "output_text", "text": text}]}]}
+            return FakeResponse(response)
+
+        with patch.dict("os.environ", {"TEST_GUI_API_KEY": "secret"}), \
+             patch("providers._open_no_redirect", side_effect=capture):
+            for variant in ("baseline", "evidence_state"):
+                create_policy("openai", "gpt-6.1-sol", variant=variant,
+                              api_key_env="TEST_GUI_API_KEY").decide("Goal", OBS, [], {}, False)
+        self.assertEqual(requests[0]["input"], requests[1]["input"])
+        self.assertNotEqual(requests[0]["text"], requests[1]["text"])
+        self.assertNotEqual(requests[0]["instructions"], requests[1]["instructions"])
+
+    def test_evidence_register_rejects_stale_and_out_of_range_sources(self):
+        for evidence in (
+            evidence_for(observation_id="old"),
+            evidence_for(observed_element_indices=[3]),
+        ):
+            response = {"id": "x", "model": "gpt-6.1-sol", "status": "completed", "output": [{"content": [{
+                "type": "output_text", "text": action(evidence_state=evidence)}]}]}
+            with self.subTest(evidence=evidence), \
+                 patch.dict("os.environ", {"TEST_GUI_API_KEY": "secret"}), \
+                 patch("providers._open_no_redirect", return_value=FakeResponse(response)):
+                with self.assertRaises(ProviderResponseError) as raised:
+                    create_policy("openai", "gpt-6.1-sol", variant="evidence_state",
+                                  api_key_env="TEST_GUI_API_KEY").decide("Goal", OBS, [], {}, False)
+            self.assertIn("evidence_state", raised.exception.metadata["raw_output"])
+
+    def test_malformed_refusal_and_incomplete_preserve_safe_evidence(self):
+        cases = [
+            ({"id": "a", "model": "gpt-6.1-sol", "status": "completed", "output": [{"content": [{"type": "output_text", "text": "not json"}]}]}, "not json"),
+            ({"id": "b", "model": "gpt-6.1-sol", "status": "completed", "output": [{"content": [{"type": "refusal", "refusal": "no"}]}]}, "no"),
+            ({"id": "c", "model": "gpt-6.1-sol", "status": "incomplete", "incomplete_details": {"reason": "max_output_tokens"},
+              "output": [{"content": [{"type": "output_text", "text": "{\"action_type\""}]}]}, "action_type"),
+        ]
+        for response, fragment in cases:
+            with self.subTest(response=response["id"]), \
+                 patch.dict("os.environ", {"TEST_GUI_API_KEY": "do-not-log"}), \
+                 patch("providers._open_no_redirect", return_value=FakeResponse(response)) as urlopen:
+                with self.assertRaises(ProviderResponseError) as raised:
+                    create_policy("openai", "gpt-6.1-sol", api_key_env="TEST_GUI_API_KEY").decide(
+                        "Goal", OBS, [], {}, False)
+            self.assertIn(fragment, json.dumps(raised.exception.metadata))
+            self.assertEqual(raised.exception.metadata["request_count"], 1)
+            self.assertNotIn("do-not-log", str(raised.exception) + json.dumps(raised.exception.metadata))
+            urlopen.assert_called_once()
+
+    def test_http_auth_failure_and_timeout_are_sanitized_without_retry(self):
+        errors = [urllib.error.HTTPError("https://example.test", 401, "secret bad", None, None),
+                  socket.timeout("do-not-log")]
+        for error in errors:
+            with self.subTest(error=type(error).__name__), \
+                 patch.dict("os.environ", {"TEST_GUI_API_KEY": "do-not-log"}), \
+                 patch("providers._open_no_redirect", side_effect=error) as urlopen:
+                with self.assertRaises(ProviderResponseError) as raised:
+                    create_policy("openai", "gpt-6.1-sol", api_key_env="TEST_GUI_API_KEY").decide(
+                        "Goal", OBS, [], {}, False)
+            self.assertEqual(raised.exception.metadata["request_count"], 1)
+            self.assertNotIn("do-not-log", str(raised.exception) + json.dumps(raised.exception.metadata))
+            urlopen.assert_called_once()
+
+    def test_echoed_key_is_redacted_from_malformed_model_evidence(self):
+        response = {"id": "x", "model": "gpt-6.1-sol", "status": "completed", "output": [{"content": [{
+            "type": "output_text", "text": "malformed do-not-log"}]}]}
+        with patch.dict("os.environ", {"TEST_GUI_API_KEY": "do-not-log"}), \
+             patch("providers._open_no_redirect", return_value=FakeResponse(response)):
+            with self.assertRaises(ProviderResponseError) as raised:
+                create_policy("openai", "gpt-6.1-sol", api_key_env="TEST_GUI_API_KEY").decide(
+                    "Goal", OBS, [], {}, False)
+        self.assertEqual(raised.exception.metadata["raw_output"], "malformed [REDACTED]")
+
+    def test_compatible_chat_uses_exact_model_and_no_fallback(self):
+        response = {"id": "chat_1", "model": "qwen3.8-27b", "choices": [{
+            "finish_reason": "stop", "message": {"role": "assistant", "content": action()}}]}
+        policy = create_policy("compatible", "qwen3.8-27b", base_url="http://localhost:8000/v1")
+        with patch("providers._open_no_redirect", return_value=FakeResponse(response)) as urlopen:
+            result, metadata = policy.decide("Goal", OBS, [], {}, False)
+        self.assertEqual(result["action_type"], "click")
+        self.assertEqual(metadata["request_count"], 1)
+        request = urlopen.call_args.args[0]
+        self.assertEqual(request.full_url, "http://localhost:8000/v1/chat/completions")
+        self.assertEqual(json.loads(request.data)["model"], "qwen3.8-27b")
+        self.assertNotIn("Authorization", request.headers)
+        with self.assertRaises(ValueError):
+            create_policy("compatible", "qwen3.8-27b")
+
+    def test_ollama_native_single_call_and_normalized_action(self):
+        response = {"model": "local-model", "done_reason": "stop", "message": {
+            "role": "assistant", "content": action()}, "prompt_eval_count": 9, "eval_count": 3}
+        policy = create_policy("ollama", "local-model")
+        with patch("providers._open_no_redirect", return_value=FakeResponse(response)) as urlopen:
+            decision, metadata = policy.decide("Goal", OBS, [], {}, False)
+        self.assertEqual(decision, {"action_type": "click", "index": 0})
+        self.assertEqual(metadata["request_count"], 1)
+        sent = json.loads(urlopen.call_args.args[0].data)
+        self.assertEqual(sent["messages"][1]["images"], ["iVBORw0KZml4dHVyZQ=="])
+        self.assertEqual(sent["model"], "local-model")
+
+
+if __name__ == "__main__":
+    unittest.main()

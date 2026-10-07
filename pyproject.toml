@@ -1,0 +1,10 @@
+# Project metadata; commands run from the source checkout, not a packaged CLI.
+[project]
+name = "tum-androidworld-gui-agent"
+version = "0.1.0"
+description = "Recorded GUI agent experiment for the TUM Agentic AI seminar"
+requires-python = ">=3.11"
+dependencies = []
+
+# AndroidWorld runtime dependencies belong to the separately verified Linux
+# environment. No untested lock file or group-owned software licence is claimed.

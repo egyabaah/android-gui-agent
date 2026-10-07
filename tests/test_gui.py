@@ -157,7 +157,7 @@ class GuiTests(unittest.TestCase):
         with patch.object(Path, "read_bytes", modified):
             self.assertNotEqual(source_hash(), before)
 
-    def test_host_recorder_has_no_180_second_guest_limit(self):
+    def test_recorder_bookkeeping_accepts_mocked_400_seconds_not_real_playback(self):
         with tempfile.TemporaryDirectory(dir=TEST_TEMP) as tmp:
             avd = Path(tmp)/"test.avd"
             (avd/"console_out").mkdir(parents=True)
@@ -260,10 +260,12 @@ class GuiTests(unittest.TestCase):
     def test_plan_is_18_pending_paired_trials(self):
         rows = make_plan()
         self.assertEqual(len(rows), 18)
+        self.assertEqual({r["task"] for r in rows}, {"ContactsAddContact", "MarkorCreateNote", "MarkorCreateNoteAndSms"})
+        self.assertEqual({r["variant"] for r in rows}, {"baseline", "evidence_state"})
         self.assertTrue(all(r["success"] is None and r["verifier_score"] is None for r in rows))
         for task in {r["task"] for r in rows}:
-            base = [r["seed"] for r in rows if r["task"] == task and r["variant"] == "base"]
-            improved = [r["seed"] for r in rows if r["task"] == task and r["variant"] == "memoria_calculo"]
+            base = [r["seed"] for r in rows if r["task"] == task and r["variant"] == "baseline"]
+            improved = [r["seed"] for r in rows if r["task"] == task and r["variant"] == "evidence_state"]
             self.assertEqual(base, improved)
 
     def test_recorder_rejects_physical_device(self):

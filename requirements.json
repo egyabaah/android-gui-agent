@@ -1,0 +1,291 @@
+{
+  "version": 1,
+  "as_of": "2026-10-07",
+  "status": "option_b_accepted_runtime_offline_validated_live_pending",
+  "requirements": [
+    {
+      "id": "C01",
+      "category": "course",
+      "requirement": "One GUI agent with step()",
+      "source": "S01 p.6",
+      "owner": "Felix",
+      "status": "partial",
+      "acceptance": "Real model action and termination through one agent interface; linked source + full pilot.",
+      "evidence": []
+    },
+    {
+      "id": "C02",
+      "category": "course",
+      "requirement": "Three tasks across course rows",
+      "source": "S01 pp.6-7",
+      "owner": "Task lead",
+      "status": "accepted_by_felix",
+      "acceptance": "Frozen task IDs map one-to-one to easy, middle, hard course rows.",
+      "evidence": [
+        "docs/TASK_SELECTION.md"
+      ]
+    },
+    {
+      "id": "C03",
+      "category": "course",
+      "requirement": "Three recorded attempts per task",
+      "source": "S01 p.6",
+      "owner": "Felix + evidence lead",
+      "status": "pending",
+      "acceptance": "At least three evaluated attempts with complete playable recordings for each of the three frozen tasks (nine total); success is not required, and all other attempts are retained.",
+      "evidence": []
+    },
+    {
+      "id": "C04",
+      "category": "course",
+      "requirement": "Named model and reproducible settings",
+      "source": "S01 pp.6,43,48",
+      "owner": "Felix",
+      "status": "pending",
+      "acceptance": "Provider/model ID, endpoint type, settings, model revision/quantization when available and unknowns recorded.",
+      "evidence": []
+    },
+    {
+      "id": "C05",
+      "category": "course",
+      "requirement": "Working implementation and demo",
+      "source": "S01 p.8; S02 p.1",
+      "owner": "Felix + presentation lead",
+      "status": "partial",
+      "acceptance": "Runbook reproduces a full real episode; authentic demo and portable backup available.",
+      "evidence": []
+    },
+    {
+      "id": "C06",
+      "category": "course",
+      "requirement": "Trajectory log and run row",
+      "source": "S01 p.49; S02 p.1",
+      "owner": "Evidence lead",
+      "status": "partial",
+      "acceptance": "Every attempt has a ledger row with goal, available observations/actions, model, steps and explicit status; score/media may be null with absence/error and review state. C03 separately requires complete recorded evaluations.",
+      "evidence": []
+    },
+    {
+      "id": "C07",
+      "category": "course",
+      "requirement": "At least one genuine failure analysed",
+      "source": "S01 pp.8,50; S02 p.1",
+      "owner": "Analysis lead",
+      "status": "pending",
+      "acceptance": "Real first divergence linked to trace line and video timestamp, supported primary course class.",
+      "evidence": []
+    },
+    {
+      "id": "C08",
+      "category": "course",
+      "requirement": "Documented improvement before/after",
+      "source": "S02 p.1",
+      "owner": "Felix + analysis lead",
+      "status": "pending",
+      "acceptance": "Named intervention and matched real before/after results; scope and negative outcomes disclosed.",
+      "evidence": []
+    },
+    {
+      "id": "C09",
+      "category": "course",
+      "requirement": "Presentation and Q&A",
+      "source": "S01 p.8; S02 p.1",
+      "owner": "Presentation lead",
+      "status": "pending",
+      "acceptance": "28-minute core rehearsal plus 15-minute cut, 5-10-minute Q&A preparation.",
+      "evidence": []
+    },
+    {
+      "id": "E01",
+      "category": "engineering",
+      "requirement": "Single-episode selection",
+      "source": "Plan",
+      "owner": "Felix",
+      "status": "pending_live_validation",
+      "acceptance": "Task/trial/variant filter shared by plan and executor; one row means one episode.",
+      "evidence": []
+    },
+    {
+      "id": "E02",
+      "category": "engineering",
+      "requirement": "Provider contract and image input",
+      "source": "Plan",
+      "owner": "Felix",
+      "status": "pending_live_validation",
+      "acceptance": "Same internal contract across selected adapters; real image/schema smoke; no silent fallback.",
+      "evidence": []
+    },
+    {
+      "id": "E03",
+      "category": "engineering",
+      "requirement": "Fair observation history",
+      "source": "Plan",
+      "owner": "Felix",
+      "status": "pending_live_validation",
+      "acceptance": "Both variants receive all canonical observed task facts within the frozen budget; no deliberate baseline information loss.",
+      "evidence": []
+    },
+    {
+      "id": "E04",
+      "category": "engineering",
+      "requirement": "Raw rejected output retained",
+      "source": "Plan",
+      "owner": "Felix",
+      "status": "pending_live_validation",
+      "acceptance": "Malformed JSON and policy/schema failures retain redacted raw response, request ID and error category.",
+      "evidence": []
+    },
+    {
+      "id": "E05",
+      "category": "engineering",
+      "requirement": "Action freshness and outcome ambiguity",
+      "source": "Plan",
+      "owner": "Felix",
+      "status": "pending_live_validation",
+      "acceptance": "Indexed and coordinate targets tied to fresh observation; timeout never blindly replays side effect.",
+      "evidence": []
+    },
+    {
+      "id": "E06",
+      "category": "engineering",
+      "requirement": "Official score independent of done",
+      "source": "Plan",
+      "owner": "Felix",
+      "status": "pending_live_validation",
+      "acceptance": "Raw score, verifier success, agent done and evidence completeness separate; 0.5 not counted as full pass.",
+      "evidence": []
+    },
+    {
+      "id": "E07",
+      "category": "engineering",
+      "requirement": "Official setup/teardown isolation",
+      "source": "Plan",
+      "owner": "Felix",
+      "status": "pending_live_validation",
+      "acceptance": "Correct named disposable AVD, task initialized each time; cleanup failure stops collection.",
+      "evidence": []
+    },
+    {
+      "id": "E08",
+      "category": "engineering",
+      "requirement": "Full recording verification",
+      "source": "Plan",
+      "owner": "Evidence lead",
+      "status": "pending_live_validation",
+      "acceptance": "Recording starts before scored observation and includes terminal state. Each attempt has reviewed duration/playback or an explicit missing/incomplete state; incomplete evidence stays in the ledger.",
+      "evidence": []
+    },
+    {
+      "id": "E09",
+      "category": "engineering",
+      "requirement": "Append-only attempt ledger",
+      "source": "Plan",
+      "owner": "Felix + evidence lead",
+      "status": "pending_live_validation",
+      "acceptance": "Unique attempt IDs, no overwrites, retries/replacements linked, partial outputs flushed atomically.",
+      "evidence": []
+    },
+    {
+      "id": "E10",
+      "category": "engineering",
+      "requirement": "Frozen paired manifest",
+      "source": "Plan",
+      "owner": "Felix",
+      "status": "pending_live_validation",
+      "acceptance": "Model/source/prompts/settings/environment/actual task params frozen and hashed before final runs.",
+      "evidence": []
+    },
+    {
+      "id": "E11",
+      "category": "engineering",
+      "requirement": "Behavior tests and scoped CI",
+      "source": "Plan",
+      "owner": "Felix",
+      "status": "pending_live_validation",
+      "acceptance": "Relevant offline regressions and provider fixtures pass on final integrated state; Linux environment confirmed.",
+      "evidence": []
+    },
+    {
+      "id": "E12",
+      "category": "engineering",
+      "requirement": "Secrets and test environment boundary",
+      "source": "Plan",
+      "owner": "Felix",
+      "status": "pending_live_validation",
+      "acceptance": "No secrets in Git/logs; only synthetic data and dedicated AVD; setup actions explicitly targeted.",
+      "evidence": []
+    },
+    {
+      "id": "E13",
+      "category": "engineering",
+      "requirement": "Dependency and source provenance",
+      "source": "Plan",
+      "owner": "Analysis lead + Felix",
+      "status": "pending_live_validation",
+      "acceptance": "Tested Python/dependency lock, AndroidWorld SHA and model identity record; no fabricated versions.",
+      "evidence": []
+    },
+    {
+      "id": "E14",
+      "category": "engineering",
+      "requirement": "Integrity and portable handoff",
+      "source": "Plan",
+      "owner": "Evidence + presentation leads",
+      "status": "pending_live_validation",
+      "acceptance": "Hashes, durable video locations, access check, source archive, report and slides crosschecked.",
+      "evidence": []
+    },
+    {
+      "id": "E15",
+      "category": "engineering",
+      "requirement": "Common development environment across Windows, macOS and Linux",
+      "source": "Current user portability request, 7 October 2026",
+      "owner": "Felix",
+      "status": "implemented_pending_container_validation",
+      "acceptance": "Same container commands execute the offline suite and pending-plan generation on Windows, macOS and Linux; supported architectures and actual validation are recorded; no SSH, model account or laptop-specific path is required.",
+      "evidence": ["Dockerfile", "compose.yaml", "docs/PORTABILITY.md"]
+    },
+    {
+      "id": "E16",
+      "category": "engineering",
+      "requirement": "Reproducible live evaluation without a specific laptop",
+      "source": "Current user portability request, 7 October 2026",
+      "owner": "Felix",
+      "status": "pending_live_validation",
+      "acceptance": "A documented supported host reproduces an actual official scored episode with complete video and cleanup; a second supported environment reproduces setup. Container development checks alone do not satisfy this requirement. Native/remote alternatives and hardware limits are explicit.",
+      "evidence": ["docs/PORTABILITY.md", "docs/SETUP.md"]
+    },
+    {
+      "id": "D01",
+      "category": "decision",
+      "requirement": "Finalize task set",
+      "source": "Current user + team",
+      "owner": "Team",
+      "status": "accepted_by_felix",
+      "acceptance": "Record accepted set and reason before final evaluation, without replacing observed failures.",
+      "evidence": [
+        "docs/TASK_SELECTION.md"
+      ]
+    },
+    {
+      "id": "D02",
+      "category": "decision",
+      "requirement": "Finalize runtime model",
+      "source": "Current user",
+      "owner": "Felix + team",
+      "status": "decision_pending",
+      "acceptance": "Choose using bounded development results and access, then freeze model/settings.",
+      "evidence": []
+    },
+    {
+      "id": "D03",
+      "category": "decision",
+      "requirement": "Confirm slot and submission details",
+      "source": "Current user + course",
+      "owner": "Presentation lead",
+      "status": "unconfirmed",
+      "acceptance": "Exact slot, upload channel/deadline and whether Q&A is inside 30 minutes recorded.",
+      "evidence": []
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+services:
+  check:
+    image: tum-agentic-ai-offline:py3.11.14
+    build:
+      context: .
+      dockerfile: Dockerfile
+    network_mode: none
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    command: ["python", "-B", "-m", "unittest", "discover", "-s", "tests", "-v"]
+
+  plan:
+    image: tum-agentic-ai-offline:py3.11.14
+    build:
+      context: .
+      dockerfile: Dockerfile
+    network_mode: none
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    command:
+      - python
+      - -B
+      - agent/evaluar_androidworld.py
+      - --plan
+      - --tasks
+      - ContactsAddContact
+      - --trials
+      - "1"
+      - --variants
+      - baseline
+      - --plan-output
+      - /tmp/contact-plan.json

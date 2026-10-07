@@ -1,0 +1,259 @@
+"""Crash-aware local runtime helpers; no emulator or model calls are made here."""
+
+import hashlib
+import json
+import os
+from pathlib import Path
+import signal
+import subprocess
+import tempfile
+import time
+import uuid
+
+
+def atomic_json(path, data):
+    """Replace one JSON file after syncing a unique temporary file beside it."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
+                                         prefix=path.name + ".", suffix=".tmp", delete=False) as handle:
+            temporary = Path(handle.name)
+            json.dump(data, handle, ensure_ascii=False, sort_keys=True)
+            handle.write("\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, path)
+    finally:
+        if temporary is not None and temporary.exists():
+            temporary.unlink()
+    return path
+
+
+def append_event(path, event):
+    """Append one durable JSONL event. Caller owns any event-data redaction."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(event, ensure_ascii=False, sort_keys=True) + "\n")
+        handle.flush()
+        os.fsync(handle.fileno())
+    return path
+
+
+class ExclusiveEmulatorLock:
+    """Cross-checkout O_EXCL lock; stale or quarantined locks need manual review."""
+
+    def __init__(self, serial, lock_dir=None):
+        if not isinstance(serial, str) or not serial.strip():
+            raise ValueError("An emulator serial is required.")
+        self.serial = serial
+        self.lock_dir = Path(lock_dir) if lock_dir else Path(tempfile.gettempdir()) / "agentic-gui-locks"
+        self.path = self.lock_dir / (hashlib.sha256(serial.encode("utf-8")).hexdigest() + ".lock")
+        self.token = None
+        self.quarantined = False
+
+    def acquire(self):
+        if self.token is not None:
+            raise RuntimeError("This lock object already owns an emulator lock.")
+        self.lock_dir.mkdir(parents=True, exist_ok=True)
+        token = uuid.uuid4().hex
+        record = {"serial": self.serial, "pid": os.getpid(), "owner_token": token,
+                  "state": "active", "created_at_unix": time.time()}
+        flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY
+        fd = os.open(self.path, flags, 0o600)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                json.dump(record, handle, ensure_ascii=False)
+                handle.write("\n")
+                handle.flush()
+                os.fsync(handle.fileno())
+        except BaseException:
+            self.path.unlink(missing_ok=True)
+            raise
+        self.token = token
+        self.quarantined = False
+        return self
+
+    def _owned_record(self):
+        if self.token is None:
+            raise RuntimeError("This lock object does not own a lock.")
+        try:
+            record = json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            raise RuntimeError("Emulator lock cannot be verified; manual review is required.") from None
+        if record.get("owner_token") != self.token:
+            raise RuntimeError("Emulator lock ownership changed; manual review is required.")
+        return record
+
+    def quarantine(self, reason):
+        record = self._owned_record()
+        record.update(state="quarantined", reason=str(reason), quarantined_at_unix=time.time())
+        atomic_json(self.path, record)
+        self.quarantined = True
+        return self.path
+
+    def release(self):
+        record = self._owned_record()
+        if record.get("state") == "quarantined" or self.quarantined:
+            raise RuntimeError("Quarantined emulator lock requires manual review.")
+        self.path.unlink()
+        self.token = None
+
+    def __enter__(self):
+        return self.acquire()
+
+    def __exit__(self, exc_type, exc, traceback):
+        if exc_type is None:
+            if not self.quarantined:
+                self.release()
+        elif self.token is not None and not self.quarantined:
+            self.quarantine(exc_type.__name__)
+        return False
+
+
+class PhaseMonitor:
+    """The child reports the phase before entering code the parent supervises."""
+
+    def __init__(self, run_dir):
+        self.path = Path(run_dir) / "current_phase.json"
+        self.policy_started_monotonic = None
+        self.policy_finished_monotonic = None
+
+    def call(self, phase, timeout_seconds, function, *args, **kwargs):
+        if not isinstance(phase, str) or not phase:
+            raise ValueError("A phase name is required.")
+        if isinstance(timeout_seconds, bool) or not isinstance(timeout_seconds, (int, float)) or timeout_seconds <= 0:
+            raise ValueError("Phase timeout must be positive.")
+        started = time.monotonic()
+        if phase == "policy_start" and self.policy_started_monotonic is None:
+            self.policy_started_monotonic = started
+        if phase == "policy_end":
+            if self.policy_started_monotonic is None:
+                raise ValueError("Policy end requires a prior policy start.")
+            if self.policy_finished_monotonic is None:
+                self.policy_finished_monotonic = started
+        atomic_json(self.path, {"phase": phase, "state": "active",
+                                "started_monotonic": started, "timeout_seconds": timeout_seconds,
+                                "deadline_monotonic": started + timeout_seconds,
+                                "policy_started_monotonic": self.policy_started_monotonic,
+                                "policy_finished_monotonic": self.policy_finished_monotonic})
+        error_type = None
+        try:
+            return function(*args, **kwargs)
+        except BaseException as exc:
+            error_type = type(exc).__name__
+            raise
+        finally:
+            atomic_json(self.path, {"phase": "idle", "state": "idle",
+                                    "finished_monotonic": time.monotonic(),
+                                    "last_phase": phase, "error_type": error_type,
+                                    "policy_started_monotonic": self.policy_started_monotonic,
+                                    "policy_finished_monotonic": self.policy_finished_monotonic})
+
+
+def _stop_process(process):
+    """Stop once; the caller treats all timed-out device state as unknown."""
+    if process.poll() is not None:
+        return
+    try:
+        if os.name == "posix":
+            os.killpg(process.pid, signal.SIGTERM)
+        else:
+            process.terminate()
+        process.wait(timeout=2)
+    except (OSError, subprocess.TimeoutExpired):
+        if process.poll() is None:
+            if os.name == "posix":
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except OSError:
+                    pass
+            else:
+                process.kill()
+            try:
+                process.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                pass
+
+
+def supervise(command, run_dir, *, attempt_seconds=1500, policy_seconds=900,
+              popen_factory=subprocess.Popen):
+    """Watch one worker process. A timeout stops it and never retries."""
+    if not isinstance(command, (list, tuple)) or not command:
+        raise ValueError("Command must be a nonempty argument list.")
+    if (isinstance(attempt_seconds, bool) or not isinstance(attempt_seconds, (int, float)) or attempt_seconds <= 0 or
+            isinstance(policy_seconds, bool) or not isinstance(policy_seconds, (int, float)) or policy_seconds <= 0):
+        raise ValueError("Watchdog budgets must be positive.")
+    run_dir = Path(run_dir)
+    run_dir.mkdir(parents=True, exist_ok=True)
+    phase_path = run_dir / "current_phase.json"
+    started = time.monotonic()
+    bootstrap_seconds = min(attempt_seconds, 180)
+    atomic_json(phase_path, {"phase": "bootstrap", "state": "active",
+                             "started_monotonic": started,
+                             "deadline_monotonic": started + bootstrap_seconds,
+                             "timeout_seconds": bootstrap_seconds,
+                             "policy_started_monotonic": None,
+                             "policy_finished_monotonic": None})
+    process_kwargs = {"stdout": None, "stderr": subprocess.STDOUT,
+                      "stdin": subprocess.DEVNULL, "shell": False}
+    if os.name == "posix":
+        process_kwargs["start_new_session"] = True
+    phase, timed_out, stop_reason = "bootstrap", False, None
+    policy_started_held = None
+    policy_finished_held = None
+    with (run_dir / "worker.log").open("wb") as log:
+        process_kwargs["stdout"] = log
+        process = popen_factory(list(command), **process_kwargs)
+        try:
+            while True:
+                try:
+                    state = json.loads(phase_path.read_text(encoding="utf-8"))
+                    if not isinstance(state, dict) or not isinstance(state.get("phase"), str):
+                        raise ValueError("Invalid phase monitor state.")
+                except (OSError, json.JSONDecodeError, ValueError):
+                    phase, stop_reason = "monitor_invalid", "phase_monitor_invalid"
+                    _stop_process(process)
+                    break
+                phase = state.get("phase", phase)
+                now = time.monotonic()
+                policy_started = state.get("policy_started_monotonic")
+                if type(policy_started) in (int, float):
+                    policy_started_held = (min(policy_started_held, policy_started)
+                                           if policy_started_held is not None else policy_started)
+                elif state.get("phase") == "policy_start" and type(state.get("started_monotonic")) in (int, float):
+                    policy_started_held = state["started_monotonic"]
+                policy_finished = state.get("policy_finished_monotonic")
+                if type(policy_finished) in (int, float):
+                    policy_finished_held = (min(policy_finished_held, policy_finished)
+                                            if policy_finished_held is not None else policy_finished)
+                if (policy_started_held is not None and policy_finished_held is not None and
+                        policy_finished_held > policy_started_held + policy_seconds):
+                    timed_out, stop_reason = True, "policy_timeout"
+                    _stop_process(process)
+                    break
+                exitcode = process.poll()
+                if exitcode is not None:
+                    stop_reason = "completed" if exitcode == 0 else "worker_exit"
+                    break
+                limits = [(started + attempt_seconds, "attempt_timeout")]
+                if state.get("phase") == "bootstrap":
+                    limits.append((started + bootstrap_seconds, "bootstrap_timeout"))
+                if policy_started_held is not None and policy_finished_held is None:
+                    limits.append((policy_started_held + policy_seconds, "policy_timeout"))
+                phase_deadline = state.get("deadline_monotonic")
+                if state.get("state") == "active" and type(phase_deadline) in (int, float):
+                    limits.append((phase_deadline, "phase_timeout"))
+                deadline, reason = min(limits, key=lambda item: item[0])
+                if now >= deadline:
+                    timed_out, stop_reason = True, reason
+                    _stop_process(process)
+                    break
+                time.sleep(min(0.1, max(0.01, deadline - now)))
+        finally:
+            if process.poll() is None:
+                _stop_process(process)
+    return {"exitcode": process.poll(), "timed_out": timed_out, "phase": phase,
+            "stop_reason": stop_reason, "elapsed_seconds": time.monotonic() - started}
