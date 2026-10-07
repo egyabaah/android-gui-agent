@@ -143,7 +143,23 @@ def execution_config(args):
     return {name: getattr(args, name) for name in (
         "provider", "model", "base_url", "api_key_env", "expected_returned_model",
         "allow_insecure_http", "text_only", "max_steps", "max_model_requests",
-        "max_ui_actions", "policy_seconds", "attempt_seconds", "request_timeout")}
+        "max_ui_actions", "policy_seconds", "attempt_seconds", "request_timeout",
+        "observe_seconds", "execute_seconds", "request_margin_seconds")}
+
+
+def step_reserve_seconds(config):
+    """Worst-case duration of one agent step under the phase watchdog."""
+    return (config["observe_seconds"] + config["request_timeout"]
+            + config["request_margin_seconds"] + config["execute_seconds"])
+
+
+def agent_time_budget(config):
+    """Soft episode budget: the agent must stop one full step before the hard policy deadline.
+
+    The agent checks its clock only between steps, so an equal budget would let the
+    watchdog kill an ordinary slow episode before it could stop and be verified.
+    """
+    return config["policy_seconds"] - step_reserve_seconds(config)
 
 
 def policy_for(config, variant):
@@ -259,14 +275,15 @@ def read_manifest(path, args, selected_rows):
 
 
 class MonitoredEnvironment:
-    def __init__(self, environment, monitor):
+    def __init__(self, environment, monitor, *, observe_seconds, execute_seconds):
         self.environment, self.monitor = environment, monitor
+        self.observe_seconds, self.execute_seconds = observe_seconds, execute_seconds
 
     def observe(self):
-        return self.monitor.call("observe", 10, self.environment.observe)
+        return self.monitor.call("observe", self.observe_seconds, self.environment.observe)
 
     def execute(self, action):
-        return self.monitor.call("execute_action", 15, self.environment.execute, action)
+        return self.monitor.call("execute_action", self.execute_seconds, self.environment.execute, action)
 
     def verify(self):
         self.monitor.call("policy_end", 1, lambda: None)
@@ -339,11 +356,16 @@ def run_worker(request_path):
         atomic_json(run_dir / "recording_state.json", {"output_path": str(recorder.output_path),
                     "file_name": recorder.file_name, "avd_directory": str(recorder.avd_directory),
                     "started": True})
-        wrapped = MonitoredEnvironment(AndroidWorldEnvironment(env, task), monitor)
-        monitored_policy = MonitoredPolicy(policy, monitor, config["request_timeout"])
+        wrapped = MonitoredEnvironment(AndroidWorldEnvironment(env, task), monitor,
+                                       observe_seconds=config["observe_seconds"],
+                                       execute_seconds=config["execute_seconds"])
+        # The client timeout fires first; the watchdog margin turns a slow provider into an agent error.
+        monitored_policy = MonitoredPolicy(policy, monitor,
+                                           config["request_timeout"] + config["request_margin_seconds"])
+        row["agent_time_budget_seconds"] = agent_time_budget(config)
         agent = GuiAgent(wrapped, monitored_policy, run_dir, max_steps=config["max_steps"],
                          max_model_requests=config["max_model_requests"], max_ui_actions=config["max_ui_actions"],
-                         max_episode_seconds=config["policy_seconds"])
+                         max_episode_seconds=row["agent_time_budget_seconds"])
         row["status"] = "running"
         atomic_json(run_dir / "result.json", row)
         monitor.call("policy_start", config["policy_seconds"], lambda: None)
@@ -497,9 +519,12 @@ def execute(args, rows):
             result = json.loads(result_path.read_text(encoding="utf-8")) if result_path.is_file() else {}
             row.update(result, watchdog=watchdog)
             interrupted = watchdog["stop_reason"] != "completed" or watchdog["exitcode"] != 0
+            row["aborted"] = interrupted
             if interrupted:
-                # Preserve a score already obtained, but retain infrastructure failure separately.
-                row.update(status="aborted", infrastructure_error=watchdog["stop_reason"])
+                # A score saved before the interruption stays evaluated; the abort is recorded beside it.
+                row["infrastructure_error"] = watchdog["stop_reason"]
+                if row.get("status") != "evaluated":
+                    row["status"] = "aborted"
                 if not (row.get("recording") or {}).get("present"):
                     row["recording"] = recover_recording(adb, serial, run_dir, avd_directory)
             unsafe = (interrupted or row.get("cleanup_status") not in {"complete", "not_needed"}
@@ -559,6 +584,10 @@ def build_parser():
     parser.add_argument("--policy-seconds", type=float, default=900)
     parser.add_argument("--attempt-seconds", type=float, default=1500)
     parser.add_argument("--request-timeout", type=float, default=60)
+    parser.add_argument("--request-margin-seconds", type=float, default=15,
+                        help="Watchdog slack after the client request timeout.")
+    parser.add_argument("--observe-seconds", type=float, default=10, help="Screen observation deadline.")
+    parser.add_argument("--execute-seconds", type=float, default=15, help="UI action deadline (typing included).")
     parser.add_argument("--emulator-only", action="store_true")
     parser.add_argument("--allow-task-data-reset", action="store_true")
     parser.add_argument("--avd-name")
@@ -586,11 +615,15 @@ def main(argv=None):
         for name in ("max_steps", "max_model_requests", "max_ui_actions"):
             if not 1 <= getattr(args, name) <= 200:
                 raise ValueError(f"{name} must be 1..200.")
-        for name in ("policy_seconds", "attempt_seconds", "request_timeout"):
+        for name in ("policy_seconds", "attempt_seconds", "request_timeout", "request_margin_seconds",
+                     "observe_seconds", "execute_seconds"):
             if not math.isfinite(getattr(args, name)) or not 0 < getattr(args, name) <= 3600:
                 raise ValueError(f"{name} must be finite, positive and at most 3600.")
         if args.attempt_seconds <= args.policy_seconds:
             raise ValueError("Attempt deadline must leave time for setup and teardown beyond the policy loop.")
+        if agent_time_budget(execution_config(args)) <= 0:
+            raise ValueError("policy_seconds must exceed one worst-case step (observe + request timeout "
+                             f"+ margin + execute = {step_reserve_seconds(execution_config(args)):g} s).")
         # This constructs schema/config only. It never requires a credential or calls a provider.
         policy_for(execution_config(args), "baseline")
         rows = make_plan(args.model, tasks=args.tasks, trials=args.trials, variants=args.variants,

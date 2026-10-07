@@ -197,7 +197,7 @@ class RunnerTests(unittest.TestCase):
             self.assertNotIn(row["cleanup_status"], {"complete", "not_needed"})
             self.assertIn("close", events)
 
-    def parent_fixture(self, tmp, *, interrupted=False, missing_video=False):
+    def parent_fixture(self, tmp, *, interrupted=False, missing_video=False, scored=True):
         args = self.args("--execute", "--emulator-only", "--allow-task-data-reset",
                          "--avd-name", "DisposableFixture", "--androidworld-revision", "a" * 40,
                          "--output-dir", str(Path(tmp) / "results"), "--lock-dir", str(Path(tmp) / "locks"))
@@ -208,10 +208,13 @@ class RunnerTests(unittest.TestCase):
         def fake_supervisor(command, run_dir, **kwargs):
             request = json.loads((run_dir / "request.json").read_text())
             calls.append(request)
-            result = dict(request["row"], status="evaluated", verifier_score=0.5,
-                          verifier_success=False, agent_claimed_complete=True,
-                          cleanup_status="complete", recorder_stop_confirmed=True,
-                          recording={"present": not missing_video})
+            if scored:
+                result = dict(request["row"], status="evaluated", verifier_score=0.5,
+                              verifier_success=False, agent_claimed_complete=True,
+                              cleanup_status="complete", recorder_stop_confirmed=True,
+                              recording={"present": not missing_video})
+            else:  # Killed mid-episode: the worker never reached the verifier.
+                result = dict(request["row"], status="running", recording={"present": not missing_video})
             runner.atomic_json(run_dir / "result.json", result)
             return {"exitcode": -1 if interrupted else 0, "timed_out": interrupted,
                     "phase": "cleanup", "stop_reason": "phase_timeout" if interrupted else "completed"}
@@ -246,12 +249,49 @@ class RunnerTests(unittest.TestCase):
         with self.temp() as tmp:
             result, calls = self.parent_fixture(tmp, interrupted=True)
             self.assertEqual(len(calls), 1)
-            self.assertEqual(result["rows"][0]["status"], "aborted")
+            # The verifier already ran, so the attempt stays evaluated; the abort is recorded separately.
+            self.assertEqual(result["rows"][0]["status"], "evaluated")
+            self.assertTrue(result["rows"][0]["aborted"])
+            self.assertEqual(result["rows"][0]["infrastructure_error"], "phase_timeout")
             self.assertEqual(result["rows"][0]["verifier_score"], 0.5)
             self.assertTrue(result["rows"][0]["recording"]["present"])
             self.assertEqual(result["rows"][1]["status"], "pending")
             lock = Path(result["metadata"]["quarantined_lock"])
             self.assertEqual(json.loads(lock.read_text())["state"], "quarantined")
+
+    def test_parent_marks_unscored_interrupted_attempt_aborted(self):
+        with self.temp() as tmp:
+            result, calls = self.parent_fixture(tmp, interrupted=True, scored=False)
+            self.assertEqual(len(calls), 1)
+            self.assertEqual(result["rows"][0]["status"], "aborted")
+            self.assertTrue(result["rows"][0]["aborted"])
+            self.assertIsNone(result["rows"][0].get("verifier_score"))
+
+    def test_cli_rejects_policy_budget_shorter_than_one_worst_case_step(self):
+        with self.temp() as tmp:
+            target = Path(tmp) / "plan.json"
+            code = runner.main(["--plan", "--tasks", TASKS[0], "--trials", "1", "--variants", "baseline",
+                                "--policy-seconds", "100", "--request-timeout", "90",
+                                "--plan-output", str(target)])
+            self.assertEqual(code, 1)
+            self.assertFalse(target.exists())
+
+    def test_phase_deadlines_are_frozen_configuration(self):
+        config = runner.execution_config(self.args())
+        self.assertEqual((config["observe_seconds"], config["execute_seconds"],
+                          config["request_margin_seconds"]), (10.0, 15.0, 15.0))
+        calls = []
+
+        class Monitor:
+            def call(self, phase, timeout, function, *args):
+                calls.append((phase, timeout))
+                return function(*args)
+
+        env = SimpleNamespace(observe=lambda: "observation", execute=lambda action: "done")
+        monitored = runner.MonitoredEnvironment(env, Monitor(), observe_seconds=2.0, execute_seconds=3.0)
+        monitored.observe()
+        monitored.execute({"action_type": "wait"})
+        self.assertEqual(calls, [("observe", 2.0), ("execute_action", 3.0)])
 
     def test_parent_stops_collection_when_recording_missing(self):
         with self.temp() as tmp:
@@ -316,6 +356,52 @@ class RunnerTests(unittest.TestCase):
             request["row"] = dict(rows[0], params={"fake": 2})
             with self.assertRaisesRegex(ValueError, "case"):
                 runner.verify_worker_authority(request)
+
+
+class WatchdogIntegrationTests(unittest.TestCase):
+    """Real run_worker in a child process under the real supervise() watchdog."""
+
+    CHILD = ROOT / "tests" / "worker_child_fixture.py"
+
+    def run_child(self, overrides, behavior, step_seconds, attempt_seconds):
+        with tempfile.TemporaryDirectory(dir=ROOT / "tests" / ".tmp") as tmp:
+            run_dir = Path(tmp)
+            config = runner.execution_config(runner.build_parser().parse_args([]))
+            config.update(overrides)
+            row = make_plan(tasks=[TASKS[0]], trials=[1], variants=["baseline"], phase="development")[0]
+            row["params"] = {"synthetic": True}
+            request = {"run_dir": str(run_dir), "row": row, "configuration": config,
+                       "attempt_id": "watchdog-test", "adb": "fake", "serial": "emulator-5554",
+                       "console_port": 5554, "avd_name": "DisposableFixture",
+                       "avd_directory": str(run_dir), "androidworld_revision": "a" * 40}
+            request_path = run_dir / "request.json"
+            runner.atomic_json(request_path, request)
+            watchdog = runner.supervise(
+                [sys.executable, "-B", str(self.CHILD), str(ROOT / "agent"), str(request_path),
+                 behavior, str(step_seconds)],
+                run_dir, attempt_seconds=attempt_seconds, policy_seconds=config["policy_seconds"])
+            result = json.loads((run_dir / "result.json").read_text(encoding="utf-8"))
+        return watchdog, result
+
+    def test_slow_episode_stops_gracefully_before_watchdog_and_is_scored(self):
+        watchdog, result = self.run_child(
+            {"policy_seconds": 3.0, "request_timeout": 0.4, "observe_seconds": 0.3,
+             "execute_seconds": 0.3, "request_margin_seconds": 0.3},
+            "slow_ok", 0.25, attempt_seconds=10.0)
+        self.assertEqual(watchdog["stop_reason"], "completed", watchdog)
+        self.assertEqual(result["stop_reason"], "episode_time_budget")
+        self.assertEqual(result["status"], "evaluated")
+        self.assertEqual(result["verifier_score"], 0.0)
+
+    def test_provider_timeout_is_an_agent_error_not_an_abort(self):
+        watchdog, result = self.run_child(
+            {"policy_seconds": 5.0, "request_timeout": 0.3, "observe_seconds": 0.3,
+             "execute_seconds": 0.3, "request_margin_seconds": 0.4},
+            "timeout_error", 0.45, attempt_seconds=12.0)
+        self.assertEqual(watchdog["stop_reason"], "completed", watchdog)
+        self.assertEqual(result["stop_reason"], "error_budget")
+        self.assertEqual(result["errors"], 3)
+        self.assertEqual(result["status"], "evaluated")
 
 
 if __name__ == "__main__":
