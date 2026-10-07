@@ -12,6 +12,11 @@ requires-python = ">=3.11"
 # live in the separately pinned live environment (requirements/live-linux.txt).
 dependencies = []
 
+[project.optional-dependencies]
+# Anthropic, opencode Go and Anthropic-compatible endpoints use the official SDK.
+anthropic = ["anthropic>=1.11,<2"]
+dev = ["gui-agent[anthropic]", "ruff==0.16.10"]
+
 [project.scripts]
 gui-agent = "gui_agent.cli:main"
 
@@ -33,3 +38,7 @@ ignore = ["E501"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["gui_agent"]
+
+[tool.pyright]
+# Lets editors resolve `gui_agent` from a plain checkout (tests add src/ to sys.path themselves).
+extraPaths = ["src"]

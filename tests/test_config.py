@@ -96,6 +96,40 @@ class ProviderResolutionTests(unittest.TestCase):
             ("http://localhost:9/v1", "MY_KEY", "prompt"),
         )
 
+    def test_structured_mode_must_be_one_the_transport_enforces(self):
+        for provider, mode in (
+            ("openai", "prompt"),
+            ("ollama", "json_object"),
+            ("anthropic", "json_object"),
+            ("deepseek", "tool"),
+        ):
+            with (
+                self.subTest(provider=provider, mode=mode),
+                self.assertRaisesRegex(ValueError, "structured mode"),
+            ):
+                self.parse("--provider", provider, "--structured-mode", mode)
+        self.assertEqual(
+            self.parse("--provider", "anthropic", "--structured-mode", "tool").structured_mode, "tool"
+        )
+
+    def test_options_a_transport_would_silently_ignore_are_rejected(self):
+        for provider, option in (
+            ("openai", ("--temperature", "0.2")),
+            ("vllm", ("--reasoning-effort", "low")),
+            ("ollama", ("--reasoning-effort", "low")),
+        ):
+            with (
+                self.subTest(provider=provider, option=option),
+                self.assertRaisesRegex(ValueError, option[0][2:]),
+            ):
+                runner.policy_for(
+                    runner.execution_config(self.parse("--provider", provider, *option)), "baseline"
+                )
+        args = self.parse("--provider", "anthropic", "--reasoning-effort", "low", "--temperature", "1")
+        self.assertEqual(
+            runner.policy_for(runner.execution_config(args), "baseline").backend.reasoning_effort, "low"
+        )
+
     def test_generic_endpoint_requires_a_base_url(self):
         with self.assertRaisesRegex(ValueError, "--base-url"):
             self.parse("--provider", "openai-compatible", "--model", "m")

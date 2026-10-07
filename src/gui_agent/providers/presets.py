@@ -5,10 +5,17 @@ Every value can be overridden on the command line; the resolved values are froze
 
 from dataclasses import dataclass
 
-PROTOCOLS = ("openai_responses", "openai_chat", "anthropic_messages", "ollama_native")
 # json_schema: provider-enforced schema. json_object: JSON mode plus the schema in the prompt.
 # prompt: schema in the prompt only. tool: one forced tool call (Anthropic-compatible endpoints).
 STRUCTURED_MODES = ("json_schema", "json_object", "prompt", "tool")
+# The structured modes each transport can honor; the first one is its strongest.
+TRANSPORT_MODES = {
+    "openai_responses": ("json_schema",),
+    "openai_chat": ("json_schema", "json_object", "prompt"),
+    "anthropic_messages": ("json_schema", "tool", "prompt"),
+    "ollama_native": ("json_schema",),
+}
+PROTOCOLS = tuple(TRANSPORT_MODES)
 
 
 @dataclass(frozen=True)
@@ -48,10 +55,11 @@ def resolve(provider, *, base_url=None, api_key_env=None, structured_mode=None, 
     if not base_url:
         raise ValueError(f"Provider {provider} needs --base-url.")
     structured_mode = structured_mode or preset.structured_mode
-    if structured_mode not in STRUCTURED_MODES:
-        raise ValueError(f"Unknown structured mode {structured_mode!r}.")
-    if structured_mode == "tool" and preset.protocol != "anthropic_messages":
-        raise ValueError("Structured mode 'tool' is only available for Anthropic-compatible providers.")
+    modes = TRANSPORT_MODES[preset.protocol]
+    if structured_mode not in modes:
+        raise ValueError(
+            f"Provider {provider} cannot use structured mode {structured_mode!r}; choose one of {list(modes)}."
+        )
     return {
         "base_url": base_url,
         "api_key_env": api_key_env or preset.key_env,

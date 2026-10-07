@@ -1,0 +1,162 @@
+"""Anthropic Messages transport (Anthropic, opencode Go, Anthropic-compatible) via the official SDK.
+
+The SDK is an optional extra (``pip install 'gui-agent[anthropic]'``) imported only when a request
+is sent. Like the stdlib transports it sends one request: no SDK retry, no redirect, no
+server-side fallback model, and only the configured credential.
+"""
+
+import json
+import os
+import time
+
+from .http import ProviderResponseError, _endpoint, _safe_raw, extract_json_object, schema_instruction
+
+TOOL_NAME = "gui_action"
+
+
+def _make_client(api_key, base_url, timeout):
+    try:
+        import anthropic
+    except ImportError:
+        raise ProviderResponseError(
+            "The Anthropic transport needs its SDK: pip install 'gui-agent[anthropic]'."
+        ) from None
+    # An explicit key ("" when keyless) stops the SDK from discovering ANTHROPIC_* credentials
+    # in the environment or profile files and sending them to this endpoint.
+    return anthropic.Anthropic(
+        api_key=api_key or "",
+        base_url=base_url,
+        timeout=timeout,
+        max_retries=0,
+        default_headers={} if api_key else {"X-Api-Key": anthropic.omit},
+        http_client=anthropic.DefaultHttpxClient(follow_redirects=False),
+    )
+
+
+def _dump(value):
+    return value.model_dump(mode="json", exclude_none=True) if hasattr(value, "model_dump") else None
+
+
+class AnthropicMessages:
+    name = "anthropic_messages"
+
+    def __init__(
+        self,
+        model,
+        *,
+        base_url,
+        timeout=60,
+        api_key_env=None,
+        allow_insecure_http=False,
+        structured_mode="json_schema",
+        reasoning_effort=None,
+        max_output_tokens=8192,
+        temperature=None,
+    ):
+        if structured_mode not in {"json_schema", "tool", "prompt"}:
+            raise ValueError(f"Anthropic Messages cannot use structured mode {structured_mode!r}.")
+        _endpoint(base_url, "/v1/messages", keyed=bool(api_key_env), allow_insecure_http=allow_insecure_http)
+        self.model, self.base_url, self.timeout = model, base_url.rstrip("/"), timeout
+        self.api_key_env, self.structured_mode = api_key_env, structured_mode
+        self.reasoning_effort, self.max_output_tokens, self.temperature = (
+            reasoning_effort,
+            max_output_tokens,
+            temperature,
+        )
+        self._client = None
+
+    def preflight(self):
+        return {
+            "provider": self.name,
+            "model": self.model,
+            "api_key_configured": bool(os.environ.get(self.api_key_env)) if self.api_key_env else None,
+            "inference_tested": False,
+        }
+
+    def request(self, messages, schema, image_data_url):
+        """The keyword arguments for one ``messages.create`` call."""
+        content = [{"type": "text", "text": messages[1]["content"]}]
+        if image_data_url:
+            header, _, data = image_data_url.partition(",")
+            media_type = header.removeprefix("data:").removesuffix(";base64")
+            # Anthropic recommends placing images before the text that refers to them.
+            content.insert(
+                0, {"type": "image", "source": {"type": "base64", "media_type": media_type, "data": data}}
+            )
+        body = {
+            "model": self.model,
+            "max_tokens": self.max_output_tokens,
+            "system": messages[0]["content"],
+            "messages": [{"role": "user", "content": content}],
+        }
+        output_config = {}
+        if self.structured_mode == "json_schema":
+            output_config["format"] = {"type": "json_schema", "schema": schema}
+        elif self.structured_mode == "tool":
+            body["tools"] = [
+                {"name": TOOL_NAME, "description": "Perform exactly one GUI action.", "input_schema": schema}
+            ]
+            body["tool_choice"] = {"type": "tool", "name": TOOL_NAME}
+        else:
+            body["system"] += schema_instruction(schema)
+        if self.reasoning_effort:
+            output_config["effort"] = self.reasoning_effort
+        if output_config:
+            body["output_config"] = output_config
+        if self.temperature is not None:
+            body["temperature"] = self.temperature
+        return body
+
+    def complete(self, messages, schema, image_data_url, metadata):
+        key = os.environ.get(self.api_key_env) if self.api_key_env else None
+        if self.api_key_env and not key:
+            raise ProviderResponseError("Provider API key is not configured.", metadata)
+        if self._client is None:
+            self._client = _make_client(key, self.base_url, self.timeout)
+        body = self.request(messages, schema, image_data_url)
+        started = time.perf_counter()
+        metadata["request_count"] = 1
+        try:
+            response = self._client.messages.create(**body)
+        except Exception as exc:  # SDK status, timeout and connection errors alike
+            metadata["wall_seconds"] = time.perf_counter() - started
+            metadata["error_type"] = type(exc).__name__
+            status = getattr(exc, "status_code", None)
+            if isinstance(status, int):
+                metadata["http_status"] = status
+                metadata["redirect_blocked"] = 300 <= status < 400
+            request_id = getattr(exc, "request_id", None)
+            if request_id:
+                metadata["request_id"] = _safe_raw(str(request_id)[:200], key)
+            body_text = getattr(exc, "body", None)
+            if body_text is not None:
+                if not isinstance(body_text, str):
+                    body_text = json.dumps(body_text, ensure_ascii=False, default=str)
+                metadata["raw_output"] = _safe_raw(body_text[:4096], key)
+                metadata["raw_output_truncated"] = len(body_text) > 4096
+            raise ProviderResponseError(
+                "Provider request failed; inspect status in metadata.", metadata
+            ) from None
+        metadata["wall_seconds"] = time.perf_counter() - started
+        stop_reason = getattr(response, "stop_reason", None)
+        metadata.update(
+            response_id=getattr(response, "id", None),
+            actual_model=getattr(response, "model", None),
+            usage=_dump(getattr(response, "usage", None)),
+            stop_reason=stop_reason,
+        )
+        blocks = list(getattr(response, "content", None) or [])
+        if self.structured_mode == "tool":
+            call = next((block for block in blocks if getattr(block, "type", None) == "tool_use"), None)
+            raw = json.dumps(call.input, ensure_ascii=False) if call is not None else None
+        else:  # the first text block; thinking blocks come before it
+            raw = next((block.text for block in blocks if getattr(block, "type", None) == "text"), None)
+        metadata["raw_output"] = _safe_raw(raw, key)
+        if stop_reason == "refusal":
+            metadata["stop_details"] = _dump(getattr(response, "stop_details", None))
+            raise ProviderResponseError("Provider refused the action request.", metadata)
+        if stop_reason != ("tool_use" if self.structured_mode == "tool" else "end_turn"):
+            raise ProviderResponseError("Provider response was incomplete or failed.", metadata)
+        if not raw:
+            raise ProviderResponseError("Provider response contained no action text.", metadata)
+        return extract_json_object(raw) if self.structured_mode == "prompt" else raw
