@@ -55,7 +55,12 @@ class AnthropicWireTests(unittest.TestCase):
         sdk_client = anthropic.DefaultHttpxClient
         policy = create_policy(provider, options.pop("model", "claude-opus-5-5"), timeout=42, **options)
         with (
-            patch.dict(os.environ, AMBIENT, clear=True),
+            # Drop real ANTHROPIC_* variables but keep the rest (Windows needs USERPROFILE for Path.home()).
+            patch.dict(
+                os.environ,
+                {k: v for k, v in os.environ.items() if not k.startswith("ANTHROPIC_")} | AMBIENT,
+                clear=True,
+            ),
             patch.object(
                 anthropic,
                 "DefaultHttpxClient",

@@ -3,6 +3,7 @@
 import json
 import sys
 import tempfile
+import time
 import types
 import unittest
 from pathlib import Path
@@ -151,6 +152,7 @@ class RuntimeTests(unittest.TestCase):
             real_model = True
 
             def decide(self, *args):
+                time.sleep(0.05)  # a real request takes time; Windows clocks tick every ~16 ms
                 return {"action_type": "wait"}, {"request_count": 1}
 
         for limits, reason in (

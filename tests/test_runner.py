@@ -585,17 +585,19 @@ class WatchdogIntegrationTests(unittest.TestCase):
         return watchdog, result
 
     def test_slow_episode_stops_gracefully_before_watchdog_and_is_scored(self):
+        # Each phase keeps >= 1 s of slack for slow CI disks (checkpoints are fsynced);
+        # the agent's soft budget is 6 - (1 + 1 + 1 + 1) = 2 s, far inside the 6 s watchdog.
         watchdog, result = self.run_child(
             {
-                "policy_seconds": 3.0,
-                "request_timeout": 0.4,
-                "observe_seconds": 0.3,
-                "execute_seconds": 0.3,
-                "request_margin_seconds": 0.3,
+                "policy_seconds": 6.0,
+                "request_timeout": 1.0,
+                "observe_seconds": 1.0,
+                "execute_seconds": 1.0,
+                "request_margin_seconds": 1.0,
             },
             "slow_ok",
             0.25,
-            attempt_seconds=10.0,
+            attempt_seconds=15.0,
         )
         self.assertEqual(watchdog["stop_reason"], "completed", watchdog)
         self.assertEqual(result["stop_reason"], "episode_time_budget")
@@ -603,17 +605,19 @@ class WatchdogIntegrationTests(unittest.TestCase):
         self.assertEqual(result["verifier_score"], 0.0)
 
     def test_provider_timeout_is_an_agent_error_not_an_abort(self):
+        # The provider "times out" after 0.6 s (> 0.5 s request timeout), well inside the
+        # 2.0 s request phase deadline, so it must surface as an agent error, not an abort.
         watchdog, result = self.run_child(
             {
-                "policy_seconds": 5.0,
-                "request_timeout": 0.3,
-                "observe_seconds": 0.3,
-                "execute_seconds": 0.3,
-                "request_margin_seconds": 0.4,
+                "policy_seconds": 8.0,
+                "request_timeout": 0.5,
+                "observe_seconds": 1.0,
+                "execute_seconds": 1.0,
+                "request_margin_seconds": 1.5,
             },
             "timeout_error",
-            0.45,
-            attempt_seconds=12.0,
+            0.6,
+            attempt_seconds=15.0,
         )
         self.assertEqual(watchdog["stop_reason"], "completed", watchdog)
         self.assertEqual(result["stop_reason"], "error_budget")

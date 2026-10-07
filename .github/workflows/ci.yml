@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.2.0  # this action publishes no moving major tags
       - run: uvx ruff@0.16.10 check .
       - run: uvx ruff@0.16.10 format --check .
 
