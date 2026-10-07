@@ -14,11 +14,11 @@ import sys
 import time
 import uuid
 
-from core import GuiAgent, evaluate_episode
-from task_registry import TASKS, VARIANTS, make_plan, resolve_tasks
-from runtime_support import atomic_json, append_event, ExclusiveEmulatorLock, PhaseMonitor, supervise, write_csv
+from .agent import GuiAgent, evaluate_episode
+from .tasks import TASKS, VARIANTS, make_plan, resolve_tasks
+from .supervisor import atomic_json, append_event, ExclusiveEmulatorLock, PhaseMonitor, supervise, write_csv
 
-ROOT = Path(__file__).resolve().parent
+PACKAGE = Path(__file__).resolve().parent
 
 
 def find_adb(explicit=None):
@@ -123,8 +123,8 @@ class Recorder:
 
 def source_hash():
     h = hashlib.sha256()
-    for path in sorted(ROOT.glob("*.py")):
-        h.update(path.relative_to(ROOT.parent).as_posix().encode())
+    for path in sorted(PACKAGE.rglob("*.py")):
+        h.update(path.relative_to(PACKAGE.parent).as_posix().encode())
         h.update(path.read_bytes())
     return h.hexdigest()
 
@@ -161,7 +161,7 @@ def agent_time_budget(config):
 
 
 def policy_for(config, variant):
-    from model_policy import create_policy
+    from .policy import create_policy
     return create_policy(config["provider"], config["model"], variant=variant,
                          timeout=config["request_timeout"], base_url=config["base_url"],
                          api_key_env=config["api_key_env"], images=not config["text_only"],
@@ -331,7 +331,7 @@ def run_worker(request_path):
     try:
         import numpy as np
         from android_world.env import env_launcher
-        from androidworld_adapter import AndroidWorldEnvironment
+        from .android_env import AndroidWorldEnvironment
         # Revalidate identity in the child before task data can change.
         require_emulator(request["adb"], request["console_port"], request["avd_name"])
         task_types = installed_tasks([row["task"]], request["androidworld_revision"])
@@ -432,6 +432,13 @@ def recover_recording(adb, serial, run_dir, avd_directory):
     return recovered
 
 
+def worker_environment():
+    """The worker imports this exact source tree, installed or not."""
+    env = dict(os.environ)
+    env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(PACKAGE.parent), env.get("PYTHONPATH")]))
+    return env
+
+
 def write_collection(out, metadata, rows):
     metadata.update(collection_state(rows))
     atomic_json(out / "results.json", {"metadata": metadata, "rows": rows})
@@ -510,9 +517,10 @@ def execute(args, rows):
                            inputs_sha256=metadata["inputs_sha256"], emulator_only=True, allow_task_data_reset=True)
             atomic_json(run_dir / "request.json", request)
             write_collection(out, metadata, rows)
-            watchdog = supervise([sys.executable, "-B", str(Path(__file__).resolve()),
-                                   "--worker-request", str(run_dir / "request.json")], run_dir,
-                                  attempt_seconds=args.attempt_seconds, policy_seconds=args.policy_seconds)
+            watchdog = supervise([sys.executable, "-B", "-m", "gui_agent",
+                                  "--worker-request", str(run_dir / "request.json")], run_dir,
+                                 attempt_seconds=args.attempt_seconds, policy_seconds=args.policy_seconds,
+                                 env=worker_environment())
             result_path = run_dir / "result.json"
             result = json.loads(result_path.read_text(encoding="utf-8")) if result_path.is_file() else {}
             row.update(result, watchdog=watchdog)
@@ -593,8 +601,8 @@ def build_parser():
     parser.add_argument("--adb")
     parser.add_argument("--console-port", type=int, default=5554)
     parser.add_argument("--androidworld-revision")
-    parser.add_argument("--output-dir", default=str(ROOT / "resultados_androidworld"))
-    parser.add_argument("--plan-output", default=str(ROOT / "plan_evaluacion.json"))
+    parser.add_argument("--output-dir", default="runs", help="Collections are written here (default: ./runs).")
+    parser.add_argument("--plan-output", default=str(Path("runs") / "plan.json"))
     parser.add_argument("--lock-dir", help="Shared directory for exclusive AVD lock; default system temp/agentic-gui-locks.")
     return parser
 

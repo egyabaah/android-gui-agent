@@ -4,8 +4,8 @@ import base64
 import hashlib
 import json
 
-from core import ACTION_CONTRACTS, validate_action
-from providers import CompatibleChat, NativeOllama, OpenAIResponses, ProviderResponseError
+from .agent import ACTION_CONTRACTS, validate_action
+from .providers import CompatibleChat, NativeOllama, OpenAIResponses, ProviderResponseError
 
 
 APPS = ["Contacts", "Markor", "Simple SMS Messenger"]

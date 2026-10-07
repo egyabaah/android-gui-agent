@@ -2,7 +2,7 @@
 import dataclasses
 import hashlib
 import io
-from core import ActionOutcomeUnknown, Observation
+from .agent import ActionOutcomeUnknown, Observation
 
 
 def serialize_elements(elements):

@@ -8,12 +8,12 @@ import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "agent"))
-from core import (ActionOutcomeUnknown, GuiAgent, Observation, evaluate_episode,
+sys.path.insert(0, str(ROOT / "src"))
+from gui_agent.agent import (ActionOutcomeUnknown, GuiAgent, Observation, evaluate_episode,
                   validate_action)
-from androidworld_adapter import AndroidWorldEnvironment
-from providers import ProviderResponseError
-from model_policy import ModelPolicy
+from gui_agent.android_env import AndroidWorldEnvironment
+from gui_agent.providers import ProviderResponseError
+from gui_agent.policy import ModelPolicy
 
 
 class Environment:

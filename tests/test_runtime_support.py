@@ -10,8 +10,8 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 TEST_TEMP = ROOT / "tests" / ".tmp"
 TEST_TEMP.mkdir(parents=True, exist_ok=True)
-sys.path.insert(0, str(ROOT / "agent"))
-from runtime_support import (ExclusiveEmulatorLock, PhaseMonitor, append_event,
+sys.path.insert(0, str(ROOT / "src"))
+from gui_agent.supervisor import (ExclusiveEmulatorLock, PhaseMonitor, append_event,
                              atomic_json, supervise)
 
 
@@ -98,9 +98,9 @@ class RuntimeSupportTests(unittest.TestCase):
     def test_policy_deadline_starts_at_policy_phase(self):
         with tempfile.TemporaryDirectory(dir=TEST_TEMP) as tmp:
             code = ("import sys,time; sys.path.insert(0,sys.argv[1]); "
-                    "from runtime_support import PhaseMonitor; "
+                    "from gui_agent.supervisor import PhaseMonitor; "
                     "PhaseMonitor(sys.argv[2]).call('policy_start', 5, time.sleep, 10)")
-            result = supervise([sys.executable, "-c", code, str(ROOT / "agent"), tmp], tmp,
+            result = supervise([sys.executable, "-c", code, str(ROOT / "src"), tmp], tmp,
                                attempt_seconds=3, policy_seconds=0.3)
             self.assertTrue(result["timed_out"])
             self.assertEqual(result["stop_reason"], "policy_timeout")
@@ -110,9 +110,9 @@ class RuntimeSupportTests(unittest.TestCase):
     def test_active_phase_deadline_is_lower_than_attempt_budget(self):
         with tempfile.TemporaryDirectory(dir=TEST_TEMP) as tmp:
             code = ("import sys,time; sys.path.insert(0,sys.argv[1]); "
-                    "from runtime_support import PhaseMonitor; "
+                    "from gui_agent.supervisor import PhaseMonitor; "
                     "PhaseMonitor(sys.argv[2]).call('observe', 0.2, time.sleep, 10)")
-            result = supervise([sys.executable, "-c", code, str(ROOT / "agent"), tmp], tmp,
+            result = supervise([sys.executable, "-c", code, str(ROOT / "src"), tmp], tmp,
                                attempt_seconds=3, policy_seconds=2)
             self.assertTrue(result["timed_out"])
             self.assertEqual(result["stop_reason"], "phase_timeout")
@@ -121,11 +121,11 @@ class RuntimeSupportTests(unittest.TestCase):
     def test_policy_end_excludes_bounded_cleanup_from_policy_budget(self):
         with tempfile.TemporaryDirectory(dir=TEST_TEMP) as tmp:
             code = ("import sys,time; sys.path.insert(0,sys.argv[1]); "
-                    "from runtime_support import PhaseMonitor; "
+                    "from gui_agent.supervisor import PhaseMonitor; "
                     "m=PhaseMonitor(sys.argv[2]); "
                     "m.call('policy_start',1,lambda:None); "
                     "m.call('policy_end',1,lambda:None); time.sleep(0.5)")
-            result = supervise([sys.executable, "-c", code, str(ROOT / "agent"), tmp], tmp,
+            result = supervise([sys.executable, "-c", code, str(ROOT / "src"), tmp], tmp,
                                attempt_seconds=2, policy_seconds=0.2)
             self.assertFalse(result["timed_out"])
             self.assertEqual(result["exitcode"], 0)

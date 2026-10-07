@@ -1,15 +1,27 @@
+# Python
 __pycache__/
 *.py[cod]
 .venv/
 venv/
+build/
+dist/
+*.egg-info/
+.ruff_cache/
+
+# Secrets: only the template is tracked
 .env
 .env.*
 !.env.example
+
+# Run outputs (collections, videos, plans). Published results live in results/.
+runs/
 tests/.tmp/
-agent/resultados_demo/
-agent/resultados_androidworld/
-agent/plan_evaluacion.json
+
+# Android artifacts
 *.apk
 *.aab
 *.avd/
 *.qcow2
+
+# Local agent workspaces
+.superpowers/

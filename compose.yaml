@@ -24,7 +24,8 @@ services:
     command:
       - python
       - -B
-      - agent/evaluar_androidworld.py
+      - -m
+      - gui_agent
       - --plan
       - --tasks
       - ContactsAddContact

@@ -192,7 +192,7 @@ def _stop_process(process):
 
 
 def supervise(command, run_dir, *, attempt_seconds=1500, policy_seconds=900,
-              popen_factory=subprocess.Popen):
+              popen_factory=subprocess.Popen, env=None):
     """Watch one worker process. A timeout stops it and never retries."""
     if not isinstance(command, (list, tuple)) or not command:
         raise ValueError("Command must be a nonempty argument list.")
@@ -214,6 +214,8 @@ def supervise(command, run_dir, *, attempt_seconds=1500, policy_seconds=900,
                       "stdin": subprocess.DEVNULL, "shell": False}
     if os.name == "posix":
         process_kwargs["start_new_session"] = True
+    if env is not None:
+        process_kwargs["env"] = env
     phase, timed_out, stop_reason = "bootstrap", False, None
     policy_started_held = None
     policy_finished_held = None

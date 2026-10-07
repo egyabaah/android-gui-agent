@@ -6,7 +6,7 @@ import math
 import os
 from pathlib import Path
 import time
-from runtime_support import atomic_json
+from .supervisor import atomic_json
 
 
 @dataclass

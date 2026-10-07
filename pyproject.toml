@@ -1,10 +1,19 @@
-# Project metadata; commands run from the source checkout, not a packaged CLI.
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
 [project]
-name = "tum-androidworld-gui-agent"
-version = "0.1.0"
-description = "Recorded GUI agent experiment for the TUM Agentic AI seminar"
+name = "gui-agent"
+version = "0.2.0"
+description = "GUI agent for AndroidWorld tasks, evaluated with recorded, verifier-scored episodes"
+readme = "README.md"
 requires-python = ">=3.11"
+# The agent itself is standard-library only. AndroidWorld and its dependencies
+# live in the separately pinned live environment (requirements/live-linux.txt).
 dependencies = []
 
-# AndroidWorld runtime dependencies belong to the separately verified Linux
-# environment. No untested lock file or group-owned software licence is claimed.
+[project.scripts]
+gui-agent = "gui_agent.runner:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

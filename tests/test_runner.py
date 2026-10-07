@@ -12,10 +12,10 @@ import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "agent"))
-import evaluar_androidworld as runner
-from task_registry import TASKS, make_plan, resolve_tasks
-from core import Observation
+sys.path.insert(0, str(ROOT / "src"))
+from gui_agent import runner
+from gui_agent.tasks import TASKS, make_plan, resolve_tasks
+from gui_agent.agent import Observation
 
 
 class RunnerTests(unittest.TestCase):
@@ -47,7 +47,7 @@ class RunnerTests(unittest.TestCase):
         original = Path.read_bytes
         def modified(path):
             contents = original(path)
-            return contents + b"\n# simulated change" if path.name == "core.py" else contents
+            return contents + b"\n# simulated change" if path.name == "agent.py" else contents
         with patch.object(Path, "read_bytes", modified):
             self.assertNotEqual(runner.source_hash(), before)
 
@@ -130,7 +130,7 @@ class RunnerTests(unittest.TestCase):
     def test_plan_no_network_no_android_and_bad_selector_no_output(self):
         with self.temp() as tmp, patch.object(runner, "execute", side_effect=AssertionError), \
                 patch.object(runner, "installed_tasks", side_effect=AssertionError), \
-                patch("providers._open_no_redirect", side_effect=AssertionError):
+                patch("gui_agent.providers._open_no_redirect", side_effect=AssertionError):
             target = Path(tmp) / "plan.json"
             self.assertEqual(runner.main(["--plan", "--tasks", TASKS[0], "--trials", "1",
                                          "--variants", "baseline", "--plan-output", str(target)]), 0)
@@ -244,7 +244,7 @@ class RunnerTests(unittest.TestCase):
         modules = {"numpy": SimpleNamespace(random=SimpleNamespace(seed=lambda seed: None)),
                    "android_world": SimpleNamespace(),
                    "android_world.env": SimpleNamespace(env_launcher=SimpleNamespace(load_and_setup_env=lambda **kwargs: env)),
-                   "androidworld_adapter": SimpleNamespace(AndroidWorldEnvironment=Adapter)}
+                   "gui_agent.android_env": SimpleNamespace(AndroidWorldEnvironment=Adapter)}
         with patch.dict(sys.modules, modules), patch.object(runner, "require_emulator"), \
                 patch.object(runner, "verify_worker_authority"), \
                 patch.object(runner, "installed_tasks", return_value={TASKS[0]: Task}), \
@@ -291,7 +291,7 @@ class RunnerTests(unittest.TestCase):
         calls = []
         def fake_supervisor(command, run_dir, **kwargs):
             request = json.loads((run_dir / "request.json").read_text())
-            calls.append(request)
+            calls.append(dict(request, _command=command, _env=kwargs.get("env")))
             if scored:
                 result = dict(request["row"], status="evaluated", verifier_score=0.5,
                               verifier_success=False, agent_claimed_complete=True,
@@ -315,6 +315,13 @@ class RunnerTests(unittest.TestCase):
                 patch.object(runner, "recover_recording", side_effect=AssertionError("Do not replace intact video")):
             result = runner.execute(args, rows)
         return result, calls
+
+    def test_worker_is_launched_as_the_package_module_from_this_source(self):
+        with self.temp() as tmp:
+            _, calls = self.parent_fixture(tmp)
+        command, env = calls[0]["_command"], calls[0]["_env"]
+        self.assertEqual(command[:4], [sys.executable, "-B", "-m", "gui_agent"])
+        self.assertEqual(env["PYTHONPATH"].split(os.pathsep)[0], str(ROOT / "src"))
 
     def test_parent_runs_selected_rows_once_and_preserves_pairs_and_ledger(self):
         with self.temp() as tmp:
@@ -461,7 +468,7 @@ class WatchdogIntegrationTests(unittest.TestCase):
             request_path = run_dir / "request.json"
             runner.atomic_json(request_path, request)
             watchdog = runner.supervise(
-                [sys.executable, "-B", str(self.CHILD), str(ROOT / "agent"), str(request_path),
+                [sys.executable, "-B", str(self.CHILD), str(ROOT / "src"), str(request_path),
                  behavior, str(step_seconds)],
                 run_dir, attempt_seconds=attempt_seconds, policy_seconds=config["policy_seconds"])
             result = json.loads((run_dir / "result.json").read_text(encoding="utf-8"))

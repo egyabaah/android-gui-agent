@@ -1,10 +1,11 @@
-# Strict offline build context: no Git history, credentials, evidence, media,
-# prior results or local virtual environments are sent to the builder.
+# Strict offline build context: no Git history, credentials, media, run
+# outputs or local virtual environments are sent to the builder.
 *
 !Dockerfile
 !pyproject.toml
-!project_io.py
-!agent/
-!agent/*.py
+!README.md
+!src/
+!src/gui_agent/
+!src/gui_agent/**/*.py
 !tests/
 !tests/*.py
