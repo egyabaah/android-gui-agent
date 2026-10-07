@@ -14,10 +14,10 @@ privately and are not redistributed here.
 | Three tasks covering the three difficulty rows | [tasks](#tasks) | done |
 | Three recorded, evaluated runs per task | final collection, 18 episodes | pending |
 | The exact model is named | frozen configuration and `docs/model-card.md` | pending (model choice) |
-| Working implementation and a demo | dev pilots with full recordings; demo clip | partly done |
+| Working implementation and a demo | [development runs](#development-runs-so-far) on all three tasks, fully recorded; demo clip | partly done |
 | A run-log row per run, with failure classes | `gui-agent report` → `results/run-log.md` | tooling done; rows pending |
-| At least one genuine failure analysed | dev pilot 1 (rejected actions) and pilot 2 (never claimed done); final failures | partly done |
-| A documented improvement with before/after | dev pilots 1 → 3; baseline vs `evidence_state` | partly done |
+| At least one genuine failure analysed | dev runs: rejected actions, never claiming done, the Markor file-name loop; final failures | partly done |
+| A documented improvement with before/after | dev runs 1 → 3 (Contacts) and 4–5 → 6–7 (both Markor tasks), on identical inputs; baseline vs `evidence_state` | partly done |
 | Presentation and Q&A | [presentation.md](presentation.md) | pending |
 
 ## Tasks
@@ -111,27 +111,42 @@ task. Improvement claims then cover that task only.
 3. **Gate.** Felix confirms the model. It is recorded in `docs/model-card.md` and frozen.
    The model never changes between variants or after final results have been seen.
 
-## Development pilots (so far)
+## Development runs (so far)
 
-All four used `ContactsAddContact` with HyperQwen (`qwen3.8-27b`) on the baseline variant. The
-numbers come from `gui-agent report`.
+All runs used HyperQwen (`qwen3.8-27b`) on the baseline variant and development seeds. The
+numbers come from `gui-agent report`. Runs on the same task and seed had identical task
+parameters (same parameter hash).
 
-| Pilot | Seed | Verifier | Claimed done | Stop | Steps | Requests | Time | Tokens in / out |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 101 | FAIL (0.0) | no | `error_budget` | 3 | 3 | 20 s | 14,026 / 146 |
-| 2 | 101 | PASS (1.0) | no | `episode_time_budget` | 47 | 47 | 804 s | 653,848 / 2,304 |
-| 3 | 101 | PASS (1.0) | yes | `agent_done` | 9 | 9 | 122 s | 86,325 / 347 |
-| smoke | 102 | PASS (1.0) | yes | `agent_done` | 9 | 9 | 123 s | 86,250 / 341 |
+| Run | Task | Seed | Verifier | Claimed done | Stop | Steps | Requests | Time | Tokens in / out |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | `ContactsAddContact` | 101 | FAIL (0.0) | no | `error_budget` | 3 | 3 | 20 s | 14,026 / 146 |
+| 2 | `ContactsAddContact` | 101 | PASS (1.0) | no | `episode_time_budget` | 47 | 47 | 804 s | 653,848 / 2,304 |
+| 3 | `ContactsAddContact` | 101 | PASS (1.0) | yes | `agent_done` | 9 | 9 | 122 s | 86,325 / 347 |
+| smoke | `ContactsAddContact` | 102 | PASS (1.0) | yes | `agent_done` | 9 | 9 | 123 s | 86,250 / 341 |
+| 4 | `MarkorCreateNote` | 101 | FAIL (0.0) | no | `no_progress` | 14 | 14 | 188 s | 167,010 / 528 |
+| – | `MarkorCreateNoteAndSms` | 101 | UNVERIFIED | – | cut off | – | – | – | 35,098 / 223 |
+| 5 | `MarkorCreateNoteAndSms` | 102 | FAIL (0.0) | no | `no_progress` | 9 | 9 | 103 s | 78,502 / 370 |
+| 6 | `MarkorCreateNote` | 101 | PASS (1.0) | yes | `agent_done` | 7 | 7 | 95 s | 66,710 / 318 |
+| 7 | `MarkorCreateNoteAndSms` | 102 | PASS (1.0) | yes | `agent_done` | 14 | 14 | 235 s | 175,451 / 664 |
 
-- **Pilot 1 → 2.** All three of the model's actions had the right intent but were rejected,
+- **Run 1 → 2.** All three of the model's actions had the right intent but were rejected,
   because the strict schema made the model fill fields its action type does not use (e.g. an
   app name on a click). The fix was to canonicalize actions as AndroidWorld's `JSONAction`
   does.
-- **Pilot 2 → 3.** The agent saved the contact by step 9 but never finished: it emitted `wait`
+- **Run 2 → 3.** The agent saved the contact by step 9 but never finished: it emitted `wait`
   with `goal_status=complete` three times, because the schema split "finish" across two fields.
   The fix was to make `complete` and `infeasible` action types of their own.
+- **Runs 4–5 → 6–7.** On both Markor tasks the agent opened the new-file dialog and then tapped
+  the file-name field again and again until the no-progress guard stopped it. It never typed.
+  The prompt named the action types but did not say what they do. AndroidWorld's `input_text`
+  already taps the field, clears it, types and presses Enter. The fix was one line per action
+  type in the prompt. With the same inputs, both cases then passed. In run 7 the agent saved
+  the note, opened Simple SMS Messenger and typed the note's text from memory, instead of using
+  Markor's share menu.
+- The `MarkorCreateNoteAndSms` seed-101 attempt was cut off at step 6 when the host session
+  ended. It has no verifier score and stays in the record as unverified.
 
-The pilots ran different code versions, so `gui-agent report` flags them as mixed provenance.
+The runs used different code versions, so `gui-agent report` flags them as mixed provenance.
 They are a development story, not results.
 
 ## Sources

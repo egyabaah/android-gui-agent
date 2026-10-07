@@ -41,7 +41,9 @@ An episode stops on the first of these:
 
 The model answers with one JSON action in one of 10 types: `click`, `input_text`, `open_app`,
 `scroll`, `navigate_back`, `navigate_home`, `keyboard_enter`, `wait`, `complete` and
-`infeasible`.
+`infeasible`. The system prompt explains each type in one line, matching what AndroidWorld
+executes. For example, `input_text` taps the field, replaces its text and presses Enter, so no
+separate click is needed. A test keeps these lines in step with the schema.
 
 The schema lists every field as required and nullable, which strict structured output needs.
 Python then keeps only the fields the chosen type uses, as AndroidWorld's `JSONAction` does.

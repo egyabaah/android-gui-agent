@@ -233,13 +233,17 @@ def _table(header, lines):
 
 
 def run_log(result):
-    """One row per run, with the fields of the course run log (D1 p.49)."""
-    totals = {}
+    """One row per run, with the fields of the course run log (D1 p.49).
+
+    "Run k of N" counts the reported runs of a task and variant in trial order, so a
+    collection that ran only trial 2 reads "1 of 1".
+    """
+    trials = {}
     for row in result["rows"]:
-        key = (row["phase"], row["task"], row["variant"])
-        totals[key] = totals.get(key, 0) + 1
+        trials.setdefault((row["phase"], row["task"], row["variant"]), []).append(row["trial"])
     lines = []
     for row in result["rows"]:
+        group = sorted(trials[(row["phase"], row["task"], row["variant"])])
         model = f"{row['requested_model']} ({row['provider']})"
         if row["returned_model"] and row["returned_model"] != row["requested_model"]:
             model += f" -> {row['returned_model']}"
@@ -249,7 +253,7 @@ def run_log(result):
         lines.append(
             [
                 row["task"],
-                f"{row['trial']} of {totals[(row['phase'], row['task'], row['variant'])]}",
+                f"{group.index(row['trial']) + 1} of {len(group)}",
                 row["variant"],
                 model,
                 "accessibility tree + screenshot" if row["screenshots"] else "accessibility tree",

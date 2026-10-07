@@ -61,8 +61,9 @@ def find_avd_directory(avd_name, explicit=None):
 class Recorder:
     """Emulator-console WebM recording with an explicit time limit (up to 4 h).
 
-    Needs an emulator whose console supports `emu screenrecord`. The video stays
-    where the emulator wrote it and is copied into the run; playback is reviewed by hand.
+    Needs an emulator whose console supports `emu screenrecord`. A video written into the
+    run is renamed to recording.webm; one in the AVD's console_out (older emulators) is
+    copied and left in place. Playback is reviewed by hand.
     """
 
     def __init__(self, adb, serial, run_dir, avd_directory=None):
@@ -112,12 +113,15 @@ class Recorder:
         )
         local = self.run_dir / "recording.webm"
         if ok and source.is_file():
-            shutil.copyfile(source, local)
+            if source == self.output_path:
+                source.replace(local)  # written into this run: rename, never keep two copies
+            else:
+                shutil.copyfile(source, local)  # console_out belongs to the emulator: leave it
         present = ok and local.is_file() and local.stat().st_size > 0
         return {
             "present": present,
             "file": local.name if present else None,
-            "source_preserved": str(source),
+            "emulator_output": str(source),
             "run_seconds": elapsed,
             "backend": "emulator_console_webm",
             "start_attempted": self.start_attempted,

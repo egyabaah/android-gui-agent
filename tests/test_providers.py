@@ -2,6 +2,7 @@
 
 import io
 import json
+import re
 import sys
 import unittest
 import urllib.error
@@ -514,6 +515,29 @@ class ProviderTests(unittest.TestCase):
             ):
                 decision, _ = policy.decide("Goal", OBS, [])
                 self.assertEqual(decision, {"action_type": "status", "goal_status": kind})
+
+    def test_the_prompt_explains_every_action_the_schema_offers(self):
+        # Three HyperQwen Markor episodes tapped the file-name field until the no-progress
+        # stop: nothing told the model that input_text focuses the field by itself.
+        sent = []
+        reply = {
+            "id": "chat_1",
+            "model": "qwen3.8-27b",
+            "choices": [{"finish_reason": "stop", "message": {"role": "assistant", "content": action()}}],
+        }
+
+        def capture(request, timeout):
+            sent.append(json.loads(request.data))
+            return FakeResponse(reply)
+
+        with patch("gui_agent.providers.http._open_no_redirect", side_effect=capture):
+            create_policy("vllm", "qwen3.8-27b").decide("Goal", OBS, [])
+        system = sent[0]["messages"][0]["content"]
+        guide = dict(re.findall(r"(?m)^- (\w+): (.+)$", system))
+        self.assertEqual(sorted(guide), sorted(action_schema()["properties"]["action_type"]["enum"]))
+        # What AndroidWorld's actuation does for input_text with an index.
+        self.assertRegex(guide["input_text"], r"taps .*index.*replaces .*text.*presses Enter")
+        self.assertIn("no need to click the field first", guide["input_text"])
 
     def test_missing_required_field_names_the_field(self):
         for raw, message in (

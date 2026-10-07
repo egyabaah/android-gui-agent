@@ -47,6 +47,8 @@ class DeviceTests(unittest.TestCase):
                 result = recorder.stop()
             self.assertEqual(result["run_seconds"], 400)
             self.assertTrue(result["present"])
+            # Outside the run (older emulators): copied, and the emulator's own file is left alone.
+            self.assertTrue((avd / "console_out" / recorder.file_name).is_file())
             self.assertIsNone(result["full_episode_visually_verified"])
             self.assertEqual(result["backend"], "emulator_console_webm")
 
@@ -78,6 +80,8 @@ class DeviceTests(unittest.TestCase):
                 result = recorder.stop()
             self.assertTrue(result["present"])
             self.assertEqual((run_dir / "recording.webm").read_bytes(), b"emulator-wrote-this-file")
+            # The emulator wrote into the run itself: one video, not two identical copies.
+            self.assertEqual([path.name for path in run_dir.glob("*.webm")], ["recording.webm"])
 
     def test_recording_recovered_after_a_killed_worker_is_never_complete(self):
         with self.temp() as tmp:

@@ -177,6 +177,17 @@ class ReportTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     self.build()
 
+    def test_run_number_counts_the_reported_runs(self):
+        # A development collection that ran only trial 2 printed "2 of 1".
+        lone = self.tmp / "lone"
+        write_collection(
+            lone,
+            [row("MarkorCreateNote", 2, "baseline", "b1", verifier_score=0.0)],
+            [("b1", "2026-10-08T12:00:00+00:00")],
+        )
+        log = report.run_log(report.build([lone], annotations=self.tmp / "lone.csv"))
+        self.assertIn("| MarkorCreateNote | 1 of 1 | baseline |", log)
+
     def test_written_outputs_follow_the_course_run_log(self):
         out = self.tmp / "results"
         report.write(self.build(), out)
