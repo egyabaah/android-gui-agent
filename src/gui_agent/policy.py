@@ -2,6 +2,7 @@
 
 import base64
 import json
+import re
 
 from .agent import ACTION_CONTRACTS, observation_id, validate_action
 from .providers import ProviderResponseError, build_backend
@@ -174,6 +175,26 @@ def normalize_action(raw, observation, *, evidence_state=False, previous_evidenc
     return action, evidence
 
 
+SNAPSHOT_SUFFIX = re.compile(r"-(?:\d{4}-\d{2}-\d{2}|\d{8})")
+
+
+def model_identity(requested, returned, declared=None):
+    """How the returned model ID matches the frozen one: exact, dated_snapshot, declared or None.
+
+    A provider may answer with a dated snapshot of the requested ID (gpt-5-mini ->
+    gpt-5-mini-2025-08-07). Any other returned ID must be declared up front.
+    """
+    if not isinstance(returned, str):
+        return None
+    if declared is not None:
+        return "declared" if returned == declared else None
+    if returned == requested:
+        return "exact"
+    if returned.startswith(requested) and SNAPSHOT_SUFFIX.fullmatch(returned[len(requested) :]):
+        return "dated_snapshot"
+    return None
+
+
 class ModelPolicy:
     real_model = True
 
@@ -181,7 +202,7 @@ class ModelPolicy:
         if variant not in VARIANTS:
             raise ValueError("Unknown policy variant.")
         self.backend, self.variant, self.images = backend, variant, images
-        self.expected_returned_model = expected_returned_model or backend.model
+        self.expected_returned_model = expected_returned_model  # None: requested ID or its snapshot
         self.previous_evidence = None
 
     def preflight(self):
@@ -233,7 +254,10 @@ class ModelPolicy:
         }
         raw = self.backend.complete(messages, schema, image, metadata)
         metadata["expected_returned_model"] = self.expected_returned_model
-        if metadata.get("actual_model") != self.expected_returned_model:
+        metadata["identity_match"] = model_identity(
+            self.backend.model, metadata.get("actual_model"), self.expected_returned_model
+        )
+        if metadata["identity_match"] is None:
             raise ProviderResponseError("Provider returned an unexpected or missing model ID.", metadata)
         try:
             action, evidence = normalize_action(

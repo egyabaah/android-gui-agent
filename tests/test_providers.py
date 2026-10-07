@@ -12,7 +12,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from gui_agent.agent import Observation
-from gui_agent.policy import action_schema, create_policy, observation_id
+from gui_agent.policy import action_schema, create_policy, model_identity, observation_id
 from gui_agent.providers import ProviderResponseError
 from gui_agent.providers.http import _NoRedirect
 
@@ -151,6 +151,35 @@ class ProviderTests(unittest.TestCase):
             ).decide("Goal", OBS, [])
         self.assertEqual(decision["action_type"], "click")
         self.assertEqual(metadata["expected_returned_model"], "snapshot-2026")
+        self.assertEqual(metadata["identity_match"], "declared")
+        response["model"] = "requested-2026-08-07"
+        with (
+            patch.dict("os.environ", {"TEST_GUI_API_KEY": "secret"}),
+            patch("gui_agent.providers.http._open_no_redirect", return_value=FakeResponse(response)),
+        ):
+            _, metadata = create_policy("openai", "requested", api_key_env="TEST_GUI_API_KEY").decide(
+                "Goal", OBS, []
+            )
+        self.assertEqual(
+            (metadata["model"], metadata["actual_model"], metadata["identity_match"]),
+            ("requested", "requested-2026-08-07", "dated_snapshot"),
+        )
+
+    def test_identity_accepts_exact_dated_snapshot_or_declared_model_only(self):
+        cases = (
+            ("gpt-6.1-sol", None, "gpt-6.1-sol", "exact"),
+            ("gpt-6.1-sol", None, "gpt-6.1-sol-2026-08-07", "dated_snapshot"),
+            ("claude-opus-5-5", None, "claude-opus-5-5-20260801", "dated_snapshot"),
+            ("alias", "snapshot-2026", "snapshot-2026", "declared"),
+            ("gpt-6.1-sol", None, "gpt-6.1-sol-mini", None),
+            ("gpt-6.1-sol", None, "gpt-6.1-sol-2026-08", None),
+            ("gpt-6.1-sol", None, "gpt-6.1-sol-2026-08-07-preview", None),
+            ("gpt-6.1-sol", None, None, None),
+            ("alias", "snapshot-2026", "alias", None),
+        )
+        for requested, declared, returned, match in cases:
+            with self.subTest(returned=returned, declared=declared):
+                self.assertEqual(model_identity(requested, returned, declared), match)
 
     def test_evidence_carries_prior_expectation_and_cites_target(self):
         captures = []
