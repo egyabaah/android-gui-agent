@@ -1,4 +1,5 @@
 """Host-side Android device helpers: adb, AVD identity and console screen recording."""
+import json
 import os
 from pathlib import Path
 import re

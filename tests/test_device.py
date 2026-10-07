@@ -1,4 +1,5 @@
 """Device helpers (adb identity, console recorder) with faked subprocess calls only."""
+import json
 from pathlib import Path
 import sys
 import tempfile
@@ -72,6 +73,28 @@ class DeviceTests(unittest.TestCase):
                 result = recorder.stop()
             self.assertTrue(result["present"])
             self.assertEqual((run_dir / "recording.webm").read_bytes(), b"emulator-wrote-this-file")
+
+
+    def test_recording_recovered_after_a_killed_worker_is_never_complete(self):
+        with self.temp() as tmp:
+            run_dir, avd = Path(tmp), Path(tmp) / "test.avd"
+            avd.mkdir()
+            target = run_dir / "agentic_tum_fixture.webm"
+            (run_dir / "recording_state.json").write_text(json.dumps({
+                "output_path": str(target), "file_name": target.name,
+                "avd_directory": str(avd), "started": True}), encoding="utf-8")
+
+            def emulator_command(args, **kwargs):
+                if args[5] == "stop":
+                    Path(args[-1]).write_bytes(b"partial-video")
+                return SimpleNamespace(returncode=0, stdout="OK\n", stderr="")
+
+            with patch.object(device.subprocess, "run", side_effect=emulator_command):
+                result = device.recover_recording("unused", "emulator-5554", run_dir, avd)
+            self.assertTrue(result["present"])
+            self.assertTrue(result["recovered_after_interruption"])
+            self.assertEqual(result["visual_review"], "incomplete")
+            self.assertFalse(result["full_episode_visually_verified"])
 
 
 if __name__ == "__main__":
