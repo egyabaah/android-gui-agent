@@ -102,7 +102,7 @@ def _entry(collection, metadata, row):
         entry["tokens_in"], entry["tokens_out"], entry["returned_model"] = _trace_facts(collection, row)
         recording = row.get("recording") or {}
         entry["recording"] = (
-            str(Path(collection.name) / row["run_directory"] / recording["file"])
+            (Path(collection.name) / row["run_directory"] / recording["file"]).as_posix()
             if recording.get("present") and recording.get("file")
             else "missing"
         )

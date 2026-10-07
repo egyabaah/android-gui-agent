@@ -134,7 +134,7 @@ class ReportTests(unittest.TestCase):
         first = result["rows"][0]
         self.assertEqual(
             (first["tokens_in"], first["tokens_out"], first["recording"]),
-            (150, 15, str(Path("first") / "attempts" / "a1" / "recording.webm")),
+            (150, 15, "first/attempts/a1/recording.webm"),  # POSIX paths on every OS
         )
         aborted = outcomes[("MarkorCreateNoteAndSms", "baseline")]
         self.assertEqual(
