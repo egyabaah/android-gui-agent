@@ -16,28 +16,28 @@ def find_adb(explicit=None):
     for path in candidates:
         if path and Path(path).is_file():
             return str(Path(path).resolve())
-    raise RuntimeError("Falta adb. Sigue INSTALACION_Y_EJECUCION.md; no se instala automáticamente.")
+    raise RuntimeError("adb not found; see docs/setup.md (it is never installed automatically).")
 
 
 def require_emulator(adb, console_port, expected_avd):
     if not expected_avd or not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", expected_avd):
-        raise ValueError("Indica --avd-name con el nombre exacto del AVD descartable que has creado.")
+        raise ValueError("Pass --avd-name with the exact name of the disposable AVD you created.")
     if console_port < 5554 or console_port > 5682 or console_port % 2:
-        raise ValueError("Puerto de consola de emulador inválido.")
+        raise ValueError("Invalid emulator console port.")
     serial = f"emulator-{console_port}"
     check = subprocess.run([adb, "-s", serial, "get-state"], capture_output=True, text=True, timeout=10)
     if check.returncode or check.stdout.strip() != "device":
-        raise RuntimeError(f"No está disponible el emulador {serial}.")
+        raise RuntimeError(f"Emulator {serial} is not available.")
     identity = subprocess.run([adb, "-s", serial, "emu", "avd", "name"],
                               capture_output=True, text=True, timeout=10)
     lines = [line.strip() for line in identity.stdout.splitlines() if line.strip() and line.strip() != "OK"]
     if identity.returncode or lines != [expected_avd]:
-        raise RuntimeError("El nombre del AVD conectado no coincide con --avd-name; no se modificaron sus apps.")
+        raise RuntimeError("The connected AVD name does not match --avd-name; its apps were not touched.")
     return serial
 
 
 def find_avd_directory(avd_name, explicit=None):
-    """Lee la ruta declarada por el SDK; no modifica configuración ni snapshots."""
+    """Read the AVD path the SDK declares; never changes configuration or snapshots."""
     avd_root = Path(os.environ.get("ANDROID_AVD_HOME", str(Path.home()/".android/avd")))
     candidate = Path(explicit) if explicit else avd_root / (avd_name + ".avd")
     descriptor = avd_root / (avd_name + ".ini")
@@ -48,19 +48,19 @@ def find_avd_directory(avd_name, explicit=None):
                 break
     candidate = candidate.expanduser().resolve()
     if not candidate.is_dir() or not (candidate / "config.ini").is_file():
-        raise RuntimeError("No se localiza el directorio del AVD para recoger el vídeo; usa --avd-directory.")
+        raise RuntimeError("Cannot find the AVD directory to collect the video; pass --avd-directory.")
     return candidate
 
 
 class Recorder:
-    """Consola WebM con límite solicitado explícito; duración real requiere prueba.
+    """Emulator-console WebM recording with an explicit time limit (up to 4 h).
 
-    Requiere una versión del emulador que soporte `emu screenrecord`. El vídeo
-    se conserva en console_out y se copia; su integridad se revisa manualmente.
+    Needs an emulator whose console supports `emu screenrecord`. The video stays
+    where the emulator wrote it and is copied into the run; playback is reviewed by hand.
     """
     def __init__(self, adb, serial, run_dir, avd_directory=None):
         if not re.fullmatch(r"emulator-\d+", serial):
-            raise ValueError("No se permiten dispositivos físicos.")
+            raise ValueError("Physical devices are not allowed.")
         self.adb, self.serial, self.run_dir = adb, serial, Path(run_dir)
         self.file_name = "agentic_tum_" + uuid.uuid4().hex + ".webm"
         self.output_path = (self.run_dir / self.file_name).resolve()
@@ -80,12 +80,12 @@ class Recorder:
 
     def start(self):
         if self.avd_directory is None:
-            raise RuntimeError("Falta la ruta del AVD; no se inicia una grabación imposible de recoger.")
+            raise RuntimeError("AVD path missing; refusing to start a recording that could not be collected.")
         self.start_attempted = True
         self.start_time = time.monotonic()
         ok, result = self.command("start")
         if not ok:
-            raise RuntimeError("El emulador no inició la grabación: " + result.stdout + result.stderr)
+            raise RuntimeError("The emulator did not start recording: " + result.stdout + result.stderr)
         self.started = True
 
     def stop(self):

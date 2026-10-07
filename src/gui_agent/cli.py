@@ -16,7 +16,7 @@ from .tasks import make_plan
 
 
 def add_experiment_options(parser):
-    parser.add_argument("--tasks", help="Comma-separated task IDs; defaults to accepted trio B.")
+    parser.add_argument("--tasks", help="Comma-separated task IDs; defaults to all three project tasks.")
     parser.add_argument("--trials", help="Comma-separated trial IDs, e.g. 1 or 1,2,3.")
     parser.add_argument("--variants", help="baseline,evidence_state or either one.")
     parser.add_argument("--phase", choices=["development", "final"], default="development")

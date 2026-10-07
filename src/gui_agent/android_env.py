@@ -1,4 +1,4 @@
-"""Adaptador basado en la API oficial consultada el 06-10-2026; integración real pendiente."""
+"""AndroidWorld adapter: accessibility tree + screenshot in, validated JSONAction out."""
 import dataclasses
 import hashlib
 import io
@@ -30,7 +30,7 @@ class AndroidWorldEnvironment:
         return hashlib.sha256(pixels.tobytes()).hexdigest()
 
     def observe(self):
-        # Importación diferida: las demos no necesitan Pillow ni AndroidWorld.
+        # Deferred imports: the offline suite needs neither Pillow nor AndroidWorld.
         from PIL import Image
         state = self.env.get_state(wait_to_stabilize=True)
         elements = serialize_elements(state.ui_elements)
@@ -56,7 +56,8 @@ class AndroidWorldEnvironment:
         if "index" in action:
             index = action["index"]
             if self.last_elements is None or index >= len(current) or current[index] != self.last_elements[index]:
-                raise ValueError("La UI cambió desde la observación; vuelve a observar antes de actuar.")
+                raise ValueError("The screen changed since this observation, so the action was not sent; "
+                                 "decide again from the new observation.")
         if action.get("action_type") == "click" and "x" in action:
             if (current != self.last_elements or
                     self._pixels_sha256(state.pixels) != self.last_pixels_sha256):
@@ -73,5 +74,5 @@ class AndroidWorldEnvironment:
         return {"submitted_to_environment": True, "goal_verified": False}
 
     def verify(self):
-        # Se consulta SOLO desde el evaluador, después del episodio.
+        # Called only by the evaluator, after the episode.
         return float(self.task.is_successful(self.env))

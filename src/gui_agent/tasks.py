@@ -1,4 +1,4 @@
-"""Accepted course task set, independent of the historical simulator."""
+"""The project's three AndroidWorld tasks (one per course difficulty row) and the paired run plan."""
 from dataclasses import dataclass
 
 

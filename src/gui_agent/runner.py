@@ -1,4 +1,4 @@
-"""Por defecto crea un plan con resultados null. --execute usa SOLO un emulador dedicado."""
+"""Planning, frozen input manifests and supervised live episodes (one worker process per attempt)."""
 import copy
 from datetime import datetime, timezone
 import hashlib
@@ -330,7 +330,7 @@ def write_collection(out, metadata, rows):
 
 def execute(args, rows):
     if not args.emulator_only or not args.allow_task_data_reset:
-        raise RuntimeError("--execute requires --emulator-only and --allow-task-data-reset for the named disposable AVD.")
+        raise RuntimeError("run requires --emulator-only and --allow-task-data-reset for the named disposable AVD.")
     if args.phase == "final" and not args.manifest:
         raise ValueError("Final execution requires --manifest with materialized frozen inputs.")
     config = execution_config(args)
