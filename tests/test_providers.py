@@ -464,7 +464,7 @@ class ProviderTests(unittest.TestCase):
             create_policy("openai-compatible", "qwen3.8-27b")
 
     def test_fields_unused_by_the_action_type_are_dropped_and_recorded(self):
-        # Shapes from the first live HyperQwen pilot: right intent, stray fields.
+        # Shapes from the first live development run (Qwen3.8-27B): right intent, stray fields.
         observation = Observation([{"text": "Create contact", "clickable": True, "enabled": True}] * 3)
         cases = [
             (
@@ -492,7 +492,7 @@ class ProviderTests(unittest.TestCase):
                 self.assertEqual(metadata["ignored_fields"], ignored)
 
     def test_finishing_is_one_action_type_not_a_field_on_another_action(self):
-        # The live pilot sent wait + goal_status=complete three times: it knew it was done,
+        # A live development run sent wait + goal_status=complete three times: it knew it was done,
         # but the schema split "finish" across action_type=status and goal_status.
         schema = action_schema()
         self.assertNotIn("goal_status", schema["properties"])
@@ -517,7 +517,7 @@ class ProviderTests(unittest.TestCase):
                 self.assertEqual(decision, {"action_type": "status", "goal_status": kind})
 
     def test_the_prompt_explains_every_action_the_schema_offers(self):
-        # Three HyperQwen Markor episodes tapped the file-name field until the no-progress
+        # Three Qwen3.8-27B Markor episodes tapped the file-name field until the no-progress
         # stop: nothing told the model that input_text focuses the field by itself.
         sent = []
         reply = {

@@ -5,6 +5,10 @@ Every value can be overridden on the command line; the resolved values are froze
 
 from dataclasses import dataclass
 
+# The project model (chosen 7 Oct 2026): the default wherever a provider or model is not given.
+PROJECT_PROVIDER = "anthropic"
+PROJECT_MODEL = "claude-haiku-5-5"
+
 # json_schema: provider-enforced schema. json_object: JSON mode plus the schema in the prompt.
 # prompt: schema in the prompt only. tool: one forced tool call (Anthropic-compatible endpoints).
 STRUCTURED_MODES = ("json_schema", "json_object", "prompt", "tool")

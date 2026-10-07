@@ -28,10 +28,10 @@ privately and are not redistributed here.
 | Real work | `MarkorCreateNote` | 8 | the note exists with the requested content |
 | Multi-app and memory | `MarkorCreateNoteAndSms` | 9 | note validator and SMS validator; 0.5 when only one passes |
 
-Felix chose this set on 7 Oct 2026 (option B), for the deadline. The note workflow is shared
-between the two Markor tasks, and the composite adds a cross-app transfer. The original
-proposal (Contacts, Calendar, ExpenseFromMarkor) needed more date and extraction work than
-Friday allowed.
+Felix chose this set on 7 Oct 2026 to fit the deadline. The note workflow is shared between
+the two Markor tasks, and the composite adds a cross-app transfer. The original proposal
+(Contacts, Calendar, ExpenseFromMarkor) needed more date and extraction work than Friday
+allowed.
 
 The policy receives only the generated goal and what is on screen. It never sees the task
 parameters, app databases or verifier state. AndroidWorld's own task setup resets the apps for
@@ -39,8 +39,8 @@ every case.
 
 ## Protocol
 
-1. **Development.** Seeds 101–103 are for development only: pilots, model choice and
-   `evidence_state` checks. Development runs never enter the final tables.
+1. **Development.** Seeds 101–103 are for development only: debugging runs, the model probe
+   and `evidence_state` checks. Development runs never enter the final tables.
 2. **Freeze.** Before any final run, fix:
    - the provider and the requested and returned model ID;
    - the code;

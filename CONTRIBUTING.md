@@ -6,7 +6,7 @@
 2. Commit with [Conventional Commits](https://www.conventionalcommits.org/):
    `type(scope): subject`.
    - Types: `feat`, `fix`, `docs`, `test`, `refactor`, `chore`, `ci`, `perf`.
-   - Scopes: `agent`, `policy`, `providers`, `runner`, `report`, `doctor`, `results`, `docs`.
+   - Scopes: `agent`, `policy`, `providers`, `runner`, `cli`, `report`, `doctor`, `results`, `docs`.
 3. Open a pull request. CI must be green: ruff, the tests on Linux, macOS and Windows, and the
    Docker build.
 4. Squash-merge. The branch is deleted on merge.

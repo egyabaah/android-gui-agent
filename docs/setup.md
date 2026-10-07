@@ -107,7 +107,7 @@ install, onboarding, default SMS app, and a per-app snapshot that every task res
 denies the Contacts notification prompt for good. AndroidWorld's setup taps "Don't allow" with
 an ASCII apostrophe, but API 33 shows "Don’t allow", so the prompt would otherwise reappear.
 
-### 4. Check, probe, pilot
+### 4. Check, probe, first run
 
 ```bash
 cd agentic-ai-group-project
@@ -124,7 +124,7 @@ gui-agent report runs/<collection-id> --output-dir runs/<collection-id>/report
 - `doctor` prints a fix for every failed check.
 - `--emulator-only --allow-task-data-reset` acknowledges that AndroidWorld resets the task apps'
   data, on the named disposable AVD only.
-- Watch the first pilot's video before you start anything longer.
+- Watch the first run's video before you start anything longer.
 - The final protocol (freeze, then 18 runs, then review) is in [evaluation.md](evaluation.md).
 
 ### Run outputs

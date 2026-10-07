@@ -78,7 +78,7 @@ class RunnerTests(unittest.TestCase):
 
     def test_unknown_duplicate_empty_and_boolean_selectors_rejected(self):
         for kw in (
-            {"tasks": "BrowserMultiply"},
+            {"tasks": "NotAProjectTask"},
             {"tasks": "ContactsAddContact,ContactsAddContact"},
             {"tasks": ""},
             {"trials": "0"},

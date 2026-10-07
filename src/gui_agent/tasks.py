@@ -2,6 +2,8 @@
 
 from dataclasses import dataclass
 
+from .providers.presets import PROJECT_MODEL, PROJECT_PROVIDER
+
 
 @dataclass(frozen=True)
 class TaskSpec:
@@ -28,7 +30,7 @@ def parse_selection(value, allowed, label):
 
 
 def make_plan(
-    model="gpt-6.1-sol", *, tasks=None, trials=None, variants=None, phase="final", provider="openai"
+    model=PROJECT_MODEL, *, tasks=None, trials=None, variants=None, phase="final", provider=PROJECT_PROVIDER
 ):
     if phase not in {"development", "final"}:
         raise ValueError("Phase must be development or final.")

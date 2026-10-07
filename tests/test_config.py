@@ -12,6 +12,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from gui_agent import cli, runner
 from gui_agent.dotenv import load_dotenv
 from gui_agent.providers.presets import PRESETS, PROTOCOLS, STRUCTURED_MODES
+from gui_agent.tasks import make_plan
 
 
 class PresetTests(unittest.TestCase):
@@ -141,6 +142,9 @@ class ProviderResolutionTests(unittest.TestCase):
             args = self.parse()
         self.assertEqual((args.provider, args.model), ("anthropic", "claude-haiku-5-5"))
         self.assertEqual(runner.execution_config(args)["base_url"], "https://api.anthropic.com")
+        # Plans built in code (not through the CLI) name the same model.
+        row = make_plan()[0]
+        self.assertEqual((row["provider"], row["requested_model"]), ("anthropic", "claude-haiku-5-5"))
 
     def test_provider_model_and_url_defaults_come_from_the_environment(self):
         env = {
