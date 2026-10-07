@@ -9,7 +9,6 @@ tests/.tmp/
 agent/resultados_demo/
 agent/resultados_androidworld/
 agent/plan_evaluacion.json
-*.log
 *.apk
 *.aab
 *.avd/

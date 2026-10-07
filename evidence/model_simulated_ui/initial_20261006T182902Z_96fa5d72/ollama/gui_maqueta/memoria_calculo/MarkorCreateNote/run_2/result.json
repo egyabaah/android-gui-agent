@@ -1,0 +1,20 @@
+{
+  "mode": "REAL_LLM_SIMULATED_UI_TEXT_ONLY_NOT_ANDROIDWORLD",
+  "variant": "memoria_calculo",
+  "task": "MarkorCreateNote",
+  "trial": 2,
+  "seed": 102,
+  "model": "qwen3.5:4b-q8_0",
+  "agent_claimed_complete": true,
+  "verifier_score": 1.0,
+  "success": true,
+  "stop_reason": "agent_done",
+  "steps": 5,
+  "ui_actions": 3,
+  "real_model_calls": 5,
+  "errors": 1,
+  "wall_seconds": 59.55625429999782,
+  "recording": null,
+  "failure_class": null,
+  "failure_classification_status": "not_applicable"
+}

@@ -1,0 +1,20 @@
+{
+  "mode": "REAL_LLM_SIMULATED_UI_TEXT_ONLY_NOT_ANDROIDWORLD",
+  "variant": "memoria_calculo",
+  "task": "ContactsAddContact",
+  "trial": 1,
+  "seed": 101,
+  "model": "qwen3.5:4b-q8_0",
+  "agent_claimed_complete": true,
+  "verifier_score": 1.0,
+  "success": true,
+  "stop_reason": "agent_done",
+  "steps": 4,
+  "ui_actions": 3,
+  "real_model_calls": 4,
+  "errors": 0,
+  "wall_seconds": 48.80253770004492,
+  "recording": null,
+  "failure_class": null,
+  "failure_classification_status": "not_applicable"
+}

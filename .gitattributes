@@ -1,0 +1,3 @@
+# Preserve immutable historical evidence bytes, including original CRLF line endings.
+evidence/** -text -diff
+evidence/README.md text diff

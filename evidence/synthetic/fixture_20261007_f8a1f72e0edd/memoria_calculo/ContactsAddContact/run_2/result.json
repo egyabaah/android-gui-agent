@@ -1,0 +1,21 @@
+{
+  "mode": "SYNTHETIC_FIXTURE_NOT_ANDROIDWORLD",
+  "variant": "memoria_calculo",
+  "task": "ContactsAddContact",
+  "trial": 2,
+  "seed": 102,
+  "agent_claimed_complete": true,
+  "verifier_score": 1.0,
+  "success": true,
+  "stop_reason": "agent_done",
+  "steps": 4,
+  "ui_actions": 3,
+  "real_model_calls": 0,
+  "errors": 0,
+  "wall_seconds": 0.0017242470057681203,
+  "failure_class": null,
+  "model": "scripted_fixture_NOT_LLM",
+  "recording": null,
+  "screenshots": "SVG synthetic interface",
+  "trace": "memoria_calculo/ContactsAddContact/run_2/trace.jsonl"
+}

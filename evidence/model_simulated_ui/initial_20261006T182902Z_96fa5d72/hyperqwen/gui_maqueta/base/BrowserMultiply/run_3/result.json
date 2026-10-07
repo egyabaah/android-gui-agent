@@ -1,0 +1,20 @@
+{
+  "mode": "REAL_LLM_SIMULATED_UI_TEXT_ONLY_NOT_ANDROIDWORLD",
+  "variant": "base",
+  "task": "BrowserMultiply",
+  "trial": 3,
+  "seed": 103,
+  "model": "qwen3.8-27b",
+  "agent_claimed_complete": false,
+  "verifier_score": 0.0,
+  "success": false,
+  "stop_reason": "no_progress",
+  "steps": 12,
+  "ui_actions": 11,
+  "real_model_calls": 12,
+  "errors": 0,
+  "wall_seconds": 14.780330899986438,
+  "recording": null,
+  "failure_class": null,
+  "failure_classification_status": "manual_pending"
+}

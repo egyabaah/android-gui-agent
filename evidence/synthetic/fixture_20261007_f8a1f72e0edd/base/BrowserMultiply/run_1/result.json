@@ -1,0 +1,21 @@
+{
+  "mode": "SYNTHETIC_FIXTURE_NOT_ANDROIDWORLD",
+  "variant": "base",
+  "task": "BrowserMultiply",
+  "trial": 1,
+  "seed": 101,
+  "agent_claimed_complete": true,
+  "verifier_score": 0.0,
+  "success": false,
+  "stop_reason": "agent_done",
+  "steps": 8,
+  "ui_actions": 7,
+  "real_model_calls": 0,
+  "errors": 0,
+  "wall_seconds": 0.0042299890192225575,
+  "failure_class": "lost_value",
+  "model": "scripted_fixture_NOT_LLM",
+  "recording": null,
+  "screenshots": "SVG synthetic interface",
+  "trace": "base/BrowserMultiply/run_1/trace.jsonl"
+}
