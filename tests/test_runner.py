@@ -94,7 +94,7 @@ class RunnerTests(unittest.TestCase):
             self.temp() as tmp,
             patch.object(runner, "execute", side_effect=AssertionError),
             patch.object(runner, "installed_tasks", side_effect=AssertionError),
-            patch("gui_agent.providers._open_no_redirect", side_effect=AssertionError),
+            patch("gui_agent.providers.http._open_no_redirect", side_effect=AssertionError),
         ):
             target = Path(tmp) / "plan.json"
             self.assertEqual(

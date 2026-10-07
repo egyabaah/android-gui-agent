@@ -4,7 +4,7 @@ import base64
 import json
 
 from .agent import ACTION_CONTRACTS, observation_id, validate_action
-from .providers import CompatibleChat, NativeOllama, OpenAIResponses, ProviderResponseError
+from .providers import OllamaNative, OpenAIChat, OpenAIResponses, ProviderResponseError
 
 APPS = ["Contacts", "Markor", "Simple SMS Messenger"]
 VARIANTS = {"baseline", "evidence_state"}
@@ -290,7 +290,7 @@ def create_policy(
     elif provider in {"compatible", "openai-compatible"}:
         if not base_url:
             raise ValueError("An explicit OpenAI-compatible base URL is required.")
-        backend = CompatibleChat(
+        backend = OpenAIChat(
             model,
             timeout=timeout,
             base_url=base_url,
@@ -298,7 +298,7 @@ def create_policy(
             allow_insecure_http=allow_insecure_http,
         )
     elif provider == "ollama":
-        backend = NativeOllama(model, timeout=timeout, base_url=base_url or "http://localhost:11434")
+        backend = OllamaNative(model, timeout=timeout, base_url=base_url or "http://localhost:11434")
     else:
         raise ValueError("Unknown provider; no fallback was selected.")
     return ModelPolicy(

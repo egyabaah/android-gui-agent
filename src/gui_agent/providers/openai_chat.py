@@ -1,0 +1,55 @@
+"""OpenAI-compatible Chat Completions transport (vLLM, LM Studio, Gemini, OpenRouter, DeepSeek)."""
+
+import os
+
+from .http import ProviderResponseError, _endpoint, _post_json, _safe_raw
+
+
+class OpenAIChat:
+    name = "compatible"
+
+    def __init__(self, model, *, base_url, timeout=30, api_key_env=None, allow_insecure_http=False):
+        self.model, self.timeout, self.api_key_env, self.base_url = model, timeout, api_key_env, base_url
+        self.url = _endpoint(
+            base_url, "/chat/completions", keyed=bool(api_key_env), allow_insecure_http=allow_insecure_http
+        )
+
+    def preflight(self):
+        return {
+            "provider": self.name,
+            "model": self.model,
+            "api_key_configured": bool(os.environ.get(self.api_key_env)) if self.api_key_env else None,
+            "inference_tested": False,
+        }
+
+    def complete(self, messages, schema, image_data_url, metadata):
+        key = os.environ.get(self.api_key_env) if self.api_key_env else None
+        if self.api_key_env and not key:
+            raise ProviderResponseError("Provider API key is not configured.", metadata)
+        user_content = [{"type": "text", "text": messages[1]["content"]}]
+        if image_data_url:
+            user_content.append({"type": "image_url", "image_url": {"url": image_data_url}})
+        body = {
+            "model": self.model,
+            "messages": [messages[0], {"role": "user", "content": user_content}],
+            "stream": False,
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": {"name": "gui_action", "strict": True, "schema": schema},
+            },
+        }
+        data = _post_json(self.url, body, api_key=key, timeout=self.timeout, metadata=metadata)
+        metadata.update(response_id=data.get("id"), actual_model=data.get("model"), usage=data.get("usage"))
+        choices = data.get("choices")
+        choice = choices[0] if isinstance(choices, list) and choices and isinstance(choices[0], dict) else {}
+        message = choice.get("message") if isinstance(choice.get("message"), dict) else {}
+        raw = message.get("content")
+        metadata.update(raw_output=_safe_raw(raw, key), finish_reason=choice.get("finish_reason"))
+        if message.get("refusal"):
+            metadata["refusal"] = _safe_raw(message["refusal"], key)
+            raise ProviderResponseError("Provider refused the action request.", metadata)
+        if choice.get("finish_reason") != "stop":
+            raise ProviderResponseError("Provider response was incomplete or failed.", metadata)
+        if not isinstance(raw, str) or not raw:
+            raise ProviderResponseError("Provider response contained no action text.", metadata)
+        return raw
