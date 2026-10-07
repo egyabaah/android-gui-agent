@@ -1,5 +1,6 @@
 """Crash-aware local runtime helpers; no emulator or model calls are made here."""
 
+import csv
 import hashlib
 import json
 import os
@@ -29,6 +30,18 @@ def atomic_json(path, data):
         if temporary is not None and temporary.exists():
             temporary.unlink()
     return path
+
+
+def write_csv(path, rows):
+    """Write a flat summary table; the JSON files remain the record of truth."""
+    if not rows:
+        return
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
 
 
 def append_event(path, event):

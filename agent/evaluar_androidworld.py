@@ -14,11 +14,9 @@ import sys
 import time
 import uuid
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from project_io import guardar_csv, guardar_json
 from core import GuiAgent, evaluate_episode
 from task_registry import TASKS, VARIANTS, make_plan, resolve_tasks
-from runtime_support import atomic_json, append_event, ExclusiveEmulatorLock, PhaseMonitor, supervise
+from runtime_support import atomic_json, append_event, ExclusiveEmulatorLock, PhaseMonitor, supervise, write_csv
 
 ROOT = Path(__file__).resolve().parent
 
@@ -125,7 +123,7 @@ class Recorder:
 
 def source_hash():
     h = hashlib.sha256()
-    for path in sorted([*ROOT.glob("*.py"), ROOT.parent / "project_io.py"]):
+    for path in sorted(ROOT.glob("*.py")):
         h.update(path.relative_to(ROOT.parent).as_posix().encode())
         h.update(path.read_bytes())
     return h.hexdigest()
@@ -437,7 +435,7 @@ def recover_recording(adb, serial, run_dir, avd_directory):
 def write_collection(out, metadata, rows):
     metadata.update(collection_state(rows))
     atomic_json(out / "results.json", {"metadata": metadata, "rows": rows})
-    guardar_csv(out / "results.csv", [{key: row.get(key) for key in (
+    write_csv(out / "results.csv", [{key: row.get(key) for key in (
         "attempt_id", "case_id", "variant", "task", "trial", "seed", "status",
         "verifier_score", "verifier_success", "agent_claimed_complete", "steps",
         "real_model_calls", "cleanup_status")} for row in rows])

@@ -42,7 +42,7 @@ class SequencePolicy:
     def __init__(self, actions):
         self.actions, self.history = iter(actions), []
 
-    def decide(self, goal, observation, history, scratch, memory_math):
+    def decide(self, goal, observation, history):
         self.history.append(history)
         return next(self.actions), {"name": "fixture"}
 
@@ -147,6 +147,42 @@ class RuntimeTests(unittest.TestCase):
             self.assertEqual(result["ui_actions"], 1)
             trace = json.loads((Path(tmp) / "trace.jsonl").read_text(encoding="utf-8"))
             self.assertEqual(len(trace["post_unknown_observation_id"]), 64)
+
+    def test_action_bounds_and_types(self):
+        observation = Observation([{"text": "Name", "editable": True, "enabled": True},
+                                   {"text": "Save", "clickable": True, "enabled": True},
+                                   {"text": "Read-only label", "enabled": True}])
+        for action in [{"action_type": "click", "index": -1}, {"action_type": "click", "index": True},
+                       {"action_type": "click", "x": 1080, "y": 0},
+                       {"action_type": "input_text", "index": 2, "text": "bad"},
+                       {"action_type": "open_app", "app_name": "Bank"},
+                       {"action_type": "click", "index": 1, "x": 2},
+                       {"action_type": "status", "goal_status": "complete", "unexpected": True},
+                       {"action_type": "remember_number", "index": 0, "slot": 1}]:
+            with self.subTest(action=action), self.assertRaises(ValueError):
+                validate_action(action, observation)
+
+    def test_claiming_done_does_not_create_success(self):
+        with tempfile.TemporaryDirectory(dir=ROOT / "tests") as tmp:
+            policy = SequencePolicy([{"action_type": "status", "goal_status": "complete"}])
+            result = evaluate_episode(GuiAgent(Environment(score=0), policy, tmp), "goal")
+            self.assertTrue(result["agent_claimed_complete"])
+            self.assertEqual(result["verifier_score"], 0)
+            self.assertFalse(result["success"])
+
+    def test_no_progress_stops_repeated_identical_action(self):
+        with tempfile.TemporaryDirectory(dir=ROOT / "tests") as tmp:
+            policy = SequencePolicy([{"action_type": "wait"}] * 5)
+            result = evaluate_episode(GuiAgent(Environment(), policy, tmp), "goal")
+            self.assertEqual(result["stop_reason"], "no_progress")
+            self.assertEqual(result["steps"], 3)
+
+    def test_step_budget_is_a_failure_when_task_remains_unfinished(self):
+        with tempfile.TemporaryDirectory(dir=ROOT / "tests") as tmp:
+            policy = SequencePolicy([{"action_type": "wait"}])
+            result = evaluate_episode(GuiAgent(Environment(), policy, tmp, max_steps=1), "goal")
+            self.assertEqual(result["stop_reason"], "step_budget")
+            self.assertFalse(result["success"])
 
     def test_simple_sms_messenger_is_allowed(self):
         action = {"action_type": "open_app", "app_name": "Simple SMS Messenger"}

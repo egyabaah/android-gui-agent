@@ -86,7 +86,7 @@ class ProviderTests(unittest.TestCase):
              patch("providers._open_no_redirect", side_effect=error):
             with self.assertRaises(ProviderResponseError) as raised:
                 create_policy("openai", "gpt-6.1-sol", api_key_env="TEST_GUI_API_KEY").decide(
-                    "Goal", OBS, [], {}, False)
+                    "Goal", OBS, [])
         metadata = raised.exception.metadata
         self.assertEqual(metadata["http_status"], 429)
         self.assertEqual(metadata["request_id"], "req_42")
@@ -106,14 +106,14 @@ class ProviderTests(unittest.TestCase):
                  patch("providers._open_no_redirect", return_value=FakeResponse(response)):
                 with self.assertRaisesRegex(ProviderResponseError, "unexpected or missing") as raised:
                     create_policy("openai", "requested", api_key_env="TEST_GUI_API_KEY").decide(
-                        "Goal", OBS, [], {}, False)
+                        "Goal", OBS, [])
                 self.assertEqual(raised.exception.metadata["actual_model"], actual)
         response["model"] = "snapshot-2026"
         with patch.dict("os.environ", {"TEST_GUI_API_KEY": "secret"}), \
              patch("providers._open_no_redirect", return_value=FakeResponse(response)):
             decision, metadata = create_policy("openai", "alias", api_key_env="TEST_GUI_API_KEY",
                                                expected_returned_model="snapshot-2026").decide(
-                "Goal", OBS, [], {}, False)
+                "Goal", OBS, [])
         self.assertEqual(decision["action_type"], "click")
         self.assertEqual(metadata["expected_returned_model"], "snapshot-2026")
 
@@ -133,9 +133,9 @@ class ProviderTests(unittest.TestCase):
                                api_key_env="TEST_GUI_API_KEY", images=False)
         with patch.dict("os.environ", {"TEST_GUI_API_KEY": "secret"}), \
              patch("providers._open_no_redirect", side_effect=respond):
-            policy.decide("Goal", OBS, [], {}, False)
+            policy.decide("Goal", OBS, [])
             _, metadata = policy.decide("Goal", OBS, [{"action": {"action_type": "click", "index": 0},
-                                                       "result": {"submitted_to_environment": True}}], {}, False)
+                                                       "result": {"submitted_to_environment": True}}])
         self.assertIsNone(captures[0]["previous_evidence"])
         self.assertEqual(captures[1]["previous_evidence"]["expected_postcondition"], "Editor opens")
         self.assertEqual(metadata["model_postcondition_assessment"]["source"],
@@ -147,7 +147,7 @@ class ProviderTests(unittest.TestCase):
              patch("providers._open_no_redirect", return_value=FakeResponse(response)):
             with self.assertRaisesRegex(ProviderResponseError, "cite its own target"):
                 create_policy("openai", "model", variant="evidence_state",
-                              api_key_env="TEST_GUI_API_KEY").decide("Goal", OBS, [], {}, False)
+                              api_key_env="TEST_GUI_API_KEY").decide("Goal", OBS, [])
 
     def test_preflight_is_configuration_only(self):
         policy = create_policy("openai", "gpt-6.1-sol", api_key_env="TEST_GUI_API_KEY")
@@ -158,7 +158,7 @@ class ProviderTests(unittest.TestCase):
         urlopen.assert_not_called()
         with patch("providers._open_no_redirect") as urlopen, patch.dict("os.environ", {}, clear=True):
             with self.assertRaises(ProviderResponseError) as raised:
-                policy.decide("Goal", OBS, [], {}, False)
+                policy.decide("Goal", OBS, [])
         self.assertEqual(raised.exception.metadata["request_count"], 0)
         urlopen.assert_not_called()
 
@@ -172,7 +172,7 @@ class ProviderTests(unittest.TestCase):
                                api_key_env="TEST_GUI_API_KEY")
         with patch.dict("os.environ", {"TEST_GUI_API_KEY": "do-not-log"}), \
              patch("providers._open_no_redirect", return_value=FakeResponse(response)) as urlopen:
-            decision, metadata = policy.decide("Create item", OBS, [], {}, False)
+            decision, metadata = policy.decide("Create item", OBS, [])
         self.assertEqual(decision, {"action_type": "click", "index": 0})
         self.assertEqual(metadata["request_count"], 1)
         self.assertEqual(metadata["response_id"], "resp_1")
@@ -210,7 +210,7 @@ class ProviderTests(unittest.TestCase):
              patch("providers._open_no_redirect", side_effect=capture):
             for variant in ("baseline", "evidence_state"):
                 create_policy("openai", "gpt-6.1-sol", variant=variant,
-                              api_key_env="TEST_GUI_API_KEY").decide("Goal", OBS, [], {}, False)
+                              api_key_env="TEST_GUI_API_KEY").decide("Goal", OBS, [])
         self.assertEqual(requests[0]["input"], requests[1]["input"])
         self.assertNotEqual(requests[0]["text"], requests[1]["text"])
         self.assertNotEqual(requests[0]["instructions"], requests[1]["instructions"])
@@ -227,7 +227,7 @@ class ProviderTests(unittest.TestCase):
                  patch("providers._open_no_redirect", return_value=FakeResponse(response)):
                 with self.assertRaises(ProviderResponseError) as raised:
                     create_policy("openai", "gpt-6.1-sol", variant="evidence_state",
-                                  api_key_env="TEST_GUI_API_KEY").decide("Goal", OBS, [], {}, False)
+                                  api_key_env="TEST_GUI_API_KEY").decide("Goal", OBS, [])
             self.assertIn("evidence_state", raised.exception.metadata["raw_output"])
 
     def test_malformed_refusal_and_incomplete_preserve_safe_evidence(self):
@@ -243,7 +243,7 @@ class ProviderTests(unittest.TestCase):
                  patch("providers._open_no_redirect", return_value=FakeResponse(response)) as urlopen:
                 with self.assertRaises(ProviderResponseError) as raised:
                     create_policy("openai", "gpt-6.1-sol", api_key_env="TEST_GUI_API_KEY").decide(
-                        "Goal", OBS, [], {}, False)
+                        "Goal", OBS, [])
             self.assertIn(fragment, json.dumps(raised.exception.metadata))
             self.assertEqual(raised.exception.metadata["request_count"], 1)
             self.assertNotIn("do-not-log", str(raised.exception) + json.dumps(raised.exception.metadata))
@@ -258,7 +258,7 @@ class ProviderTests(unittest.TestCase):
                  patch("providers._open_no_redirect", side_effect=error) as urlopen:
                 with self.assertRaises(ProviderResponseError) as raised:
                     create_policy("openai", "gpt-6.1-sol", api_key_env="TEST_GUI_API_KEY").decide(
-                        "Goal", OBS, [], {}, False)
+                        "Goal", OBS, [])
             self.assertEqual(raised.exception.metadata["request_count"], 1)
             self.assertNotIn("do-not-log", str(raised.exception) + json.dumps(raised.exception.metadata))
             urlopen.assert_called_once()
@@ -270,7 +270,7 @@ class ProviderTests(unittest.TestCase):
              patch("providers._open_no_redirect", return_value=FakeResponse(response)):
             with self.assertRaises(ProviderResponseError) as raised:
                 create_policy("openai", "gpt-6.1-sol", api_key_env="TEST_GUI_API_KEY").decide(
-                    "Goal", OBS, [], {}, False)
+                    "Goal", OBS, [])
         self.assertEqual(raised.exception.metadata["raw_output"], "malformed [REDACTED]")
 
     def test_compatible_chat_uses_exact_model_and_no_fallback(self):
@@ -278,7 +278,7 @@ class ProviderTests(unittest.TestCase):
             "finish_reason": "stop", "message": {"role": "assistant", "content": action()}}]}
         policy = create_policy("compatible", "qwen3.8-27b", base_url="http://localhost:8000/v1")
         with patch("providers._open_no_redirect", return_value=FakeResponse(response)) as urlopen:
-            result, metadata = policy.decide("Goal", OBS, [], {}, False)
+            result, metadata = policy.decide("Goal", OBS, [])
         self.assertEqual(result["action_type"], "click")
         self.assertEqual(metadata["request_count"], 1)
         request = urlopen.call_args.args[0]
@@ -304,7 +304,7 @@ class ProviderTests(unittest.TestCase):
             policy = create_policy("compatible", "qwen3.8-27b", base_url="http://localhost:8000/v1")
             with self.subTest(expected=expected), \
                  patch("providers._open_no_redirect", return_value=FakeResponse(response)):
-                decision, metadata = policy.decide("Goal", observation, [], {}, False)
+                decision, metadata = policy.decide("Goal", observation, [])
                 self.assertEqual(decision, expected)
                 self.assertEqual(metadata["ignored_fields"], ignored)
 
@@ -321,7 +321,7 @@ class ProviderTests(unittest.TestCase):
             policy = create_policy("compatible", "qwen3.8-27b", base_url="http://localhost:8000/v1")
             with self.subTest(kind=kind), \
                  patch("providers._open_no_redirect", return_value=FakeResponse(response)):
-                decision, _ = policy.decide("Goal", OBS, [], {}, False)
+                decision, _ = policy.decide("Goal", OBS, [])
                 self.assertEqual(decision, {"action_type": "status", "goal_status": kind})
 
     def test_missing_required_field_names_the_field(self):
@@ -334,14 +334,14 @@ class ProviderTests(unittest.TestCase):
             with self.subTest(message=message), \
                  patch("providers._open_no_redirect", return_value=FakeResponse(response)):
                 with self.assertRaisesRegex(ProviderResponseError, message):
-                    policy.decide("Goal", OBS, [], {}, False)
+                    policy.decide("Goal", OBS, [])
 
     def test_ollama_native_single_call_and_normalized_action(self):
         response = {"model": "local-model", "done_reason": "stop", "message": {
             "role": "assistant", "content": action()}, "prompt_eval_count": 9, "eval_count": 3}
         policy = create_policy("ollama", "local-model")
         with patch("providers._open_no_redirect", return_value=FakeResponse(response)) as urlopen:
-            decision, metadata = policy.decide("Goal", OBS, [], {}, False)
+            decision, metadata = policy.decide("Goal", OBS, [])
         self.assertEqual(decision, {"action_type": "click", "index": 0})
         self.assertEqual(metadata["request_count"], 1)
         sent = json.loads(urlopen.call_args.args[0].data)

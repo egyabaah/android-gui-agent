@@ -1,11 +1,10 @@
-"""Harness común a la maqueta y al adaptador AndroidWorld. Sin dependencias externas."""
+"""GUI agent core: observation, action contract, step loop and episode evaluation. Stdlib only."""
 from dataclasses import dataclass, field
 import hashlib
 import json
 import math
 import os
 from pathlib import Path
-import re
 import time
 from runtime_support import atomic_json
 
@@ -30,7 +29,7 @@ class StepResult:
 
 
 def observation_fingerprint(observation):
-    """Huella de UI accesible; excluye diagnósticos internos del simulador."""
+    """Fingerprint of the accessible UI (elements and size, not the screenshot)."""
     visible = {"elements": observation.elements, "width": observation.width, "height": observation.height}
     return hashlib.sha256(json.dumps(visible, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
@@ -65,23 +64,16 @@ ACTION_CONTRACTS = {"click": ({"index", "x", "y"}, set()),
                     "navigate_back": (set(), set()), "navigate_home": (set(), set()),
                     "keyboard_enter": (set(), set()), "wait": (set(), set()),
                     "status": ({"goal_status"}, {"goal_status"})}
-MEMORY_MATH_CONTRACTS = {"remember_number": ({"index", "slot"}, {"index", "slot"}),
-                         "type_product": ({"index"}, {"index"})}
 
 
-def action_contracts(memory_math=False):
-    return {**ACTION_CONTRACTS, **(MEMORY_MATH_CONTRACTS if memory_math else {})}
-
-
-def validate_action(action, observation, memory_math=False):
-    """Contrato estricto antes de permitir una acción; bool no cuenta como int."""
+def validate_action(action, observation):
+    """Strict contract before an action may run; a bool never counts as an int."""
     if not isinstance(action, dict):
-        raise ValueError("La acción debe ser un objeto JSON.")
+        raise ValueError("The action must be a JSON object.")
     kind = action.get("action_type")
-    contracts = action_contracts(memory_math)
-    if kind not in contracts:
-        raise ValueError("Acción no disponible: " + str(kind))
-    allowed, required = contracts[kind]
+    if kind not in ACTION_CONTRACTS:
+        raise ValueError(f"Unknown action type: {kind}.")
+    allowed, required = ACTION_CONTRACTS[kind]
     keys = set(action) - {"action_type"}
     if not required <= keys:
         raise ValueError(f"{kind} requires {', '.join(sorted(required - keys))}.")
@@ -92,34 +84,32 @@ def validate_action(action, observation, memory_math=False):
     if "index" in action:
         index = action["index"]
         if type(index) is not int or not 0 <= index < len(observation.elements):
-            raise ValueError("Índice fuera de la observación actual.")
+            raise ValueError("index is not an element of the current observation.")
         element = observation.elements[index]
-        if kind not in {"remember_number"} and element.get("enabled") is False:
-            raise ValueError("Elemento deshabilitado.")
-        if kind in {"input_text", "type_product"} and element.get("editable") is not True:
-            raise ValueError("Solo se escribe en un elemento editable.")
+        if element.get("enabled") is False:
+            raise ValueError("The target element is disabled.")
+        if kind == "input_text" and element.get("editable") is not True:
+            raise ValueError("input_text needs an editable element.")
     for axis, limit in [("x", observation.width), ("y", observation.height)]:
         if axis in action and (type(action[axis]) is not int or not 0 <= action[axis] < limit):
-            raise ValueError("Coordenada fuera de pantalla.")
+            raise ValueError("Coordinate is outside the screen.")
     if "text" in action and (not isinstance(action["text"], str) or not 1 <= len(action["text"]) <= 4000):
-        raise ValueError("Texto vacío, demasiado largo o de tipo incorrecto.")
+        raise ValueError("text must be a string of 1 to 4000 characters.")
     if kind == "open_app" and (not isinstance(action["app_name"], str) or action["app_name"].casefold() not in {"contacts", "markor", "chrome", "files", "simple sms messenger"}):
-        raise ValueError("App fuera de la lista del proyecto.")
+        raise ValueError("app_name is not one of the project's apps.")
     if kind == "scroll" and action["direction"] not in {"up", "down", "left", "right"}:
-        raise ValueError("Dirección inválida.")
+        raise ValueError("direction must be up, down, left or right.")
     if kind == "status" and action["goal_status"] not in {"complete", "infeasible"}:
-        raise ValueError("Estado final inválido.")
-    if "slot" in action and (type(action["slot"]) is not int or not 1 <= action["slot"] <= 5):
-        raise ValueError("La memoria numérica usa slots 1 a 5.")
+        raise ValueError("goal_status must be complete or infeasible.")
     return action
 
 
 class GuiAgent:
-    """step(goal): observa -> decide -> valida -> ejecuta -> devuelve done.
+    """step(goal): observe -> decide -> validate -> execute -> report done.
 
-    El verificador del benchmark pertenece al evaluador y nunca se pasa al modelo.
+    The benchmark verifier belongs to the evaluator and is never shown to the model.
     """
-    def __init__(self, env, policy, output_dir, *, memory_math=False, max_steps=50,
+    def __init__(self, env, policy, output_dir, *, max_steps=50,
                  max_model_requests=None, max_ui_actions=None, max_episode_seconds=None,
                  max_errors=3, max_no_progress=3):
         limits = (max_steps, max_errors, max_no_progress)
@@ -134,12 +124,12 @@ class GuiAgent:
         self.env, self.policy = env, policy
         self.output_dir = Path(output_dir)
         self.output_dir.mkdir(parents=True, exist_ok=True)
-        self.memory_math, self.max_steps = memory_math, max_steps
+        self.max_steps = max_steps
         self.max_model_requests, self.max_ui_actions = max_model_requests, max_ui_actions
         self.max_episode_seconds = max_episode_seconds
         self.max_errors, self.max_no_progress = max_errors, max_no_progress
         self.episode_started = None
-        self.trace, self.scratch, self.previous_signatures = [], {}, []
+        self.trace, self.previous_signatures = [], []
         self.model_calls, self.ui_actions, self.errors = 0, 0, 0
 
     def step(self, goal):
@@ -169,7 +159,7 @@ class GuiAgent:
                 image_path = self.output_dir / f"screen_{step:03d}.{observation.image_format}"
                 image_path.write_bytes(observation.image_bytes)
                 record["screenshot"] = image_path.name
-            # El historial conserva resultados relevantes, sin duplicar imágenes viejas.
+            # History keeps the relevant results as text, without resending old screenshots.
             context = [{"observation_id": r.get("observation_id"),
                         "observation_text": r.get("observation_text"),
                         "action": r.get("action"), "result": r.get("result")}
@@ -177,8 +167,7 @@ class GuiAgent:
             record["status"] = "deciding"
             atomic_json(self.output_dir / "step_in_progress.json", record)
             try:
-                action, metadata = self.policy.decide(goal, observation, context,
-                                                       dict(self.scratch), self.memory_math)
+                action, metadata = self.policy.decide(goal, observation, context)
             except (ValueError, OSError, RuntimeError, KeyError, TypeError) as exc:
                 metadata = getattr(exc, "metadata", None)
                 if isinstance(metadata, dict):
@@ -191,10 +180,10 @@ class GuiAgent:
                     self.model_calls > self.max_model_requests):
                 record.update(status="stopped", result={"stop_reason": "model_request_budget"})
                 return StepResult(True, {"stop_reason": "model_request_budget", "claimed_complete": False})
-            validate_action(action, observation, self.memory_math)
+            validate_action(action, observation)
             record["status"] = "action_validated"
             atomic_json(self.output_dir / "step_in_progress.json", record)
-            signature = json.dumps({"state": observation.as_dict(), "action": action, "scratch": self.scratch}, sort_keys=True)
+            signature = json.dumps({"state": observation.as_dict(), "action": action}, sort_keys=True)
             self.previous_signatures.append(hashlib.sha256(signature.encode()).hexdigest())
             if (len(self.previous_signatures) >= self.max_no_progress and
                     len(set(self.previous_signatures[-self.max_no_progress:])) == 1):
@@ -202,7 +191,7 @@ class GuiAgent:
                 return StepResult(True, {"stop_reason": "no_progress", "claimed_complete": False})
             kind = action["action_type"]
             if (kind in {"click", "input_text", "open_app", "scroll", "navigate_back",
-                         "navigate_home", "keyboard_enter", "wait", "type_product"} and
+                         "navigate_home", "keyboard_enter", "wait"} and
                     self.max_ui_actions is not None and self.ui_actions >= self.max_ui_actions):
                 record.update(status="stopped", result={"stop_reason": "ui_action_budget"})
                 return StepResult(True, {"stop_reason": "ui_action_budget", "claimed_complete": False})
@@ -210,19 +199,7 @@ class GuiAgent:
                     time.monotonic() - self.episode_started >= self.max_episode_seconds):
                 record.update(status="stopped", result={"stop_reason": "episode_time_budget"})
                 return StepResult(True, {"stop_reason": "episode_time_budget", "claimed_complete": False})
-            if kind == "remember_number":
-                text = observation.elements[action["index"]].get("text", "").strip()
-                if not re.fullmatch(r"-?\d{1,6}", text):
-                    raise ValueError("Se guarda solo un entero realmente visible, de hasta 6 cifras.")
-                self.scratch[str(action["slot"])] = int(text)
-                result = {"remembered": int(text), "slot": action["slot"], "source_step": step}
-            elif kind == "type_product":
-                if set(self.scratch) != {str(i) for i in range(1, 6)}:
-                    raise ValueError("Faltan números observados: deben existir los cinco slots.")
-                product = math.prod(self.scratch[str(i)] for i in range(1, 6))
-                self._execute_ui({"action_type": "input_text", "index": action["index"], "text": str(product)})
-                result = {"product": product, "calculated_by": "Python", "numbers": list(self.scratch.values())}
-            elif kind == "status":
+            if kind == "status":
                 record.update(status="finished", result={"agent_claim": action["goal_status"]})
                 return StepResult(True, {"stop_reason": "agent_done" if action["goal_status"] == "complete" else "infeasible",
                                          "claimed_complete": action["goal_status"] == "complete"})
@@ -283,7 +260,7 @@ def evaluate_episode(agent, goal):
         if response.done:
             break
     stop = response.data.get("stop_reason") if response.done else "step_budget"
-    # El verificador es independiente del policy y se consulta una sola vez al final.
+    # The verifier is independent of the policy and is queried exactly once, at the end.
     score, verification_error = None, None
     try:
         raw_score = agent.env.verify()
