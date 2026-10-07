@@ -19,7 +19,7 @@ next screen, and checks that prediction on the following turn. The final study r
 3 frozen cases × 2 variants = 18 recorded episodes on held-out seeds 201–203. See
 [evaluation](docs/evaluation.md).
 
-**Model.** Claude Haiku 5.5 (`claude-haiku-5-5`) through the Anthropic API, chosen on 7 Oct
+**Model.** Claude Haiku 5.5 (`claude-haiku-5-5`, effort `high`) through the Anthropic API, chosen on 7 Oct
 2026. It is the CLI default. Its configuration will be frozen together with the final inputs.
 See [model choice](docs/evaluation.md#model-choice).
 

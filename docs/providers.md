@@ -62,7 +62,7 @@ next mode to try.
 | Flag | Default | Notes |
 | --- | --- | --- |
 | `--reasoning-effort` | provider default | OpenAI `reasoning.effort`; Anthropic `output_config.effort` (`low` … `max`) |
-| `--temperature` | provider default | chat, Ollama, Anthropic; Ollama defaults to 0 |
+| `--temperature` | provider default | chat, Ollama, Anthropic; Ollama defaults to 0; leave it unset for Claude Haiku 5.5, which rejects it |
 | `--max-output-tokens` | 8192 | thinking models need room before the JSON |
 | `--request-timeout` | 60 s | one request; a timeout is an agent error, not a retry |
 | `--text-only` | off | no screenshot, accessibility tree only (DeepSeek preset sets it) |

@@ -52,6 +52,11 @@ index in observed_element_indices. Empty indices are only for global actions."""
 TERMINAL_ACTIONS = ("complete", "infeasible")
 
 
+def _nullable(schema):
+    # anyOf, not a type list: Anthropic rejects {"type": ["string", "null"], "enum": [...]}.
+    return {"anyOf": [schema, {"type": "null"}]}
+
+
 def action_schema(*, evidence_state=False, current_observation_id=None):
     action_types = [
         "click",
@@ -66,12 +71,12 @@ def action_schema(*, evidence_state=False, current_observation_id=None):
     ]
     properties = {
         "action_type": {"type": "string", "enum": action_types},
-        "index": {"type": ["integer", "null"]},
-        "x": {"type": ["integer", "null"]},
-        "y": {"type": ["integer", "null"]},
-        "text": {"type": ["string", "null"]},
-        "app_name": {"type": ["string", "null"], "enum": APPS + [None]},
-        "direction": {"type": ["string", "null"], "enum": ["up", "down", "left", "right", None]},
+        "index": _nullable({"type": "integer"}),
+        "x": _nullable({"type": "integer"}),
+        "y": _nullable({"type": "integer"}),
+        "text": _nullable({"type": "string"}),
+        "app_name": _nullable({"type": "string", "enum": APPS}),
+        "direction": _nullable({"type": "string", "enum": ["up", "down", "left", "right"]}),
     }
     if evidence_state:
         if not current_observation_id:

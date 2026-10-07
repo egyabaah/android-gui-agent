@@ -13,7 +13,7 @@ privately and are not redistributed here.
 | One GUI agent exposing `step()` | `src/gui_agent/agent.py` (`GuiAgent.step`) | done |
 | Three tasks covering the three difficulty rows | [tasks](#tasks) | done |
 | Three recorded, evaluated runs per task | final collection, 18 episodes | pending |
-| The exact model is named | Claude Haiku 5.5 (`claude-haiku-5-5`); frozen configuration and `docs/model-card.md` | chosen; probe and freeze pending |
+| The exact model is named | Claude Haiku 5.5 (`claude-haiku-5-5`) at effort `high`; frozen configuration and `docs/model-card.md` | chosen and probed; freeze pending |
 | Working implementation and a demo | [development runs](#development-runs-so-far) on all three tasks, fully recorded; demo clip | partly done |
 | A run-log row per run, with failure classes | `gui-agent report` → `results/run-log.md` | tooling done; rows pending |
 | At least one genuine failure analysed | dev runs: rejected actions, never claiming done, the Markor file-name loop; final failures | partly done |
@@ -52,7 +52,7 @@ every case.
 
    ```bash
    gui-agent freeze data/final_inputs.json --phase final \
-     --provider anthropic --model claude-haiku-5-5 [same flags as the run]
+     --provider anthropic --model claude-haiku-5-5 --reasoning-effort high [same flags as the run]
    ```
 
    This writes `data/final_inputs.json` and its `.sha256` digest, and both are committed.
@@ -63,7 +63,8 @@ every case.
 
    ```bash
    gui-agent run --phase final --manifest data/final_inputs.json \
-     --provider anthropic --model claude-haiku-5-5 --emulator-only --allow-task-data-reset
+     --provider anthropic --model claude-haiku-5-5 --reasoning-effort high \
+     --emulator-only --allow-task-data-reset
    ```
 
    Which variant runs first alternates across pairs: 5 pairs start with one variant and 4 with
@@ -104,12 +105,15 @@ task. Improvement claims then cover that task only.
 
 ## Model choice
 
-Felix chose **Claude Haiku 5.5** (`claude-haiku-5-5`, Anthropic Messages API) on 7 Oct 2026.
-Development ran on a local Qwen3.8-27B, which the final study does not use. Before the freeze:
+Felix chose **Claude Haiku 5.5** (`claude-haiku-5-5`, Anthropic Messages API) at effort `high`
+on 7 Oct 2026. Development ran on a local Qwen3.8-27B, which the final study does not use.
+Before the freeze:
 
 1. **Probe.** `gui-agent doctor --probe` sends one real request. It shows whether the API
    accepts our request (screenshot plus strict JSON schema), how fast it answers and which
-   model ID comes back.
+   model ID comes back. The first probe failed with HTTP 400, because Anthropic rejects an
+   `enum` combined with a type list; nullable fields are now `anyOf` [type, null]. The second
+   probe returned a valid action in 2.8 s from `claude-haiku-5-5` (exact match).
 2. **Development runs.** Seed 101 of all three tasks on both variants, end to end on the
    emulator, with the same code and flags as the final runs.
 3. **Freeze.** The configuration is frozen with the final inputs and recorded in
@@ -118,8 +122,8 @@ Development ran on a local Qwen3.8-27B, which the final study does not use. Befo
 
 ## Development runs (so far)
 
-All runs used a local Qwen3.8-27B (`qwen3.8-27b` on vLLM), the baseline variant and development seeds. The
-numbers come from `gui-agent report`. Runs on the same task and seed had identical task
+All runs used a local Qwen3.8-27B (`qwen3.8-27b` on vLLM), the baseline variant and
+development seeds. The numbers come from `gui-agent report`. Runs on the same task and seed had identical task
 parameters (same parameter hash).
 
 | Run | Task | Seed | Verifier | Claimed done | Stop | Steps | Requests | Time | Tokens in / out |

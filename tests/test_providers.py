@@ -491,6 +491,31 @@ class ProviderTests(unittest.TestCase):
                 self.assertEqual(decision, expected)
                 self.assertEqual(metadata["ignored_fields"], ignored)
 
+    def test_nullable_fields_use_any_of_which_every_provider_accepts(self):
+        # The first Claude Haiku 5.5 probe got HTTP 400: "Enum value 'Contacts' does not match
+        # declared type ['string', 'null']". anyOf [typed, null] is valid on every transport.
+        def nodes(node):
+            yield node
+            for value in node.values():
+                for child in value if isinstance(value, list) else [value]:
+                    if isinstance(child, dict):
+                        yield from nodes(child)
+
+        for evidence in (False, True):
+            schema = action_schema(
+                evidence_state=evidence, current_observation_id="obs" if evidence else None
+            )
+            with self.subTest(evidence_state=evidence):
+                self.assertEqual([n for n in nodes(schema) if isinstance(n.get("type"), list)], [])
+                self.assertEqual(
+                    schema["properties"]["app_name"],
+                    {"anyOf": [{"type": "string", "enum": ["Contacts", "Markor", "Simple SMS Messenger"]},
+                               {"type": "null"}]},
+                )  # fmt: skip
+                self.assertEqual(
+                    schema["properties"]["index"], {"anyOf": [{"type": "integer"}, {"type": "null"}]}
+                )
+
     def test_finishing_is_one_action_type_not_a_field_on_another_action(self):
         # A live development run sent wait + goal_status=complete three times: it knew it was done,
         # but the schema split "finish" across action_type=status and goal_status.
