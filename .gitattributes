@@ -1,3 +1,9 @@
-# Preserve immutable historical evidence bytes, including original CRLF line endings.
-evidence/** -text -diff
-evidence/README.md text diff
+# LF everywhere, so source hashes (frozen into every run) match on Windows checkouts.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.webm binary
+*.mp4 binary
+*.gif binary
+*.pdf binary
