@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+.env.*
+!.env.example
+tests/.tmp/
+agent/resultados_demo/
+agent/resultados_androidworld/
+agent/plan_evaluacion.json
+*.log
+*.apk
+*.aab
+*.avd/
+*.qcow2
