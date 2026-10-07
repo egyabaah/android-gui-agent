@@ -4,12 +4,12 @@ import csv
 import hashlib
 import json
 import os
-from pathlib import Path
 import signal
 import subprocess
 import tempfile
 import time
 import uuid
+from pathlib import Path
 
 
 def atomic_json(path, data):
@@ -18,8 +18,9 @@ def atomic_json(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = None
     try:
-        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
-                                         prefix=path.name + ".", suffix=".tmp", delete=False) as handle:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=path.parent, prefix=path.name + ".", suffix=".tmp", delete=False
+        ) as handle:
             temporary = Path(handle.name)
             json.dump(data, handle, ensure_ascii=False, sort_keys=True)
             handle.write("\n")
@@ -72,8 +73,13 @@ class ExclusiveEmulatorLock:
             raise RuntimeError("This lock object already owns an emulator lock.")
         self.lock_dir.mkdir(parents=True, exist_ok=True)
         token = uuid.uuid4().hex
-        record = {"serial": self.serial, "pid": os.getpid(), "owner_token": token,
-                  "state": "active", "created_at_unix": time.time()}
+        record = {
+            "serial": self.serial,
+            "pid": os.getpid(),
+            "owner_token": token,
+            "state": "active",
+            "created_at_unix": time.time(),
+        }
         flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY
         fd = os.open(self.path, flags, 0o600)
         try:
@@ -137,7 +143,11 @@ class PhaseMonitor:
     def call(self, phase, timeout_seconds, function, *args, **kwargs):
         if not isinstance(phase, str) or not phase:
             raise ValueError("A phase name is required.")
-        if isinstance(timeout_seconds, bool) or not isinstance(timeout_seconds, (int, float)) or timeout_seconds <= 0:
+        if (
+            isinstance(timeout_seconds, bool)
+            or not isinstance(timeout_seconds, (int, float))
+            or timeout_seconds <= 0
+        ):
             raise ValueError("Phase timeout must be positive.")
         started = time.monotonic()
         if phase == "policy_start" and self.policy_started_monotonic is None:
@@ -147,11 +157,18 @@ class PhaseMonitor:
                 raise ValueError("Policy end requires a prior policy start.")
             if self.policy_finished_monotonic is None:
                 self.policy_finished_monotonic = started
-        atomic_json(self.path, {"phase": phase, "state": "active",
-                                "started_monotonic": started, "timeout_seconds": timeout_seconds,
-                                "deadline_monotonic": started + timeout_seconds,
-                                "policy_started_monotonic": self.policy_started_monotonic,
-                                "policy_finished_monotonic": self.policy_finished_monotonic})
+        atomic_json(
+            self.path,
+            {
+                "phase": phase,
+                "state": "active",
+                "started_monotonic": started,
+                "timeout_seconds": timeout_seconds,
+                "deadline_monotonic": started + timeout_seconds,
+                "policy_started_monotonic": self.policy_started_monotonic,
+                "policy_finished_monotonic": self.policy_finished_monotonic,
+            },
+        )
         error_type = None
         try:
             return function(*args, **kwargs)
@@ -159,11 +176,18 @@ class PhaseMonitor:
             error_type = type(exc).__name__
             raise
         finally:
-            atomic_json(self.path, {"phase": "idle", "state": "idle",
-                                    "finished_monotonic": time.monotonic(),
-                                    "last_phase": phase, "error_type": error_type,
-                                    "policy_started_monotonic": self.policy_started_monotonic,
-                                    "policy_finished_monotonic": self.policy_finished_monotonic})
+            atomic_json(
+                self.path,
+                {
+                    "phase": "idle",
+                    "state": "idle",
+                    "finished_monotonic": time.monotonic(),
+                    "last_phase": phase,
+                    "error_type": error_type,
+                    "policy_started_monotonic": self.policy_started_monotonic,
+                    "policy_finished_monotonic": self.policy_finished_monotonic,
+                },
+            )
 
 
 def _stop_process(process):
@@ -191,27 +215,44 @@ def _stop_process(process):
                 pass
 
 
-def supervise(command, run_dir, *, attempt_seconds=1500, policy_seconds=900,
-              popen_factory=subprocess.Popen, env=None):
+def supervise(
+    command, run_dir, *, attempt_seconds=1500, policy_seconds=900, popen_factory=subprocess.Popen, env=None
+):
     """Watch one worker process. A timeout stops it and never retries."""
     if not isinstance(command, (list, tuple)) or not command:
         raise ValueError("Command must be a nonempty argument list.")
-    if (isinstance(attempt_seconds, bool) or not isinstance(attempt_seconds, (int, float)) or attempt_seconds <= 0 or
-            isinstance(policy_seconds, bool) or not isinstance(policy_seconds, (int, float)) or policy_seconds <= 0):
+    if (
+        isinstance(attempt_seconds, bool)
+        or not isinstance(attempt_seconds, (int, float))
+        or attempt_seconds <= 0
+        or isinstance(policy_seconds, bool)
+        or not isinstance(policy_seconds, (int, float))
+        or policy_seconds <= 0
+    ):
         raise ValueError("Watchdog budgets must be positive.")
     run_dir = Path(run_dir)
     run_dir.mkdir(parents=True, exist_ok=True)
     phase_path = run_dir / "current_phase.json"
     started = time.monotonic()
     bootstrap_seconds = min(attempt_seconds, 180)
-    atomic_json(phase_path, {"phase": "bootstrap", "state": "active",
-                             "started_monotonic": started,
-                             "deadline_monotonic": started + bootstrap_seconds,
-                             "timeout_seconds": bootstrap_seconds,
-                             "policy_started_monotonic": None,
-                             "policy_finished_monotonic": None})
-    process_kwargs = {"stdout": None, "stderr": subprocess.STDOUT,
-                      "stdin": subprocess.DEVNULL, "shell": False}
+    atomic_json(
+        phase_path,
+        {
+            "phase": "bootstrap",
+            "state": "active",
+            "started_monotonic": started,
+            "deadline_monotonic": started + bootstrap_seconds,
+            "timeout_seconds": bootstrap_seconds,
+            "policy_started_monotonic": None,
+            "policy_finished_monotonic": None,
+        },
+    )
+    process_kwargs = {
+        "stdout": None,
+        "stderr": subprocess.STDOUT,
+        "stdin": subprocess.DEVNULL,
+        "shell": False,
+    }
     if os.name == "posix":
         process_kwargs["start_new_session"] = True
     if env is not None:
@@ -236,16 +277,28 @@ def supervise(command, run_dir, *, attempt_seconds=1500, policy_seconds=900,
                 now = time.monotonic()
                 policy_started = state.get("policy_started_monotonic")
                 if type(policy_started) in (int, float):
-                    policy_started_held = (min(policy_started_held, policy_started)
-                                           if policy_started_held is not None else policy_started)
-                elif state.get("phase") == "policy_start" and type(state.get("started_monotonic")) in (int, float):
+                    policy_started_held = (
+                        min(policy_started_held, policy_started)
+                        if policy_started_held is not None
+                        else policy_started
+                    )
+                elif state.get("phase") == "policy_start" and type(state.get("started_monotonic")) in (
+                    int,
+                    float,
+                ):
                     policy_started_held = state["started_monotonic"]
                 policy_finished = state.get("policy_finished_monotonic")
                 if type(policy_finished) in (int, float):
-                    policy_finished_held = (min(policy_finished_held, policy_finished)
-                                            if policy_finished_held is not None else policy_finished)
-                if (policy_started_held is not None and policy_finished_held is not None and
-                        policy_finished_held > policy_started_held + policy_seconds):
+                    policy_finished_held = (
+                        min(policy_finished_held, policy_finished)
+                        if policy_finished_held is not None
+                        else policy_finished
+                    )
+                if (
+                    policy_started_held is not None
+                    and policy_finished_held is not None
+                    and policy_finished_held > policy_started_held + policy_seconds
+                ):
                     timed_out, stop_reason = True, "policy_timeout"
                     _stop_process(process)
                     break
@@ -270,5 +323,10 @@ def supervise(command, run_dir, *, attempt_seconds=1500, policy_seconds=900,
         finally:
             if process.poll() is None:
                 _stop_process(process)
-    return {"exitcode": process.poll(), "timed_out": timed_out, "phase": phase,
-            "stop_reason": stop_reason, "elapsed_seconds": time.monotonic() - started}
+    return {
+        "exitcode": process.poll(),
+        "timed_out": timed_out,
+        "phase": phase,
+        "stop_reason": stop_reason,
+        "elapsed_seconds": time.monotonic() - started,
+    }

@@ -1,18 +1,16 @@
 """Local-only durability and watchdog tests; no emulator or network calls."""
 
 import json
-from pathlib import Path
 import sys
 import tempfile
 import unittest
-
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 TEST_TEMP = ROOT / "tests" / ".tmp"
 TEST_TEMP.mkdir(parents=True, exist_ok=True)
 sys.path.insert(0, str(ROOT / "src"))
-from gui_agent.supervisor import (ExclusiveEmulatorLock, PhaseMonitor, append_event,
-                             atomic_json, supervise)
+from gui_agent.supervisor import ExclusiveEmulatorLock, PhaseMonitor, append_event, atomic_json, supervise
 
 
 class RuntimeSupportTests(unittest.TestCase):
@@ -26,8 +24,9 @@ class RuntimeSupportTests(unittest.TestCase):
             events = Path(tmp) / "events.jsonl"
             append_event(events, {"phase": "one"})
             append_event(events, {"phase": "two"})
-            self.assertEqual([json.loads(line)["phase"] for line in events.read_text().splitlines()],
-                             ["one", "two"])
+            self.assertEqual(
+                [json.loads(line)["phase"] for line in events.read_text().splitlines()], ["one", "two"]
+            )
 
     def test_exclusive_lock_release_only_by_owner(self):
         with tempfile.TemporaryDirectory(dir=TEST_TEMP) as tmp:
@@ -79,8 +78,9 @@ class RuntimeSupportTests(unittest.TestCase):
 
     def test_supervise_normal_exit_and_log(self):
         with tempfile.TemporaryDirectory(dir=TEST_TEMP) as tmp:
-            result = supervise([sys.executable, "-c", "print('worker-ok')"], tmp,
-                               attempt_seconds=3, policy_seconds=2)
+            result = supervise(
+                [sys.executable, "-c", "print('worker-ok')"], tmp, attempt_seconds=3, policy_seconds=2
+            )
             self.assertEqual(result["exitcode"], 0)
             self.assertFalse(result["timed_out"])
             self.assertEqual(result["stop_reason"], "completed")
@@ -88,8 +88,12 @@ class RuntimeSupportTests(unittest.TestCase):
 
     def test_supervise_hard_stops_attempt_timeout_without_retry(self):
         with tempfile.TemporaryDirectory(dir=TEST_TEMP) as tmp:
-            result = supervise([sys.executable, "-c", "import time; time.sleep(10)"], tmp,
-                               attempt_seconds=0.3, policy_seconds=2)
+            result = supervise(
+                [sys.executable, "-c", "import time; time.sleep(10)"],
+                tmp,
+                attempt_seconds=0.3,
+                policy_seconds=2,
+            )
             self.assertTrue(result["timed_out"])
             self.assertEqual(result["stop_reason"], "attempt_timeout")
             self.assertNotEqual(result["exitcode"], 0)
@@ -97,11 +101,17 @@ class RuntimeSupportTests(unittest.TestCase):
 
     def test_policy_deadline_starts_at_policy_phase(self):
         with tempfile.TemporaryDirectory(dir=TEST_TEMP) as tmp:
-            code = ("import sys,time; sys.path.insert(0,sys.argv[1]); "
-                    "from gui_agent.supervisor import PhaseMonitor; "
-                    "PhaseMonitor(sys.argv[2]).call('policy_start', 5, time.sleep, 10)")
-            result = supervise([sys.executable, "-c", code, str(ROOT / "src"), tmp], tmp,
-                               attempt_seconds=3, policy_seconds=0.3)
+            code = (
+                "import sys,time; sys.path.insert(0,sys.argv[1]); "
+                "from gui_agent.supervisor import PhaseMonitor; "
+                "PhaseMonitor(sys.argv[2]).call('policy_start', 5, time.sleep, 10)"
+            )
+            result = supervise(
+                [sys.executable, "-c", code, str(ROOT / "src"), tmp],
+                tmp,
+                attempt_seconds=3,
+                policy_seconds=0.3,
+            )
             self.assertTrue(result["timed_out"])
             self.assertEqual(result["stop_reason"], "policy_timeout")
             self.assertEqual(result["phase"], "policy_start")
@@ -109,34 +119,41 @@ class RuntimeSupportTests(unittest.TestCase):
 
     def test_active_phase_deadline_is_lower_than_attempt_budget(self):
         with tempfile.TemporaryDirectory(dir=TEST_TEMP) as tmp:
-            code = ("import sys,time; sys.path.insert(0,sys.argv[1]); "
-                    "from gui_agent.supervisor import PhaseMonitor; "
-                    "PhaseMonitor(sys.argv[2]).call('observe', 0.2, time.sleep, 10)")
-            result = supervise([sys.executable, "-c", code, str(ROOT / "src"), tmp], tmp,
-                               attempt_seconds=3, policy_seconds=2)
+            code = (
+                "import sys,time; sys.path.insert(0,sys.argv[1]); "
+                "from gui_agent.supervisor import PhaseMonitor; "
+                "PhaseMonitor(sys.argv[2]).call('observe', 0.2, time.sleep, 10)"
+            )
+            result = supervise(
+                [sys.executable, "-c", code, str(ROOT / "src"), tmp], tmp, attempt_seconds=3, policy_seconds=2
+            )
             self.assertTrue(result["timed_out"])
             self.assertEqual(result["stop_reason"], "phase_timeout")
             self.assertEqual(result["phase"], "observe")
 
     def test_policy_end_excludes_bounded_cleanup_from_policy_budget(self):
         with tempfile.TemporaryDirectory(dir=TEST_TEMP) as tmp:
-            code = ("import sys,time; sys.path.insert(0,sys.argv[1]); "
-                    "from gui_agent.supervisor import PhaseMonitor; "
-                    "m=PhaseMonitor(sys.argv[2]); "
-                    "m.call('policy_start',1,lambda:None); "
-                    "m.call('policy_end',1,lambda:None); time.sleep(0.5)")
-            result = supervise([sys.executable, "-c", code, str(ROOT / "src"), tmp], tmp,
-                               attempt_seconds=2, policy_seconds=0.2)
+            code = (
+                "import sys,time; sys.path.insert(0,sys.argv[1]); "
+                "from gui_agent.supervisor import PhaseMonitor; "
+                "m=PhaseMonitor(sys.argv[2]); "
+                "m.call('policy_start',1,lambda:None); "
+                "m.call('policy_end',1,lambda:None); time.sleep(0.5)"
+            )
+            result = supervise(
+                [sys.executable, "-c", code, str(ROOT / "src"), tmp],
+                tmp,
+                attempt_seconds=2,
+                policy_seconds=0.2,
+            )
             self.assertFalse(result["timed_out"])
             self.assertEqual(result["exitcode"], 0)
 
     def test_corrupt_phase_file_stops_worker_without_retry(self):
         with tempfile.TemporaryDirectory(dir=TEST_TEMP) as tmp:
-            code = ("import pathlib,sys,time; "
-                    "pathlib.Path(sys.argv[1]).write_text('bad-json'); time.sleep(10)")
+            code = "import pathlib,sys,time; pathlib.Path(sys.argv[1]).write_text('bad-json'); time.sleep(10)"
             phase = str(Path(tmp) / "current_phase.json")
-            result = supervise([sys.executable, "-c", code, phase], tmp,
-                               attempt_seconds=3, policy_seconds=2)
+            result = supervise([sys.executable, "-c", code, phase], tmp, attempt_seconds=3, policy_seconds=2)
             self.assertEqual(result["stop_reason"], "phase_monitor_invalid")
             self.assertNotEqual(result["exitcode"], 0)
 

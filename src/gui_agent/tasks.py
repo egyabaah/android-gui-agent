@@ -1,4 +1,5 @@
 """The project's three AndroidWorld tasks (one per course difficulty row) and the paired run plan."""
+
 from dataclasses import dataclass
 
 
@@ -26,8 +27,9 @@ def parse_selection(value, allowed, label):
     return items
 
 
-def make_plan(model="gpt-6.1-sol", *, tasks=None, trials=None, variants=None,
-              phase="final", provider="openai"):
+def make_plan(
+    model="gpt-6.1-sol", *, tasks=None, trials=None, variants=None, phase="final", provider="openai"
+):
     if phase not in {"development", "final"}:
         raise ValueError("Phase must be development or final.")
     tasks = parse_selection(tasks, TASKS, "tasks")
@@ -48,14 +50,29 @@ def make_plan(model="gpt-6.1-sol", *, tasks=None, trials=None, variants=None,
             order = list(variants) if (TASKS.index(task) + trial) % 2 else list(reversed(variants))
             seed = (100 if phase == "development" else 200) + trial
             for pair_order, variant in enumerate(order, 1):
-                rows.append({"case_id": f"{phase}-{task}-{seed}", "phase": phase,
-                             "variant": variant, "task": task, "trial": trial, "seed": seed,
-                             "pair_order": pair_order, "provider": provider,
-                             "requested_model": model, "status": "pending", "params": None,
-                             "verifier_score": None, "verifier_success": None,
-                             "agent_claimed_complete": None, "success": None,
-                             "failure_class": None, "recording": None,
-                             "steps": None, "real_model_calls": None})
+                rows.append(
+                    {
+                        "case_id": f"{phase}-{task}-{seed}",
+                        "phase": phase,
+                        "variant": variant,
+                        "task": task,
+                        "trial": trial,
+                        "seed": seed,
+                        "pair_order": pair_order,
+                        "provider": provider,
+                        "requested_model": model,
+                        "status": "pending",
+                        "params": None,
+                        "verifier_score": None,
+                        "verifier_success": None,
+                        "agent_claimed_complete": None,
+                        "success": None,
+                        "failure_class": None,
+                        "recording": None,
+                        "steps": None,
+                        "real_model_calls": None,
+                    }
+                )
     return rows
 
 

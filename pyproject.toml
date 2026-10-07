@@ -17,3 +17,19 @@ gui-agent = "gui_agent.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+# The formatter wraps code; long messages stay on one line for grep-ability.
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests put src/ on sys.path before importing the package.
+"tests/*" = ["E402"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["gui_agent"]

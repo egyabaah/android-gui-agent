@@ -1,11 +1,13 @@
 """GUI agent core: observation, action contract, step loop and episode evaluation. Stdlib only."""
-from dataclasses import dataclass, field
+
 import hashlib
 import json
 import math
 import os
-from pathlib import Path
 import time
+from dataclasses import dataclass, field
+from pathlib import Path
+
 from .supervisor import atomic_json
 
 
@@ -57,13 +59,17 @@ class ActionOutcomeUnknown(RuntimeError):
 
 
 # action_type -> (allowed fields, required fields)
-ACTION_CONTRACTS = {"click": ({"index", "x", "y"}, set()),
-                    "input_text": ({"index", "text"}, {"index", "text"}),
-                    "open_app": ({"app_name"}, {"app_name"}),
-                    "scroll": ({"direction"}, {"direction"}),
-                    "navigate_back": (set(), set()), "navigate_home": (set(), set()),
-                    "keyboard_enter": (set(), set()), "wait": (set(), set()),
-                    "status": ({"goal_status"}, {"goal_status"})}
+ACTION_CONTRACTS = {
+    "click": ({"index", "x", "y"}, set()),
+    "input_text": ({"index", "text"}, {"index", "text"}),
+    "open_app": ({"app_name"}, {"app_name"}),
+    "scroll": ({"direction"}, {"direction"}),
+    "navigate_back": (set(), set()),
+    "navigate_home": (set(), set()),
+    "keyboard_enter": (set(), set()),
+    "wait": (set(), set()),
+    "status": ({"goal_status"}, {"goal_status"}),
+}
 
 
 def validate_action(action, observation):
@@ -95,7 +101,11 @@ def validate_action(action, observation):
             raise ValueError("Coordinate is outside the screen.")
     if "text" in action and (not isinstance(action["text"], str) or not 1 <= len(action["text"]) <= 4000):
         raise ValueError("text must be a string of 1 to 4000 characters.")
-    if kind == "open_app" and (not isinstance(action["app_name"], str) or action["app_name"].casefold() not in {"contacts", "markor", "chrome", "files", "simple sms messenger"}):
+    if kind == "open_app" and (
+        not isinstance(action["app_name"], str)
+        or action["app_name"].casefold()
+        not in {"contacts", "markor", "chrome", "files", "simple sms messenger"}
+    ):
         raise ValueError("app_name is not one of the project's apps.")
     if kind == "scroll" and action["direction"] not in {"up", "down", "left", "right"}:
         raise ValueError("direction must be up, down, left or right.")
@@ -109,17 +119,32 @@ class GuiAgent:
 
     The benchmark verifier belongs to the evaluator and is never shown to the model.
     """
-    def __init__(self, env, policy, output_dir, *, max_steps=50,
-                 max_model_requests=None, max_ui_actions=None, max_episode_seconds=None,
-                 max_errors=3, max_no_progress=3):
+
+    def __init__(
+        self,
+        env,
+        policy,
+        output_dir,
+        *,
+        max_steps=50,
+        max_model_requests=None,
+        max_ui_actions=None,
+        max_episode_seconds=None,
+        max_errors=3,
+        max_no_progress=3,
+    ):
         limits = (max_steps, max_errors, max_no_progress)
         optional_limits = (max_model_requests, max_ui_actions)
         if any(type(value) is not int or value < 1 for value in limits) or any(
-                value is not None and (type(value) is not int or value < 1) for value in optional_limits):
+            value is not None and (type(value) is not int or value < 1) for value in optional_limits
+        ):
             raise ValueError("Episode count limits must be positive integers.")
-        if max_episode_seconds is not None and (isinstance(max_episode_seconds, bool) or
-                not isinstance(max_episode_seconds, (int, float)) or
-                not math.isfinite(max_episode_seconds) or max_episode_seconds <= 0):
+        if max_episode_seconds is not None and (
+            isinstance(max_episode_seconds, bool)
+            or not isinstance(max_episode_seconds, (int, float))
+            or not math.isfinite(max_episode_seconds)
+            or max_episode_seconds <= 0
+        ):
             raise ValueError("Episode time limit must be finite and positive.")
         self.env, self.policy = env, policy
         self.output_dir = Path(output_dir)
@@ -137,14 +162,18 @@ class GuiAgent:
             self.episode_started = time.monotonic()
         step = len(self.trace) + 1
         for exhausted, reason in (
-                (step > self.max_steps, "step_budget"),
-                (self.max_model_requests is not None and self.model_calls >= self.max_model_requests,
-                 "model_request_budget"),
-                (self.max_ui_actions is not None and self.ui_actions >= self.max_ui_actions,
-                 "ui_action_budget"),
-                (self.max_episode_seconds is not None and
-                 time.monotonic() - self.episode_started >= self.max_episode_seconds,
-                 "episode_time_budget")):
+            (step > self.max_steps, "step_budget"),
+            (
+                self.max_model_requests is not None and self.model_calls >= self.max_model_requests,
+                "model_request_budget",
+            ),
+            (self.max_ui_actions is not None and self.ui_actions >= self.max_ui_actions, "ui_action_budget"),
+            (
+                self.max_episode_seconds is not None
+                and time.monotonic() - self.episode_started >= self.max_episode_seconds,
+                "episode_time_budget",
+            ),
+        ):
             if exhausted:
                 return StepResult(True, {"stop_reason": reason, "claimed_complete": False})
         record = {"step": step, "goal": goal, "status": "observing"}
@@ -160,10 +189,15 @@ class GuiAgent:
                 image_path.write_bytes(observation.image_bytes)
                 record["screenshot"] = image_path.name
             # History keeps the relevant results as text, without resending old screenshots.
-            context = [{"observation_id": r.get("observation_id"),
-                        "observation_text": r.get("observation_text"),
-                        "action": r.get("action"), "result": r.get("result")}
-                       for r in self.trace[:-1]][-12:]
+            context = [
+                {
+                    "observation_id": r.get("observation_id"),
+                    "observation_text": r.get("observation_text"),
+                    "action": r.get("action"),
+                    "result": r.get("result"),
+                }
+                for r in self.trace[:-1]
+            ][-12:]
             record["status"] = "deciding"
             atomic_json(self.output_dir / "step_in_progress.json", record)
             try:
@@ -176,8 +210,7 @@ class GuiAgent:
                 raise
             self._count_model_requests(metadata)
             record.update(action=action, model=metadata)
-            if (self.max_model_requests is not None and
-                    self.model_calls > self.max_model_requests):
+            if self.max_model_requests is not None and self.model_calls > self.max_model_requests:
                 record.update(status="stopped", result={"stop_reason": "model_request_budget"})
                 return StepResult(True, {"stop_reason": "model_request_budget", "claimed_complete": False})
             validate_action(action, observation)
@@ -185,32 +218,55 @@ class GuiAgent:
             atomic_json(self.output_dir / "step_in_progress.json", record)
             signature = json.dumps({"state": observation.as_dict(), "action": action}, sort_keys=True)
             self.previous_signatures.append(hashlib.sha256(signature.encode()).hexdigest())
-            if (len(self.previous_signatures) >= self.max_no_progress and
-                    len(set(self.previous_signatures[-self.max_no_progress:])) == 1):
+            if (
+                len(self.previous_signatures) >= self.max_no_progress
+                and len(set(self.previous_signatures[-self.max_no_progress :])) == 1
+            ):
                 record.update(status="stopped", result={"stop_reason": "no_progress"})
                 return StepResult(True, {"stop_reason": "no_progress", "claimed_complete": False})
             kind = action["action_type"]
-            if (kind in {"click", "input_text", "open_app", "scroll", "navigate_back",
-                         "navigate_home", "keyboard_enter", "wait"} and
-                    self.max_ui_actions is not None and self.ui_actions >= self.max_ui_actions):
+            if (
+                kind
+                in {
+                    "click",
+                    "input_text",
+                    "open_app",
+                    "scroll",
+                    "navigate_back",
+                    "navigate_home",
+                    "keyboard_enter",
+                    "wait",
+                }
+                and self.max_ui_actions is not None
+                and self.ui_actions >= self.max_ui_actions
+            ):
                 record.update(status="stopped", result={"stop_reason": "ui_action_budget"})
                 return StepResult(True, {"stop_reason": "ui_action_budget", "claimed_complete": False})
-            if (self.max_episode_seconds is not None and
-                    time.monotonic() - self.episode_started >= self.max_episode_seconds):
+            if (
+                self.max_episode_seconds is not None
+                and time.monotonic() - self.episode_started >= self.max_episode_seconds
+            ):
                 record.update(status="stopped", result={"stop_reason": "episode_time_budget"})
                 return StepResult(True, {"stop_reason": "episode_time_budget", "claimed_complete": False})
             if kind == "status":
                 record.update(status="finished", result={"agent_claim": action["goal_status"]})
-                return StepResult(True, {"stop_reason": "agent_done" if action["goal_status"] == "complete" else "infeasible",
-                                         "claimed_complete": action["goal_status"] == "complete"})
+                return StepResult(
+                    True,
+                    {
+                        "stop_reason": "agent_done" if action["goal_status"] == "complete" else "infeasible",
+                        "claimed_complete": action["goal_status"] == "complete",
+                    },
+                )
             else:
                 result = self._execute_ui(action)
                 result = {**result, "before_observation_sha256": observation_fingerprint(observation)}
             record.update(status="executed", result=result)
             return StepResult(False, {"stop_reason": "continue"})
         except ActionOutcomeUnknown as exc:
-            record.update(status="outcome_unknown", result={"error": str(exc),
-                          "error_type": type(exc).__name__, "action_outcome_unknown": True})
+            record.update(
+                status="outcome_unknown",
+                result={"error": str(exc), "error_type": type(exc).__name__, "action_outcome_unknown": True},
+            )
             try:
                 current = self.env.observe()
                 record["post_unknown_observation"] = current.as_dict()
@@ -225,8 +281,13 @@ class GuiAgent:
         except (ValueError, OSError, RuntimeError, KeyError, TypeError) as exc:
             self.errors += 1
             record.update(status="error", result={"error": str(exc), "error_type": type(exc).__name__})
-            return StepResult(self.errors >= self.max_errors, {"stop_reason": "error_budget" if self.errors >= self.max_errors else "continue",
-                                               "claimed_complete": False})
+            return StepResult(
+                self.errors >= self.max_errors,
+                {
+                    "stop_reason": "error_budget" if self.errors >= self.max_errors else "continue",
+                    "claimed_complete": False,
+                },
+            )
         finally:
             record["wall_seconds"] = time.perf_counter() - started
             with (self.output_dir / "trace.jsonl").open("a", encoding="utf-8") as handle:
@@ -264,8 +325,12 @@ def evaluate_episode(agent, goal):
     score, verification_error = None, None
     try:
         raw_score = agent.env.verify()
-        if (isinstance(raw_score, (int, float)) and not isinstance(raw_score, bool)
-                and math.isfinite(raw_score) and 0 <= raw_score <= 1):
+        if (
+            isinstance(raw_score, (int, float))
+            and not isinstance(raw_score, bool)
+            and math.isfinite(raw_score)
+            and 0 <= raw_score <= 1
+        ):
             score = float(raw_score)
         else:
             verification_error = "non_finite_or_non_numeric_score"
@@ -273,11 +338,17 @@ def evaluate_episode(agent, goal):
         verification_error = type(exc).__name__
     claimed = response.data.get("claimed_complete", False)
     verified = None if score is None else score == 1.0
-    return {"agent_claimed_complete": claimed, "verifier_score": score,
-            "verifier_success": verified,
-            "success": None if verified is None else claimed and verified,
-            "verification_error": verification_error, "stop_reason": stop,
-            "steps": len(agent.trace), "ui_actions": agent.ui_actions,
-            "real_model_calls": agent.model_calls, "model_requests": agent.model_calls,
-            "errors": agent.errors,
-            "wall_seconds": time.perf_counter()-started}
+    return {
+        "agent_claimed_complete": claimed,
+        "verifier_score": score,
+        "verifier_success": verified,
+        "success": None if verified is None else claimed and verified,
+        "verification_error": verification_error,
+        "stop_reason": stop,
+        "steps": len(agent.trace),
+        "ui_actions": agent.ui_actions,
+        "real_model_calls": agent.model_calls,
+        "model_requests": agent.model_calls,
+        "errors": agent.errors,
+        "wall_seconds": time.perf_counter() - started,
+    }

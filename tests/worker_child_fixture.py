@@ -6,6 +6,7 @@ BEHAVIOR is "slow_ok" (each model call succeeds after STEP_SECONDS) or
 "timeout_error" (each model call raises a provider timeout after STEP_SECONDS).
 No emulator, network or third-party package is touched.
 """
+
 import sys
 import time
 import types
@@ -13,9 +14,9 @@ import types
 src_dir, request_path, behavior, step_seconds = sys.argv[1], sys.argv[2], sys.argv[3], float(sys.argv[4])
 sys.path.insert(0, src_dir)
 
+from gui_agent import runner  # noqa: E402
 from gui_agent.agent import Observation  # noqa: E402
 from gui_agent.providers import ProviderResponseError  # noqa: E402
-from gui_agent import runner  # noqa: E402
 
 
 class FakeEnv:
@@ -94,7 +95,9 @@ sys.modules["numpy"] = stub_module("numpy", random=types.SimpleNamespace(seed=la
 launcher = types.SimpleNamespace(load_and_setup_env=lambda **kwargs: FakeEnv())
 sys.modules["android_world"] = stub_module("android_world")
 sys.modules["android_world.env"] = stub_module("android_world.env", env_launcher=launcher)
-sys.modules["gui_agent.android_env"] = stub_module("gui_agent.android_env", AndroidWorldEnvironment=FakeAdapter)
+sys.modules["gui_agent.android_env"] = stub_module(
+    "gui_agent.android_env", AndroidWorldEnvironment=FakeAdapter
+)
 runner.verify_worker_authority = lambda request: None
 runner.require_emulator = lambda *args, **kwargs: "emulator-5554"
 runner.installed_tasks = lambda names, revision: {names[0]: FakeTask}

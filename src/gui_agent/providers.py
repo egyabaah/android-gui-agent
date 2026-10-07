@@ -1,9 +1,8 @@
 """One-request model transports. No SDK, implicit retry, or provider fallback."""
 
-import json
 import ipaddress
+import json
 import os
-import socket
 import time
 import urllib.error
 import urllib.parse
@@ -31,7 +30,13 @@ def _safe_raw(value, api_key):
 
 def _endpoint(base_url, suffix, *, keyed=False, allow_insecure_http=False):
     parsed = urllib.parse.urlsplit(base_url)
-    if parsed.scheme not in {"http", "https"} or not parsed.netloc or parsed.username or parsed.password or not parsed.hostname:
+    if (
+        parsed.scheme not in {"http", "https"}
+        or not parsed.netloc
+        or parsed.username
+        or parsed.password
+        or not parsed.hostname
+    ):
         raise ValueError("Provider URL must be an HTTP(S) origin without embedded credentials.")
     if parsed.query or parsed.fragment:
         raise ValueError("Provider URL may not contain a query or fragment.")
@@ -59,8 +64,9 @@ def _post_json(url, body, *, api_key, timeout, metadata):
     headers = {"Content-Type": "application/json"}
     if api_key:
         headers["Authorization"] = "Bearer " + api_key
-    request = urllib.request.Request(url, data=json.dumps(body, ensure_ascii=False).encode("utf-8"),
-                                     headers=headers, method="POST")
+    request = urllib.request.Request(
+        url, data=json.dumps(body, ensure_ascii=False).encode("utf-8"), headers=headers, method="POST"
+    )
     started = time.perf_counter()
     metadata["request_count"] = 1
     try:
@@ -70,7 +76,9 @@ def _post_json(url, body, *, api_key, timeout, metadata):
         metadata["wall_seconds"] = time.perf_counter() - started
         metadata["http_status"] = exc.code
         metadata["redirect_blocked"] = 300 <= exc.code < 400
-        request_id = (exc.headers.get("x-request-id") or exc.headers.get("openai-request-id")) if exc.headers else None
+        request_id = (
+            (exc.headers.get("x-request-id") or exc.headers.get("openai-request-id")) if exc.headers else None
+        )
         if request_id:
             metadata["request_id"] = _safe_raw(str(request_id)[:200], api_key)
         try:
@@ -80,8 +88,10 @@ def _post_json(url, body, *, api_key, timeout, metadata):
         except (OSError, ValueError):
             metadata["raw_output"] = None
         exc.close()
-        raise ProviderResponseError("Provider HTTP request failed; inspect status in metadata.", metadata) from None
-    except (urllib.error.URLError, TimeoutError, socket.timeout, OSError) as exc:
+        raise ProviderResponseError(
+            "Provider HTTP request failed; inspect status in metadata.", metadata
+        ) from None
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
         metadata["wall_seconds"] = time.perf_counter() - started
         metadata["transport_error_type"] = type(exc).__name__
         raise ProviderResponseError("Provider transport failed or timed out.", metadata) from None
@@ -107,25 +117,41 @@ def _openai_content(messages, image_data_url):
 class OpenAIResponses:
     name = "openai"
 
-    def __init__(self, model, *, timeout=30, api_key_env="OPENAI_API_KEY", base_url="https://api.openai.com/v1",
-                 allow_insecure_http=False):
+    def __init__(
+        self,
+        model,
+        *,
+        timeout=30,
+        api_key_env="OPENAI_API_KEY",
+        base_url="https://api.openai.com/v1",
+        allow_insecure_http=False,
+    ):
         self.model, self.timeout, self.api_key_env, self.base_url = model, timeout, api_key_env, base_url
         self.url = _endpoint(base_url, "/responses", keyed=True, allow_insecure_http=allow_insecure_http)
 
     def preflight(self):
-        return {"provider": self.name, "model": self.model,
-                "api_key_configured": bool(os.environ.get(self.api_key_env)),
-                "inference_tested": False}
+        return {
+            "provider": self.name,
+            "model": self.model,
+            "api_key_configured": bool(os.environ.get(self.api_key_env)),
+            "inference_tested": False,
+        }
 
     def complete(self, messages, schema, image_data_url, metadata):
         key = os.environ.get(self.api_key_env)
         if not key:
             raise ProviderResponseError("Provider API key is not configured.", metadata)
-        body = {"model": self.model, "instructions": messages[0]["content"],
-                "input": _openai_content(messages, image_data_url),
-                "text": {"format": {"type": "json_schema", "name": "gui_action",
-                                    "strict": True, "schema": schema}},
-                "store": False, "tools": [], "max_output_tokens": 4096}
+        body = {
+            "model": self.model,
+            "instructions": messages[0]["content"],
+            "input": _openai_content(messages, image_data_url),
+            "text": {
+                "format": {"type": "json_schema", "name": "gui_action", "strict": True, "schema": schema}
+            },
+            "store": False,
+            "tools": [],
+            "max_output_tokens": 4096,
+        }
         data = _post_json(self.url, body, api_key=key, timeout=self.timeout, metadata=metadata)
         metadata.update(response_id=data.get("id"), actual_model=data.get("model"), usage=data.get("usage"))
         chunks, refusals = [], []
@@ -157,13 +183,17 @@ class CompatibleChat:
 
     def __init__(self, model, *, base_url, timeout=30, api_key_env=None, allow_insecure_http=False):
         self.model, self.timeout, self.api_key_env, self.base_url = model, timeout, api_key_env, base_url
-        self.url = _endpoint(base_url, "/chat/completions", keyed=bool(api_key_env),
-                             allow_insecure_http=allow_insecure_http)
+        self.url = _endpoint(
+            base_url, "/chat/completions", keyed=bool(api_key_env), allow_insecure_http=allow_insecure_http
+        )
 
     def preflight(self):
-        return {"provider": self.name, "model": self.model,
-                "api_key_configured": bool(os.environ.get(self.api_key_env)) if self.api_key_env else None,
-                "inference_tested": False}
+        return {
+            "provider": self.name,
+            "model": self.model,
+            "api_key_configured": bool(os.environ.get(self.api_key_env)) if self.api_key_env else None,
+            "inference_tested": False,
+        }
 
     def complete(self, messages, schema, image_data_url, metadata):
         key = os.environ.get(self.api_key_env) if self.api_key_env else None
@@ -172,9 +202,15 @@ class CompatibleChat:
         user_content = [{"type": "text", "text": messages[1]["content"]}]
         if image_data_url:
             user_content.append({"type": "image_url", "image_url": {"url": image_data_url}})
-        body = {"model": self.model, "messages": [messages[0], {"role": "user", "content": user_content}],
-                "stream": False, "response_format": {"type": "json_schema", "json_schema": {
-                    "name": "gui_action", "strict": True, "schema": schema}}}
+        body = {
+            "model": self.model,
+            "messages": [messages[0], {"role": "user", "content": user_content}],
+            "stream": False,
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": {"name": "gui_action", "strict": True, "schema": schema},
+            },
+        }
         data = _post_json(self.url, body, api_key=key, timeout=self.timeout, metadata=metadata)
         metadata.update(response_id=data.get("id"), actual_model=data.get("model"), usage=data.get("usage"))
         choices = data.get("choices")
@@ -206,15 +242,23 @@ class NativeOllama:
         copied = json.loads(json.dumps(messages))
         if image_data_url:
             copied[1]["images"] = [image_data_url.split(",", 1)[1]]
-        body = {"model": self.model, "messages": copied, "format": schema,
-                "stream": False, "options": {"temperature": 0, "num_predict": 1200}}
+        body = {
+            "model": self.model,
+            "messages": copied,
+            "format": schema,
+            "stream": False,
+            "options": {"temperature": 0, "num_predict": 1200},
+        }
         data = _post_json(self.url, body, api_key=None, timeout=self.timeout, metadata=metadata)
         message = data.get("message") if isinstance(data.get("message"), dict) else {}
         raw = message.get("content")
-        metadata.update(actual_model=data.get("model"), raw_output=raw, response_id=None,
-                        usage={"input_tokens": data.get("prompt_eval_count"),
-                               "output_tokens": data.get("eval_count")},
-                        finish_reason=data.get("done_reason"))
+        metadata.update(
+            actual_model=data.get("model"),
+            raw_output=raw,
+            response_id=None,
+            usage={"input_tokens": data.get("prompt_eval_count"), "output_tokens": data.get("eval_count")},
+            finish_reason=data.get("done_reason"),
+        )
         if data.get("error") or data.get("done_reason") != "stop":
             raise ProviderResponseError("Provider response was incomplete or failed.", metadata)
         if message.get("role") != "assistant" or not isinstance(raw, str) or not raw:

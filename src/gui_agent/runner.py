@@ -1,23 +1,29 @@
 """Planning, frozen input manifests and supervised live episodes (one worker process per attempt)."""
+
 import copy
-from datetime import datetime, timezone
 import hashlib
 import json
 import os
-from pathlib import Path
 import random
 import re
-import shutil
 import subprocess
 import sys
-import time
 import uuid
+from datetime import UTC, datetime
+from pathlib import Path
 
 from .agent import GuiAgent, evaluate_episode
-from .tasks import TASKS, VARIANTS, make_plan, resolve_tasks
-from .supervisor import atomic_json, append_event, ExclusiveEmulatorLock, PhaseMonitor, supervise, write_csv
-from .device import (Recorder, environment_metadata, find_adb, find_avd_directory,
-                     recover_recording, require_console_recording, require_emulator)
+from .device import (
+    Recorder,
+    environment_metadata,
+    find_adb,
+    find_avd_directory,
+    recover_recording,
+    require_console_recording,
+    require_emulator,
+)
+from .supervisor import ExclusiveEmulatorLock, PhaseMonitor, append_event, atomic_json, supervise, write_csv
+from .tasks import resolve_tasks
 
 PACKAGE = Path(__file__).resolve().parent
 
@@ -31,24 +37,46 @@ def source_hash():
 
 
 def collection_state(rows):
-    return {"benchmark_evaluated": bool(rows) and all(r["status"] == "evaluated" for r in rows),
-            "recordings_collected": bool(rows) and all((r.get("recording") or {}).get("present") for r in rows),
-            "deliverables_complete": False}
+    return {
+        "benchmark_evaluated": bool(rows) and all(r["status"] == "evaluated" for r in rows),
+        "recordings_collected": bool(rows) and all((r.get("recording") or {}).get("present") for r in rows),
+        "deliverables_complete": False,
+    }
 
 
 def execution_config(args):
     """Nonsecret configuration frozen into every attempted run."""
-    return {name: getattr(args, name) for name in (
-        "provider", "model", "base_url", "api_key_env", "expected_returned_model",
-        "allow_insecure_http", "text_only", "max_steps", "max_model_requests",
-        "max_ui_actions", "policy_seconds", "attempt_seconds", "request_timeout",
-        "observe_seconds", "execute_seconds", "request_margin_seconds")}
+    return {
+        name: getattr(args, name)
+        for name in (
+            "provider",
+            "model",
+            "base_url",
+            "api_key_env",
+            "expected_returned_model",
+            "allow_insecure_http",
+            "text_only",
+            "max_steps",
+            "max_model_requests",
+            "max_ui_actions",
+            "policy_seconds",
+            "attempt_seconds",
+            "request_timeout",
+            "observe_seconds",
+            "execute_seconds",
+            "request_margin_seconds",
+        )
+    }
 
 
 def step_reserve_seconds(config):
     """Worst-case duration of one agent step under the phase watchdog."""
-    return (config["observe_seconds"] + config["request_timeout"]
-            + config["request_margin_seconds"] + config["execute_seconds"])
+    return (
+        config["observe_seconds"]
+        + config["request_timeout"]
+        + config["request_margin_seconds"]
+        + config["execute_seconds"]
+    )
 
 
 def agent_time_budget(config):
@@ -62,11 +90,18 @@ def agent_time_budget(config):
 
 def policy_for(config, variant):
     from .policy import create_policy
-    return create_policy(config["provider"], config["model"], variant=variant,
-                         timeout=config["request_timeout"], base_url=config["base_url"],
-                         api_key_env=config["api_key_env"], images=not config["text_only"],
-                         expected_returned_model=config["expected_returned_model"],
-                         allow_insecure_http=config["allow_insecure_http"])
+
+    return create_policy(
+        config["provider"],
+        config["model"],
+        variant=variant,
+        timeout=config["request_timeout"],
+        base_url=config["base_url"],
+        api_key_env=config["api_key_env"],
+        images=not config["text_only"],
+        expected_returned_model=config["expected_returned_model"],
+        allow_insecure_http=config["allow_insecure_http"],
+    )
 
 
 def require_provider_configuration(policy):
@@ -86,12 +121,17 @@ def installed_tasks(names, expected_revision):
     except ImportError as exc:
         raise RuntimeError("Use the prepared AndroidWorld Python environment.") from exc
     location = Path(android_world.__file__).resolve().parent
-    revision = subprocess.run(["git", "-C", str(location), "rev-parse", "HEAD"],
-                              capture_output=True, text=True, timeout=10)
+    revision = subprocess.run(
+        ["git", "-C", str(location), "rev-parse", "HEAD"], capture_output=True, text=True, timeout=10
+    )
     if revision.returncode or revision.stdout.strip() != expected_revision:
         raise ValueError("Installed AndroidWorld revision does not match the requested SHA.")
-    dirty = subprocess.run(["git", "-C", str(location), "status", "--porcelain", "--untracked-files=no"],
-                           capture_output=True, text=True, timeout=10)
+    dirty = subprocess.run(
+        ["git", "-C", str(location), "status", "--porcelain", "--untracked-files=no"],
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
     if dirty.returncode or dirty.stdout.strip():
         raise ValueError("Installed AndroidWorld has tracked changes; freeze a clean upstream checkout.")
     task_registry = registry.TaskRegistry()
@@ -101,6 +141,7 @@ def installed_tasks(names, expected_revision):
 def materialize(rows, task_types):
     """Save actual generated params once per case; variants receive deep copies."""
     import numpy as np
+
     cases = {}
     prepared = copy.deepcopy(rows)
     for row in prepared:
@@ -115,23 +156,37 @@ def materialize(rows, task_types):
 
 
 def canonical_hash(value):
-    return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False,
-                                     allow_nan=False).encode()).hexdigest()
+    return hashlib.sha256(
+        json.dumps(value, sort_keys=True, ensure_ascii=False, allow_nan=False).encode()
+    ).hexdigest()
 
 
 def freeze_document(args, rows):
-    return {"format": "GUI_EXPERIMENT_V1", "state": "frozen_inputs_not_results",
-            "created_utc": datetime.now(timezone.utc).isoformat(),
-            "source_sha256": source_hash(), "androidworld_revision": args.androidworld_revision,
-            "configuration": execution_config(args), "rows": rows}
+    return {
+        "format": "GUI_EXPERIMENT_V1",
+        "state": "frozen_inputs_not_results",
+        "created_utc": datetime.now(UTC).isoformat(),
+        "source_sha256": source_hash(),
+        "androidworld_revision": args.androidworld_revision,
+        "configuration": execution_config(args),
+        "rows": rows,
+    }
 
 
 def read_manifest(path, args, selected_rows):
     original = Path(path).read_bytes()
     sidecar = Path(str(path) + ".sha256")
-    expected = args.manifest_sha256 or (sidecar.read_text(encoding="utf-8").strip() if sidecar.is_file() else None)
-    if not expected or not re.fullmatch(r"[0-9a-f]{64}", expected) or hashlib.sha256(original).hexdigest() != expected:
-        raise ValueError("Frozen manifest byte hash is missing or differs; use its original .sha256 or --manifest-sha256.")
+    expected = args.manifest_sha256 or (
+        sidecar.read_text(encoding="utf-8").strip() if sidecar.is_file() else None
+    )
+    if (
+        not expected
+        or not re.fullmatch(r"[0-9a-f]{64}", expected)
+        or hashlib.sha256(original).hexdigest() != expected
+    ):
+        raise ValueError(
+            "Frozen manifest byte hash is missing or differs; use its original .sha256 or --manifest-sha256."
+        )
     document = json.loads(original)
     if document.get("format") != "GUI_EXPERIMENT_V1" or document.get("state") != "frozen_inputs_not_results":
         raise ValueError("Manifest is not a frozen GUI_EXPERIMENT_V1 input document.")
@@ -149,7 +204,10 @@ def read_manifest(path, args, selected_rows):
             raise ValueError("Duplicate, nonpending or unmaterialized manifest row.")
         if row.get("params_sha256") != canonical_hash(row["params"]):
             raise ValueError("Task params do not match their recorded hash.")
-        if any(row.get(field) is not None for field in ("success", "verifier_score", "verifier_success", "agent_claimed_complete")):
+        if any(
+            row.get(field) is not None
+            for field in ("success", "verifier_score", "verifier_success", "agent_claimed_complete")
+        ):
             raise ValueError("Input manifest contains results.")
         case_id = row.get("case_id")
         identity = (row.get("task"), row.get("seed"), row["params_sha256"])
@@ -203,17 +261,26 @@ def verify_worker_authority(request):
     if request.get("emulator_only") is not True or request.get("allow_task_data_reset") is not True:
         raise ValueError("Worker lacks explicit disposable-task reset authorization.")
     lock = json.loads(Path(request["lock_path"]).read_text(encoding="utf-8"))
-    if (lock.get("state") != "active" or lock.get("owner_token") != request.get("lock_token")
-            or lock.get("pid") != os.getppid() or lock.get("serial") != request.get("serial")):
+    if (
+        lock.get("state") != "active"
+        or lock.get("owner_token") != request.get("lock_token")
+        or lock.get("pid") != os.getppid()
+        or lock.get("serial") != request.get("serial")
+    ):
         raise ValueError("Worker is not owned by the active emulator-lock parent.")
     inputs_path = Path(request["run_dir"]).parents[1] / "inputs.json"
     inputs = json.loads(inputs_path.read_text(encoding="utf-8"))
-    if (canonical_hash(inputs) != request.get("inputs_sha256") or inputs.get("source_sha256") != source_hash()
-            or inputs.get("configuration") != request.get("configuration")
-            or inputs.get("androidworld_revision") != request.get("androidworld_revision")):
+    if (
+        canonical_hash(inputs) != request.get("inputs_sha256")
+        or inputs.get("source_sha256") != source_hash()
+        or inputs.get("configuration") != request.get("configuration")
+        or inputs.get("androidworld_revision") != request.get("androidworld_revision")
+    ):
         raise ValueError("Worker inputs differ from the parent's frozen source/configuration.")
     fields = ("case_id", "task", "trial", "variant", "seed", "params", "params_sha256", "phase")
-    if not any(all(row.get(field) == request["row"].get(field) for field in fields) for row in inputs.get("rows", [])):
+    if not any(
+        all(row.get(field) == request["row"].get(field) for field in fields) for row in inputs.get("rows", [])
+    ):
         raise ValueError("Worker case is not part of the parent's frozen inputs.")
 
 
@@ -231,14 +298,22 @@ def run_worker(request_path):
     try:
         import numpy as np
         from android_world.env import env_launcher
+
         from .android_env import AndroidWorldEnvironment
+
         # Revalidate identity in the child before task data can change.
         require_emulator(request["adb"], request["console_port"], request["avd_name"])
         task_types = installed_tasks([row["task"]], request["androidworld_revision"])
         policy = policy_for(config, row["variant"])
         require_provider_configuration(policy)
-        env = monitor.call("connect_environment", 180, env_launcher.load_and_setup_env,
-                           console_port=request["console_port"], emulator_setup=False, adb_path=request["adb"])
+        env = monitor.call(
+            "connect_environment",
+            180,
+            env_launcher.load_and_setup_env,
+            console_port=request["console_port"],
+            emulator_setup=False,
+            adb_path=request["adb"],
+        )
         random.seed(row["seed"])
         np.random.seed(row["seed"])
         task = task_types[row["task"]](copy.deepcopy(row["params"]))
@@ -247,29 +322,55 @@ def run_worker(request_path):
         monitor.call("initialize_task", 180, task.initialize_task, env)
         row["goal"] = str(task.goal)
         recorder = Recorder(request["adb"], request["serial"], run_dir, request["avd_directory"])
-        atomic_json(run_dir / "recording_state.json", {"output_path": str(recorder.output_path),
-                    "file_name": recorder.file_name, "avd_directory": str(recorder.avd_directory),
-                    "started": False})
+        atomic_json(
+            run_dir / "recording_state.json",
+            {
+                "output_path": str(recorder.output_path),
+                "file_name": recorder.file_name,
+                "avd_directory": str(recorder.avd_directory),
+                "started": False,
+            },
+        )
         monitor.call("recorder_start", 30, recorder.start)
-        atomic_json(run_dir / "recording_state.json", {"output_path": str(recorder.output_path),
-                    "file_name": recorder.file_name, "avd_directory": str(recorder.avd_directory),
-                    "started": True})
-        wrapped = MonitoredEnvironment(AndroidWorldEnvironment(env, task), monitor,
-                                       observe_seconds=config["observe_seconds"],
-                                       execute_seconds=config["execute_seconds"])
+        atomic_json(
+            run_dir / "recording_state.json",
+            {
+                "output_path": str(recorder.output_path),
+                "file_name": recorder.file_name,
+                "avd_directory": str(recorder.avd_directory),
+                "started": True,
+            },
+        )
+        wrapped = MonitoredEnvironment(
+            AndroidWorldEnvironment(env, task),
+            monitor,
+            observe_seconds=config["observe_seconds"],
+            execute_seconds=config["execute_seconds"],
+        )
         # The client timeout fires first; the watchdog margin turns a slow provider into an agent error.
-        monitored_policy = MonitoredPolicy(policy, monitor,
-                                           config["request_timeout"] + config["request_margin_seconds"])
+        monitored_policy = MonitoredPolicy(
+            policy, monitor, config["request_timeout"] + config["request_margin_seconds"]
+        )
         row["agent_time_budget_seconds"] = agent_time_budget(config)
-        agent = GuiAgent(wrapped, monitored_policy, run_dir, max_steps=config["max_steps"],
-                         max_model_requests=config["max_model_requests"], max_ui_actions=config["max_ui_actions"],
-                         max_episode_seconds=row["agent_time_budget_seconds"])
+        agent = GuiAgent(
+            wrapped,
+            monitored_policy,
+            run_dir,
+            max_steps=config["max_steps"],
+            max_model_requests=config["max_model_requests"],
+            max_ui_actions=config["max_ui_actions"],
+            max_episode_seconds=row["agent_time_budget_seconds"],
+        )
         row["status"] = "running"
         atomic_json(run_dir / "result.json", row)
         monitor.call("policy_start", config["policy_seconds"], lambda: None)
         result = evaluate_episode(agent, str(task.goal))
-        row.update(result, status="evaluated" if result["verifier_score"] is not None else "error_unverified",
-                   trace="trace.jsonl", failure_analysis="pending_manual_review")
+        row.update(
+            result,
+            status="evaluated" if result["verifier_score"] is not None else "error_unverified",
+            trace="trace.jsonl",
+            failure_analysis="pending_manual_review",
+        )
         # Record terminal view even when the final action hit the step limit.
         try:
             terminal = wrapped.observe()
@@ -286,10 +387,16 @@ def run_worker(request_path):
             try:
                 row["recording"] = monitor.call("recorder_stop", 30, recorder.stop)
             except Exception as exc:
-                row["recording"] = {"present": False, "error_type": type(exc).__name__, "visual_review": "incomplete"}
+                row["recording"] = {
+                    "present": False,
+                    "error_type": type(exc).__name__,
+                    "visual_review": "incomplete",
+                }
         else:
             row["recording"] = {"present": False, "visual_review": "unavailable"}
-        row["recorder_stop_confirmed"] = not (recorder and recorder.start_attempted) or recorder.stop_acknowledged
+        row["recorder_stop_confirmed"] = (
+            not (recorder and recorder.start_attempted) or recorder.stop_acknowledged
+        )
         # Save score/video even if teardown subsequently hangs.
         atomic_json(run_dir / "result.json", row)
         if task is not None and getattr(task, "initialized", False):
@@ -322,15 +429,37 @@ def worker_environment():
 def write_collection(out, metadata, rows):
     metadata.update(collection_state(rows))
     atomic_json(out / "results.json", {"metadata": metadata, "rows": rows})
-    write_csv(out / "results.csv", [{key: row.get(key) for key in (
-        "attempt_id", "case_id", "variant", "task", "trial", "seed", "status",
-        "verifier_score", "verifier_success", "agent_claimed_complete", "steps",
-        "real_model_calls", "cleanup_status")} for row in rows])
+    write_csv(
+        out / "results.csv",
+        [
+            {
+                key: row.get(key)
+                for key in (
+                    "attempt_id",
+                    "case_id",
+                    "variant",
+                    "task",
+                    "trial",
+                    "seed",
+                    "status",
+                    "verifier_score",
+                    "verifier_success",
+                    "agent_claimed_complete",
+                    "steps",
+                    "real_model_calls",
+                    "cleanup_status",
+                )
+            }
+            for row in rows
+        ],
+    )
 
 
 def execute(args, rows):
     if not args.emulator_only or not args.allow_task_data_reset:
-        raise RuntimeError("run requires --emulator-only and --allow-task-data-reset for the named disposable AVD.")
+        raise RuntimeError(
+            "run requires --emulator-only and --allow-task-data-reset for the named disposable AVD."
+        )
     if args.phase == "final" and not args.manifest:
         raise ValueError("Final execution requires --manifest with materialized frozen inputs.")
     config = execution_config(args)
@@ -347,40 +476,72 @@ def execute(args, rows):
     out.mkdir(parents=True, exist_ok=False)
     frozen = freeze_document(args, rows)
     atomic_json(out / "inputs.json", frozen)
-    metadata = {"mode": "ANDROIDWORLD_LIVE", "started_utc": datetime.now(timezone.utc).isoformat(),
-                "configuration": config, "code_sha256": source_hash(),
-                "androidworld_revision": args.androidworld_revision, "serial": serial,
-                "avd_name": args.avd_name, "python": sys.version, "preflight": preflight,
-                "environment": platform, "environment_sha256": canonical_hash(platform),
-                "inputs_sha256": canonical_hash(frozen), "deliverables_complete": False,
-                "delivery_review": "pending: full videos, scores, traces and failure analysis"}
+    metadata = {
+        "mode": "ANDROIDWORLD_LIVE",
+        "started_utc": datetime.now(UTC).isoformat(),
+        "configuration": config,
+        "code_sha256": source_hash(),
+        "androidworld_revision": args.androidworld_revision,
+        "serial": serial,
+        "avd_name": args.avd_name,
+        "python": sys.version,
+        "preflight": preflight,
+        "environment": platform,
+        "environment_sha256": canonical_hash(platform),
+        "inputs_sha256": canonical_hash(frozen),
+        "deliverables_complete": False,
+        "delivery_review": "pending: full videos, scores, traces and failure analysis",
+    }
     if args.manifest:
         metadata["source_manifest_path"] = str(Path(args.manifest).resolve())
         metadata["source_manifest_sha256"] = rows[0]["source_manifest_sha256"]
     write_collection(out, metadata, rows)
     lock = ExclusiveEmulatorLock(serial, args.lock_dir).acquire()
     try:
-        for index, row in enumerate(rows):
+        for row in rows:
             attempt_id = uuid.uuid4().hex
             run_dir = out / "attempts" / attempt_id
             run_dir.mkdir(parents=True, exist_ok=False)
             row.update(attempt_id=attempt_id, status="started", run_directory=str(run_dir.relative_to(out)))
             row["source_manifest_sha256"] = metadata.get("source_manifest_sha256")
-            append_event(out / "attempts.jsonl", {"event": "started", "attempt_id": attempt_id,
-                         "case_id": row["case_id"], "variant": row["variant"],
-                         "utc": datetime.now(timezone.utc).isoformat()})
-            request = {"attempt_id": attempt_id, "row": row, "configuration": config,
-                       "run_dir": str(run_dir), "adb": adb, "serial": serial,
-                       "avd_directory": str(avd_directory), "avd_name": args.avd_name,
-                       "console_port": args.console_port, "androidworld_revision": args.androidworld_revision}
-            request.update(lock_path=str(lock.path), lock_token=lock.token,
-                           inputs_sha256=metadata["inputs_sha256"], emulator_only=True, allow_task_data_reset=True)
+            append_event(
+                out / "attempts.jsonl",
+                {
+                    "event": "started",
+                    "attempt_id": attempt_id,
+                    "case_id": row["case_id"],
+                    "variant": row["variant"],
+                    "utc": datetime.now(UTC).isoformat(),
+                },
+            )
+            request = {
+                "attempt_id": attempt_id,
+                "row": row,
+                "configuration": config,
+                "run_dir": str(run_dir),
+                "adb": adb,
+                "serial": serial,
+                "avd_directory": str(avd_directory),
+                "avd_name": args.avd_name,
+                "console_port": args.console_port,
+                "androidworld_revision": args.androidworld_revision,
+            }
+            request.update(
+                lock_path=str(lock.path),
+                lock_token=lock.token,
+                inputs_sha256=metadata["inputs_sha256"],
+                emulator_only=True,
+                allow_task_data_reset=True,
+            )
             atomic_json(run_dir / "request.json", request)
             write_collection(out, metadata, rows)
-            watchdog = supervise([sys.executable, "-B", "-m", "gui_agent",
-                                  "_worker", str(run_dir / "request.json")], run_dir,
-                                 attempt_seconds=args.attempt_seconds, policy_seconds=args.policy_seconds,
-                                 env=worker_environment())
+            watchdog = supervise(
+                [sys.executable, "-B", "-m", "gui_agent", "_worker", str(run_dir / "request.json")],
+                run_dir,
+                attempt_seconds=args.attempt_seconds,
+                policy_seconds=args.policy_seconds,
+                env=worker_environment(),
+            )
             result_path = run_dir / "result.json"
             result = json.loads(result_path.read_text(encoding="utf-8")) if result_path.is_file() else {}
             row.update(result, watchdog=watchdog)
@@ -393,15 +554,28 @@ def execute(args, rows):
                     row["status"] = "aborted"
                 if not (row.get("recording") or {}).get("present"):
                     row["recording"] = recover_recording(adb, serial, run_dir, avd_directory)
-            unsafe = (interrupted or row.get("cleanup_status") not in {"complete", "not_needed"}
-                      or row.get("close_error_type") or row.get("recorder_stop_confirmed") is not True)
+            unsafe = (
+                interrupted
+                or row.get("cleanup_status") not in {"complete", "not_needed"}
+                or row.get("close_error_type")
+                or row.get("recorder_stop_confirmed") is not True
+            )
             atomic_json(result_path, row)
-            append_event(out / "attempts.jsonl", {"event": "finished", "attempt_id": attempt_id,
-                         "status": row["status"], "verifier_score": row.get("verifier_score"),
-                         "utc": datetime.now(timezone.utc).isoformat()})
+            append_event(
+                out / "attempts.jsonl",
+                {
+                    "event": "finished",
+                    "attempt_id": attempt_id,
+                    "status": row["status"],
+                    "verifier_score": row.get("verifier_score"),
+                    "utc": datetime.now(UTC).isoformat(),
+                },
+            )
             write_collection(out, metadata, rows)
             if unsafe:
-                lock.quarantine("Interrupted worker or unconfirmed teardown; inspect recorded attempt before reuse.")
+                lock.quarantine(
+                    "Interrupted worker or unconfirmed teardown; inspect recorded attempt before reuse."
+                )
                 metadata["quarantined_lock"] = str(lock.path)
                 break
             if not (row.get("recording") or {}).get("present"):
@@ -422,5 +596,3 @@ def execute(args, rows):
     print("Recording files collected:", metadata["recordings_collected"])
     print("Full playback review and failure analysis remain pending.")
     return {"metadata": metadata, "rows": rows}
-
-

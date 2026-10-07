@@ -1,19 +1,19 @@
 """Offline checks for the shared GUI runtime and Android action boundary."""
+
 import json
-from pathlib import Path
 import sys
 import tempfile
 import types
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-from gui_agent.agent import (ActionOutcomeUnknown, GuiAgent, Observation, evaluate_episode,
-                  validate_action)
+from gui_agent.agent import ActionOutcomeUnknown, GuiAgent, Observation, evaluate_episode, validate_action
 from gui_agent.android_env import AndroidWorldEnvironment
-from gui_agent.providers import ProviderResponseError
 from gui_agent.policy import ModelPolicy
+from gui_agent.providers import ProviderResponseError
 
 
 class Environment:
@@ -21,8 +21,9 @@ class Environment:
         self.value, self.score, self.actions, self.verifications = "first", score, [], 0
 
     def observe(self):
-        return Observation([{"text": self.value, "editable": True, "enabled": True,
-                             "resource_id": "value"}], 100, 100)
+        return Observation(
+            [{"text": self.value, "editable": True, "enabled": True, "resource_id": "value"}], 100, 100
+        )
 
     def execute(self, action):
         self.actions.append(action)
@@ -51,28 +52,38 @@ class RuntimeTests(unittest.TestCase):
     def test_both_model_variants_receive_identical_observation_history(self):
         seen = {}
         for variant in ("baseline", "evidence_state"):
+
             class Backend:
                 name, model = "fixture", "fixture-model"
+                kind = variant
+
                 def complete(self, messages, schema, image, metadata):
                     context = json.loads(messages[1]["content"])
                     if context["recent_actions"]:
-                        seen[variant] = context["recent_actions"]
+                        seen[self.kind] = context["recent_actions"]
                     action = {key: None for key in schema["properties"]}
                     action["action_type"] = "wait"
-                    if variant == "evidence_state":
+                    if self.kind == "evidence_state":
                         action["evidence_state"] = {
                             "observation_id": context["observation_id"],
-                            "observed_element_indices": [0], "reason": "Visible value",
+                            "observed_element_indices": [0],
+                            "reason": "Visible value",
                             "expected_postcondition": "Screen remains available",
-                            "previous_postcondition": "unknown" if context.get("previous_evidence") else "not_applicable",
-                            "previous_postcondition_reason": "Fixture assessment"}
+                            "previous_postcondition": "unknown"
+                            if context.get("previous_evidence")
+                            else "not_applicable",
+                            "previous_postcondition_reason": "Fixture assessment",
+                        }
                     metadata["request_count"] = 1
                     metadata["actual_model"] = self.model
                     return json.dumps(action)
+
             with tempfile.TemporaryDirectory(dir=ROOT / "tests") as tmp:
                 env = Environment()
-                result = evaluate_episode(GuiAgent(env, ModelPolicy(Backend(), variant=variant,
-                                                       images=False), tmp, max_steps=2), "goal")
+                result = evaluate_episode(
+                    GuiAgent(env, ModelPolicy(Backend(), variant=variant, images=False), tmp, max_steps=2),
+                    "goal",
+                )
                 self.assertEqual(result["errors"], 0)
                 self.assertEqual(result["ui_actions"], 2)
         self.assertEqual(seen["baseline"], seen["evidence_state"])
@@ -82,8 +93,12 @@ class RuntimeTests(unittest.TestCase):
         for variant in ("baseline", "evidence_state"):
             with self.subTest(variant=variant), tempfile.TemporaryDirectory(dir=ROOT / "tests") as tmp:
                 env = Environment()
-                policy = SequencePolicy([{"action_type": "input_text", "index": 0, "text": "second"},
-                                         {"action_type": "status", "goal_status": "complete"}])
+                policy = SequencePolicy(
+                    [
+                        {"action_type": "input_text", "index": 0, "text": "second"},
+                        {"action_type": "status", "goal_status": "complete"},
+                    ]
+                )
                 result = evaluate_episode(GuiAgent(env, policy, tmp), "goal")
                 self.assertTrue(result["agent_claimed_complete"])
                 previous = policy.history[1][0]
@@ -95,10 +110,18 @@ class RuntimeTests(unittest.TestCase):
     def test_provider_error_retains_response_metadata_and_physical_count(self):
         class BadPolicy:
             real_model = True
+
             def decide(self, *args):
-                raise ProviderResponseError("malformed", {"raw_output": "{bad",
-                     "usage": {"input_tokens": 4}, "actual_model": "actual",
-                     "request_count": 1})
+                raise ProviderResponseError(
+                    "malformed",
+                    {
+                        "raw_output": "{bad",
+                        "usage": {"input_tokens": 4},
+                        "actual_model": "actual",
+                        "request_count": 1,
+                    },
+                )
+
         with tempfile.TemporaryDirectory(dir=ROOT / "tests") as tmp:
             env = Environment()
             result = evaluate_episode(GuiAgent(env, BadPolicy(), tmp, max_errors=1), "goal")
@@ -109,8 +132,12 @@ class RuntimeTests(unittest.TestCase):
 
     def test_verifier_is_independent_of_claim_and_preserves_partial_or_unknown(self):
         complete = [{"action_type": "status", "goal_status": "complete"}]
-        for score, expected in ((0.5, False), (1, True), (float("nan"), None),
-                                (RuntimeError("unavailable"), None)):
+        for score, expected in (
+            (0.5, False),
+            (1, True),
+            (float("nan"), None),
+            (RuntimeError("unavailable"), None),
+        ):
             with self.subTest(score=score), tempfile.TemporaryDirectory(dir=ROOT / "tests") as tmp:
                 env = Environment(score)
                 result = evaluate_episode(GuiAgent(env, SequencePolicy(complete), tmp), "goal")
@@ -122,11 +149,15 @@ class RuntimeTests(unittest.TestCase):
     def test_model_ui_and_time_budgets_stop_without_replay(self):
         class Model:
             real_model = True
+
             def decide(self, *args):
                 return {"action_type": "wait"}, {"request_count": 1}
-        for limits, reason in (({"max_model_requests": 1}, "model_request_budget"),
-                               ({"max_ui_actions": 1}, "ui_action_budget"),
-                               ({"max_episode_seconds": 0.000001}, "episode_time_budget")):
+
+        for limits, reason in (
+            ({"max_model_requests": 1}, "model_request_budget"),
+            ({"max_ui_actions": 1}, "ui_action_budget"),
+            ({"max_episode_seconds": 0.000001}, "episode_time_budget"),
+        ):
             with self.subTest(reason=reason), tempfile.TemporaryDirectory(dir=ROOT / "tests") as tmp:
                 env = Environment()
                 result = evaluate_episode(GuiAgent(env, Model(), tmp, **limits), "goal")
@@ -138,6 +169,7 @@ class RuntimeTests(unittest.TestCase):
             def execute(self, action):
                 self.actions.append(action)
                 raise ActionOutcomeUnknown("unknown")
+
         with tempfile.TemporaryDirectory(dir=ROOT / "tests") as tmp:
             env = Unknown()
             policy = SequencePolicy([{"action_type": "wait"}, {"action_type": "wait"}])
@@ -149,16 +181,23 @@ class RuntimeTests(unittest.TestCase):
             self.assertEqual(len(trace["post_unknown_observation_id"]), 64)
 
     def test_action_bounds_and_types(self):
-        observation = Observation([{"text": "Name", "editable": True, "enabled": True},
-                                   {"text": "Save", "clickable": True, "enabled": True},
-                                   {"text": "Read-only label", "enabled": True}])
-        for action in [{"action_type": "click", "index": -1}, {"action_type": "click", "index": True},
-                       {"action_type": "click", "x": 1080, "y": 0},
-                       {"action_type": "input_text", "index": 2, "text": "bad"},
-                       {"action_type": "open_app", "app_name": "Bank"},
-                       {"action_type": "click", "index": 1, "x": 2},
-                       {"action_type": "status", "goal_status": "complete", "unexpected": True},
-                       {"action_type": "remember_number", "index": 0, "slot": 1}]:
+        observation = Observation(
+            [
+                {"text": "Name", "editable": True, "enabled": True},
+                {"text": "Save", "clickable": True, "enabled": True},
+                {"text": "Read-only label", "enabled": True},
+            ]
+        )
+        for action in [
+            {"action_type": "click", "index": -1},
+            {"action_type": "click", "index": True},
+            {"action_type": "click", "x": 1080, "y": 0},
+            {"action_type": "input_text", "index": 2, "text": "bad"},
+            {"action_type": "open_app", "app_name": "Bank"},
+            {"action_type": "click", "index": 1, "x": 2},
+            {"action_type": "status", "goal_status": "complete", "unexpected": True},
+            {"action_type": "remember_number", "index": 0, "slot": 1},
+        ]:
             with self.subTest(action=action), self.assertRaises(ValueError):
                 validate_action(action, observation)
 
@@ -194,26 +233,36 @@ class AdapterTests(unittest.TestCase):
         class Pixels:
             def __init__(self, data, shape=(100, 100, 3)):
                 self.data, self.shape = data, shape
+
             def tobytes(self):
                 return self.data
+
         class Image:
             width, height = 100, 100
+
             def convert(self, mode):
                 return self
+
             def save(self, stream, format):
                 stream.write(b"image")
+
         class Native:
             def __init__(self):
                 self.pixels, self.actions = Pixels(b"original"), []
+
             def get_state(self, **kwargs):
                 return types.SimpleNamespace(ui_elements=[], pixels=self.pixels)
+
             def execute_action(self, action):
                 self.actions.append(action)
+
         native = Native()
         adapter = AndroidWorldEnvironment(native, None)
-        modules = {"android_world": types.ModuleType("android_world"),
-                   "android_world.env": types.ModuleType("android_world.env"),
-                   "android_world.env.json_action": types.ModuleType("json_action")}
+        modules = {
+            "android_world": types.ModuleType("android_world"),
+            "android_world.env": types.ModuleType("android_world.env"),
+            "android_world.env.json_action": types.ModuleType("json_action"),
+        }
         modules["android_world.env.json_action"].JSONAction = lambda **kwargs: kwargs
         # Fake Pillow too: the offline suite must not need any third-party package.
         pil, pil_image = types.ModuleType("PIL"), types.ModuleType("PIL.Image")

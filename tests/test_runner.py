@@ -1,21 +1,21 @@
 """Runner contracts using disposable files and fake Android classes only."""
+
 import copy
 import hashlib
-from contextlib import ExitStack
 import json
 import os
-from pathlib import Path
 import sys
 import tempfile
-from types import SimpleNamespace
 import unittest
+from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-from gui_agent import cli, device, runner
-from gui_agent.tasks import TASKS, make_plan, resolve_tasks
+from gui_agent import cli, runner
 from gui_agent.agent import Observation
+from gui_agent.tasks import TASKS, make_plan, resolve_tasks
 
 
 class RunnerTests(unittest.TestCase):
@@ -43,8 +43,10 @@ class RunnerTests(unittest.TestCase):
         self.assertLessEqual(abs(firsts.count("baseline") - firsts.count("evidence_state")), 1)
         # A task's order does not depend on which other tasks were selected.
         subset = make_plan(tasks=TASKS[1])
-        self.assertEqual([(r["trial"], r["variant"]) for r in subset],
-                         [(r["trial"], r["variant"]) for r in rows if r["task"] == TASKS[1]])
+        self.assertEqual(
+            [(r["trial"], r["variant"]) for r in subset],
+            [(r["trial"], r["variant"]) for r in rows if r["task"] == TASKS[1]],
+        )
 
     def test_missing_video_is_not_complete_evidence(self):
         report = runner.collection_state([{"status": "evaluated", "recording": {"present": False}}])
@@ -55,9 +57,11 @@ class RunnerTests(unittest.TestCase):
     def test_source_hash_covers_every_runtime_module(self):
         before = runner.source_hash()
         original = Path.read_bytes
+
         def modified(path):
             contents = original(path)
             return contents + b"\n# simulated change" if path.name == "agent.py" else contents
+
         with patch.object(Path, "read_bytes", modified):
             self.assertNotEqual(runner.source_hash(), before)
 
@@ -73,19 +77,42 @@ class RunnerTests(unittest.TestCase):
             self.assertEqual(pair[0]["variant"], "baseline" if trial % 2 else "evidence_state")
 
     def test_unknown_duplicate_empty_and_boolean_selectors_rejected(self):
-        for kw in ({"tasks": "BrowserMultiply"}, {"tasks": "ContactsAddContact,ContactsAddContact"},
-                   {"tasks": ""}, {"trials": "0"}, {"trials": [True]},
-                   {"trials": "1,1"}, {"variants": "base"}):
+        for kw in (
+            {"tasks": "BrowserMultiply"},
+            {"tasks": "ContactsAddContact,ContactsAddContact"},
+            {"tasks": ""},
+            {"trials": "0"},
+            {"trials": [True]},
+            {"trials": "1,1"},
+            {"variants": "base"},
+        ):
             with self.subTest(kw=kw), self.assertRaises(ValueError):
                 make_plan(**kw)
 
     def test_plan_no_network_no_android_and_bad_selector_no_output(self):
-        with self.temp() as tmp, patch.object(runner, "execute", side_effect=AssertionError), \
-                patch.object(runner, "installed_tasks", side_effect=AssertionError), \
-                patch("gui_agent.providers._open_no_redirect", side_effect=AssertionError):
+        with (
+            self.temp() as tmp,
+            patch.object(runner, "execute", side_effect=AssertionError),
+            patch.object(runner, "installed_tasks", side_effect=AssertionError),
+            patch("gui_agent.providers._open_no_redirect", side_effect=AssertionError),
+        ):
             target = Path(tmp) / "plan.json"
-            self.assertEqual(cli.main(["plan", "--tasks", TASKS[0], "--trials", "1",
-                                         "--variants", "baseline", "--plan-output", str(target)]), 0)
+            self.assertEqual(
+                cli.main(
+                    [
+                        "plan",
+                        "--tasks",
+                        TASKS[0],
+                        "--trials",
+                        "1",
+                        "--variants",
+                        "baseline",
+                        "--plan-output",
+                        str(target),
+                    ]
+                ),
+                0,
+            )
             self.assertEqual(len(json.loads(target.read_text())["rows"]), 1)
             absent = Path(tmp) / "absent.json"
             self.assertEqual(cli.main(["plan", "--tasks", "Unknown", "--plan-output", str(absent)]), 1)
@@ -100,7 +127,9 @@ class RunnerTests(unittest.TestCase):
     def test_materialize_generates_once_per_case_and_copies_between_variants(self):
         count = []
         task = SimpleNamespace(generate_random_params=lambda: count.append(1) or {"text": "same"})
-        with patch.dict(sys.modules, {"numpy": SimpleNamespace(random=SimpleNamespace(seed=lambda seed: None))}):
+        with patch.dict(
+            sys.modules, {"numpy": SimpleNamespace(random=SimpleNamespace(seed=lambda seed: None))}
+        ):
             rows = runner.materialize(make_plan(tasks=[TASKS[0]], trials=[1]), {TASKS[0]: task})
         self.assertEqual(len(count), 1)
         self.assertEqual(rows[0]["params_sha256"], rows[1]["params_sha256"])
@@ -111,7 +140,9 @@ class RunnerTests(unittest.TestCase):
         args = self.args("plan", "--phase", "final", "--androidworld-revision", "a" * 40)
         rows = make_plan(tasks=[TASKS[0]], trials=[1])
         for row in rows:
-            row.update(params={"name": "Synthetic"}, params_sha256=runner.canonical_hash({"name": "Synthetic"}))
+            row.update(
+                params={"name": "Synthetic"}, params_sha256=runner.canonical_hash({"name": "Synthetic"})
+            )
         document = runner.freeze_document(args, rows)
         with self.temp() as tmp:
             path = Path(tmp) / "frozen.json"
@@ -120,10 +151,14 @@ class RunnerTests(unittest.TestCase):
             self.assertEqual(len(runner.read_manifest(path, args, rows)), 2)
             for mutation in ("source", "params", "duplicate", "results"):
                 altered = copy.deepcopy(document)
-                if mutation == "source": altered["source_sha256"] = "different"
-                if mutation == "params": altered["rows"][0]["params"]["name"] = "Changed"
-                if mutation == "duplicate": altered["rows"].append(copy.deepcopy(altered["rows"][0]))
-                if mutation == "results": altered["rows"][0]["verifier_score"] = 1
+                if mutation == "source":
+                    altered["source_sha256"] = "different"
+                if mutation == "params":
+                    altered["rows"][0]["params"]["name"] = "Changed"
+                if mutation == "duplicate":
+                    altered["rows"].append(copy.deepcopy(altered["rows"][0]))
+                if mutation == "results":
+                    altered["rows"][0]["verifier_score"] = 1
                 runner.atomic_json(path, altered)
                 args.manifest_sha256 = hashlib.sha256(path.read_bytes()).hexdigest()
                 with self.subTest(mutation=mutation), self.assertRaises(ValueError):
@@ -131,77 +166,123 @@ class RunnerTests(unittest.TestCase):
 
     def test_execution_guard_and_missing_credential_precede_android(self):
         rows = make_plan(tasks=[TASKS[0]], trials=[1], variants=["baseline"], phase="development")
-        with patch.object(runner, "installed_tasks", side_effect=AssertionError), \
-                patch.dict("os.environ", {}, clear=True):
-            with self.assertRaises(RuntimeError): runner.execute(self.args("run"), rows)
+        with (
+            patch.object(runner, "installed_tasks", side_effect=AssertionError),
+            patch.dict("os.environ", {}, clear=True),
+        ):
+            with self.assertRaises(RuntimeError):
+                runner.execute(self.args("run"), rows)
             with self.assertRaises(ValueError):
                 runner.execute(self.args("run", "--emulator-only", "--allow-task-data-reset"), rows)
 
-    def worker_fixture(self, tmp, recorder_starts=True, initialization_fails=False, cleanup_fails=False, recorder_stops=True):
+    def worker_fixture(
+        self, tmp, recorder_starts=True, initialization_fails=False, cleanup_fails=False, recorder_stops=True
+    ):
         events = []
-        env = SimpleNamespace(reset=lambda **kwargs: events.append("reset"), close=lambda: events.append("close"))
+        env = SimpleNamespace(
+            reset=lambda **kwargs: events.append("reset"), close=lambda: events.append("close")
+        )
+
         class Task:
             app_names = ("contacts",)
             initialized = False
             goal = "Synthetic contact goal"
-            def __init__(self, params): pass
+
+            def __init__(self, params):
+                pass
+
             def initialize_task(self, environment):
                 events.append("initialize")
-                if initialization_fails: raise RuntimeError("fixture initialization failure")
+                if initialization_fails:
+                    raise RuntimeError("fixture initialization failure")
                 self.initialized = True
+
             def tear_down(self, environment):
                 events.append("cleanup")
-                if cleanup_fails: raise RuntimeError("fixture cleanup failure")
+                if cleanup_fails:
+                    raise RuntimeError("fixture cleanup failure")
                 self.initialized = False
+
         class Adapter:
-            def __init__(self, environment, task): pass
+            def __init__(self, environment, task):
+                pass
+
             def observe(self):
                 events.append("observe")
                 return Observation([], image_bytes=b"fixture-only-not-a-real-image")
+
             def verify(self):
                 events.append("verify")
                 return 0.5
+
             def execute(self, action):
                 events.append("action")
                 return {}
+
         class Policy:
-            def preflight(self): return {"api_key_configured": True, "inference_tested": False}
+            def preflight(self):
+                return {"api_key_configured": True, "inference_tested": False}
+
             def decide(self, *args):
                 events.append("model")
                 return {"action_type": "status", "goal_status": "complete"}, {"request_count": 1}
+
         class Recorder:
             def __init__(self, adb, serial, run_dir, avd_directory):
                 self.started = False
                 self.start_attempted, self.stop_acknowledged = False, False
                 self.output_path = Path(run_dir) / "fixture.webm"
                 self.file_name, self.avd_directory = "fixture.webm", avd_directory
+
             def start(self):
                 events.append("record_start")
                 self.start_attempted = True
-                if not recorder_starts: raise RuntimeError("fixture recording failure")
+                if not recorder_starts:
+                    raise RuntimeError("fixture recording failure")
                 self.started = True
+
             def stop(self):
                 events.append("record_stop")
                 self.stop_acknowledged = recorder_stops
-                return {"present": self.started and recorder_stops, "visual_review": "pending", "fixture": True}
+                return {
+                    "present": self.started and recorder_stops,
+                    "visual_review": "pending",
+                    "fixture": True,
+                }
+
         args = self.args("plan")
         row = make_plan(tasks=[TASKS[0]], trials=[1], variants=["baseline"], phase="development")[0]
         row["params"] = {"synthetic": True}
-        request = {"run_dir": tmp, "row": row, "configuration": runner.execution_config(args),
-                   "attempt_id": "test-attempt", "adb": "fake", "serial": "emulator-5554",
-                   "console_port": 5554, "avd_name": "DisposableFixture", "avd_directory": tmp,
-                   "androidworld_revision": "a" * 40}
+        request = {
+            "run_dir": tmp,
+            "row": row,
+            "configuration": runner.execution_config(args),
+            "attempt_id": "test-attempt",
+            "adb": "fake",
+            "serial": "emulator-5554",
+            "console_port": 5554,
+            "avd_name": "DisposableFixture",
+            "avd_directory": tmp,
+            "androidworld_revision": "a" * 40,
+        }
         request_path = Path(tmp) / "request.json"
         runner.atomic_json(request_path, request)
-        modules = {"numpy": SimpleNamespace(random=SimpleNamespace(seed=lambda seed: None)),
-                   "android_world": SimpleNamespace(),
-                   "android_world.env": SimpleNamespace(env_launcher=SimpleNamespace(load_and_setup_env=lambda **kwargs: env)),
-                   "gui_agent.android_env": SimpleNamespace(AndroidWorldEnvironment=Adapter)}
-        with patch.dict(sys.modules, modules), patch.object(runner, "require_emulator"), \
-                patch.object(runner, "verify_worker_authority"), \
-                patch.object(runner, "installed_tasks", return_value={TASKS[0]: Task}), \
-                patch.object(runner, "policy_for", return_value=Policy()), \
-                patch.object(runner, "Recorder", Recorder):
+        modules = {
+            "numpy": SimpleNamespace(random=SimpleNamespace(seed=lambda seed: None)),
+            "android_world": SimpleNamespace(),
+            "android_world.env": SimpleNamespace(
+                env_launcher=SimpleNamespace(load_and_setup_env=lambda **kwargs: env)
+            ),
+            "gui_agent.android_env": SimpleNamespace(AndroidWorldEnvironment=Adapter),
+        }
+        with (
+            patch.dict(sys.modules, modules),
+            patch.object(runner, "require_emulator"),
+            patch.object(runner, "verify_worker_authority"),
+            patch.object(runner, "installed_tasks", return_value={TASKS[0]: Task}),
+            patch.object(runner, "policy_for", return_value=Policy()),
+            patch.object(runner, "Recorder", Recorder),
+        ):
             code = runner.run_worker(request_path)
         return code, json.loads((Path(tmp) / "result.json").read_text()), events
 
@@ -234,37 +315,65 @@ class RunnerTests(unittest.TestCase):
             self.assertIn("close", events)
 
     def parent_fixture(self, tmp, *, interrupted=False, missing_video=False, scored=True):
-        args = self.args("run", "--emulator-only", "--allow-task-data-reset",
-                         "--avd-name", "DisposableFixture", "--androidworld-revision", "a" * 40,
-                         "--output-dir", str(Path(tmp) / "results"), "--lock-dir", str(Path(tmp) / "locks"))
+        args = self.args(
+            "run",
+            "--emulator-only",
+            "--allow-task-data-reset",
+            "--avd-name",
+            "DisposableFixture",
+            "--androidworld-revision",
+            "a" * 40,
+            "--output-dir",
+            str(Path(tmp) / "results"),
+            "--lock-dir",
+            str(Path(tmp) / "locks"),
+        )
         rows = make_plan(tasks=[TASKS[0]], trials=[1], phase="development")
         for row in rows:
             row.update(params={"synthetic": True}, params_sha256=runner.canonical_hash({"synthetic": True}))
         calls = []
+
         def fake_supervisor(command, run_dir, **kwargs):
             request = json.loads((run_dir / "request.json").read_text())
             calls.append(dict(request, _command=command, _env=kwargs.get("env")))
             if scored:
-                result = dict(request["row"], status="evaluated", verifier_score=0.5,
-                              verifier_success=False, agent_claimed_complete=True,
-                              cleanup_status="complete", recorder_stop_confirmed=True,
-                              recording={"present": not missing_video})
+                result = dict(
+                    request["row"],
+                    status="evaluated",
+                    verifier_score=0.5,
+                    verifier_success=False,
+                    agent_claimed_complete=True,
+                    cleanup_status="complete",
+                    recorder_stop_confirmed=True,
+                    recording={"present": not missing_video},
+                )
             else:  # Killed mid-episode: the worker never reached the verifier.
                 result = dict(request["row"], status="running", recording={"present": not missing_video})
             runner.atomic_json(run_dir / "result.json", result)
-            return {"exitcode": -1 if interrupted else 0, "timed_out": interrupted,
-                    "phase": "cleanup", "stop_reason": "phase_timeout" if interrupted else "completed"}
+            return {
+                "exitcode": -1 if interrupted else 0,
+                "timed_out": interrupted,
+                "phase": "cleanup",
+                "stop_reason": "phase_timeout" if interrupted else "completed",
+            }
+
         policy = SimpleNamespace(preflight=lambda: {"api_key_configured": True})
-        with patch.object(runner, "policy_for", return_value=policy), \
-                patch.object(runner, "installed_tasks", return_value={}), \
-                patch.object(runner, "materialize", return_value=rows), \
-                patch.object(runner, "find_adb", return_value="fake"), \
-                patch.object(runner, "require_emulator", return_value="emulator-5554"), \
-                patch.object(runner, "find_avd_directory", return_value=Path(tmp)), \
-                patch.object(runner, "environment_metadata", return_value={"fixture": True}), \
-                patch.object(runner.subprocess, "run", return_value=SimpleNamespace(returncode=0, stdout="start stop")), \
-                patch.object(runner, "supervise", side_effect=fake_supervisor), \
-                patch.object(runner, "recover_recording", side_effect=AssertionError("Do not replace intact video")):
+        with (
+            patch.object(runner, "policy_for", return_value=policy),
+            patch.object(runner, "installed_tasks", return_value={}),
+            patch.object(runner, "materialize", return_value=rows),
+            patch.object(runner, "find_adb", return_value="fake"),
+            patch.object(runner, "require_emulator", return_value="emulator-5554"),
+            patch.object(runner, "find_avd_directory", return_value=Path(tmp)),
+            patch.object(runner, "environment_metadata", return_value={"fixture": True}),
+            patch.object(
+                runner.subprocess, "run", return_value=SimpleNamespace(returncode=0, stdout="start stop")
+            ),
+            patch.object(runner, "supervise", side_effect=fake_supervisor),
+            patch.object(
+                runner, "recover_recording", side_effect=AssertionError("Do not replace intact video")
+            ),
+        ):
             result = runner.execute(args, rows)
         return result, calls
 
@@ -283,7 +392,9 @@ class RunnerTests(unittest.TestCase):
             self.assertNotEqual(calls[0]["attempt_id"], calls[1]["attempt_id"])
             collection = next((Path(tmp) / "results").iterdir())
             events = [json.loads(line) for line in (collection / "attempts.jsonl").read_text().splitlines()]
-            self.assertEqual([event["event"] for event in events], ["started", "finished", "started", "finished"])
+            self.assertEqual(
+                [event["event"] for event in events], ["started", "finished", "started", "finished"]
+            )
             self.assertFalse(list((Path(tmp) / "locks").glob("*.lock")))
             self.assertTrue(result["metadata"]["benchmark_evaluated"])
             self.assertFalse(result["metadata"]["deliverables_complete"])
@@ -313,16 +424,32 @@ class RunnerTests(unittest.TestCase):
     def test_cli_rejects_policy_budget_shorter_than_one_worst_case_step(self):
         with self.temp() as tmp:
             target = Path(tmp) / "plan.json"
-            code = cli.main(["plan", "--tasks", TASKS[0], "--trials", "1", "--variants", "baseline",
-                                "--policy-seconds", "100", "--request-timeout", "90",
-                                "--plan-output", str(target)])
+            code = cli.main(
+                [
+                    "plan",
+                    "--tasks",
+                    TASKS[0],
+                    "--trials",
+                    "1",
+                    "--variants",
+                    "baseline",
+                    "--policy-seconds",
+                    "100",
+                    "--request-timeout",
+                    "90",
+                    "--plan-output",
+                    str(target),
+                ]
+            )
             self.assertEqual(code, 1)
             self.assertFalse(target.exists())
 
     def test_phase_deadlines_are_frozen_configuration(self):
         config = runner.execution_config(self.args("plan"))
-        self.assertEqual((config["observe_seconds"], config["execute_seconds"],
-                          config["request_margin_seconds"]), (10.0, 15.0, 15.0))
+        self.assertEqual(
+            (config["observe_seconds"], config["execute_seconds"], config["request_margin_seconds"]),
+            (10.0, 15.0, 15.0),
+        )
         calls = []
 
         class Monitor:
@@ -383,13 +510,26 @@ class RunnerTests(unittest.TestCase):
             rows[0].update(params={"fake": 1}, params_sha256=runner.canonical_hash({"fake": 1}))
             inputs = runner.freeze_document(args, rows)
             runner.atomic_json(root / "inputs.json", inputs)
-            lock = {"state": "active", "owner_token": "fixture-token", "pid": os.getppid(), "serial": "emulator-5554"}
+            lock = {
+                "state": "active",
+                "owner_token": "fixture-token",
+                "pid": os.getppid(),
+                "serial": "emulator-5554",
+            }
             lock_path = root / "fixture.lock"
             runner.atomic_json(lock_path, lock)
-            request = {"run_dir": str(run_dir), "row": rows[0], "configuration": runner.execution_config(args),
-                       "inputs_sha256": runner.canonical_hash(inputs), "lock_path": str(lock_path),
-                       "lock_token": "fixture-token", "serial": "emulator-5554",
-                       "androidworld_revision": "a" * 40, "emulator_only": True, "allow_task_data_reset": True}
+            request = {
+                "run_dir": str(run_dir),
+                "row": rows[0],
+                "configuration": runner.execution_config(args),
+                "inputs_sha256": runner.canonical_hash(inputs),
+                "lock_path": str(lock_path),
+                "lock_token": "fixture-token",
+                "serial": "emulator-5554",
+                "androidworld_revision": "a" * 40,
+                "emulator_only": True,
+                "allow_task_data_reset": True,
+            }
             runner.verify_worker_authority(request)
             for field, value in (("state", "quarantined"), ("owner_token", "different"), ("pid", -1)):
                 runner.atomic_json(lock_path, dict(lock, **{field: value}))
@@ -413,24 +553,50 @@ class WatchdogIntegrationTests(unittest.TestCase):
             config.update(overrides)
             row = make_plan(tasks=[TASKS[0]], trials=[1], variants=["baseline"], phase="development")[0]
             row["params"] = {"synthetic": True}
-            request = {"run_dir": str(run_dir), "row": row, "configuration": config,
-                       "attempt_id": "watchdog-test", "adb": "fake", "serial": "emulator-5554",
-                       "console_port": 5554, "avd_name": "DisposableFixture",
-                       "avd_directory": str(run_dir), "androidworld_revision": "a" * 40}
+            request = {
+                "run_dir": str(run_dir),
+                "row": row,
+                "configuration": config,
+                "attempt_id": "watchdog-test",
+                "adb": "fake",
+                "serial": "emulator-5554",
+                "console_port": 5554,
+                "avd_name": "DisposableFixture",
+                "avd_directory": str(run_dir),
+                "androidworld_revision": "a" * 40,
+            }
             request_path = run_dir / "request.json"
             runner.atomic_json(request_path, request)
             watchdog = runner.supervise(
-                [sys.executable, "-B", str(self.CHILD), str(ROOT / "src"), str(request_path),
-                 behavior, str(step_seconds)],
-                run_dir, attempt_seconds=attempt_seconds, policy_seconds=config["policy_seconds"])
+                [
+                    sys.executable,
+                    "-B",
+                    str(self.CHILD),
+                    str(ROOT / "src"),
+                    str(request_path),
+                    behavior,
+                    str(step_seconds),
+                ],
+                run_dir,
+                attempt_seconds=attempt_seconds,
+                policy_seconds=config["policy_seconds"],
+            )
             result = json.loads((run_dir / "result.json").read_text(encoding="utf-8"))
         return watchdog, result
 
     def test_slow_episode_stops_gracefully_before_watchdog_and_is_scored(self):
         watchdog, result = self.run_child(
-            {"policy_seconds": 3.0, "request_timeout": 0.4, "observe_seconds": 0.3,
-             "execute_seconds": 0.3, "request_margin_seconds": 0.3},
-            "slow_ok", 0.25, attempt_seconds=10.0)
+            {
+                "policy_seconds": 3.0,
+                "request_timeout": 0.4,
+                "observe_seconds": 0.3,
+                "execute_seconds": 0.3,
+                "request_margin_seconds": 0.3,
+            },
+            "slow_ok",
+            0.25,
+            attempt_seconds=10.0,
+        )
         self.assertEqual(watchdog["stop_reason"], "completed", watchdog)
         self.assertEqual(result["stop_reason"], "episode_time_budget")
         self.assertEqual(result["status"], "evaluated")
@@ -438,9 +604,17 @@ class WatchdogIntegrationTests(unittest.TestCase):
 
     def test_provider_timeout_is_an_agent_error_not_an_abort(self):
         watchdog, result = self.run_child(
-            {"policy_seconds": 5.0, "request_timeout": 0.3, "observe_seconds": 0.3,
-             "execute_seconds": 0.3, "request_margin_seconds": 0.4},
-            "timeout_error", 0.45, attempt_seconds=12.0)
+            {
+                "policy_seconds": 5.0,
+                "request_timeout": 0.3,
+                "observe_seconds": 0.3,
+                "execute_seconds": 0.3,
+                "request_margin_seconds": 0.4,
+            },
+            "timeout_error",
+            0.45,
+            attempt_seconds=12.0,
+        )
         self.assertEqual(watchdog["stop_reason"], "completed", watchdog)
         self.assertEqual(result["stop_reason"], "error_budget")
         self.assertEqual(result["errors"], 3)

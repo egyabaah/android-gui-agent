@@ -1,19 +1,23 @@
 """Host-side Android device helpers: adb, AVD identity and console screen recording."""
+
 import json
 import os
-from pathlib import Path
 import re
 import shutil
 import subprocess
 import time
 import uuid
+from pathlib import Path
 
 
 def find_adb(explicit=None):
-    candidates = [explicit, shutil.which("adb"),
-                  str(Path.home()/"AppData/Local/Android/Sdk/platform-tools/adb.exe"),
-                  str(Path.home()/"Android/Sdk/platform-tools/adb"),
-                  str(Path.home()/"Library/Android/sdk/platform-tools/adb")]
+    candidates = [
+        explicit,
+        shutil.which("adb"),
+        str(Path.home() / "AppData/Local/Android/Sdk/platform-tools/adb.exe"),
+        str(Path.home() / "Android/Sdk/platform-tools/adb"),
+        str(Path.home() / "Library/Android/sdk/platform-tools/adb"),
+    ]
     for path in candidates:
         if path and Path(path).is_file():
             return str(Path(path).resolve())
@@ -29,8 +33,9 @@ def require_emulator(adb, console_port, expected_avd):
     check = subprocess.run([adb, "-s", serial, "get-state"], capture_output=True, text=True, timeout=10)
     if check.returncode or check.stdout.strip() != "device":
         raise RuntimeError(f"Emulator {serial} is not available.")
-    identity = subprocess.run([adb, "-s", serial, "emu", "avd", "name"],
-                              capture_output=True, text=True, timeout=10)
+    identity = subprocess.run(
+        [adb, "-s", serial, "emu", "avd", "name"], capture_output=True, text=True, timeout=10
+    )
     lines = [line.strip() for line in identity.stdout.splitlines() if line.strip() and line.strip() != "OK"]
     if identity.returncode or lines != [expected_avd]:
         raise RuntimeError("The connected AVD name does not match --avd-name; its apps were not touched.")
@@ -39,7 +44,7 @@ def require_emulator(adb, console_port, expected_avd):
 
 def find_avd_directory(avd_name, explicit=None):
     """Read the AVD path the SDK declares; never changes configuration or snapshots."""
-    avd_root = Path(os.environ.get("ANDROID_AVD_HOME", str(Path.home()/".android/avd")))
+    avd_root = Path(os.environ.get("ANDROID_AVD_HOME", str(Path.home() / ".android/avd")))
     candidate = Path(explicit) if explicit else avd_root / (avd_name + ".avd")
     descriptor = avd_root / (avd_name + ".ini")
     if not explicit and descriptor.is_file():
@@ -59,6 +64,7 @@ class Recorder:
     Needs an emulator whose console supports `emu screenrecord`. The video stays
     where the emulator wrote it and is copied into the run; playback is reviewed by hand.
     """
+
     def __init__(self, adb, serial, run_dir, avd_directory=None):
         if not re.fullmatch(r"emulator-\d+", serial):
             raise ValueError("Physical devices are not allowed.")
@@ -71,9 +77,12 @@ class Recorder:
 
     def command(self, operation):
         options = ["--time-limit", "14400"] if operation == "start" else []
-        result = subprocess.run([self.adb, "-s", self.serial, "emu", "screenrecord", operation,
-                                 *options, str(self.output_path)],
-                                capture_output=True, text=True, timeout=15)
+        result = subprocess.run(
+            [self.adb, "-s", self.serial, "emu", "screenrecord", operation, *options, str(self.output_path)],
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
         with (self.run_dir / "recording_command.log").open("a", encoding="utf-8") as handle:
             handle.write(operation + "\n" + result.stdout + result.stderr + "\n")
         ok = result.returncode == 0 and "OK" in result.stdout.splitlines() and "KO:" not in result.stdout
@@ -92,21 +101,32 @@ class Recorder:
     def stop(self):
         if not self.start_attempted:
             return {"present": False, "start_attempted": False, "stop_acknowledged": None}
-        elapsed = time.monotonic()-self.start_time
+        elapsed = time.monotonic() - self.start_time
         ok, result = self.command("stop")
         self.stop_acknowledged = ok
         # Recent emulators write absolute targets directly; older ones may use console_out.
-        source = self.output_path if self.output_path.is_file() else self.avd_directory / "console_out" / self.file_name
+        source = (
+            self.output_path
+            if self.output_path.is_file()
+            else self.avd_directory / "console_out" / self.file_name
+        )
         local = self.run_dir / "recording.webm"
         if ok and source.is_file():
             shutil.copyfile(source, local)
         present = ok and local.is_file() and local.stat().st_size > 0
-        return {"present": present, "file": local.name if present else None,
-                "source_preserved": str(source), "run_seconds": elapsed,
-                "backend": "emulator_console_webm", "start_attempted": self.start_attempted,
-                "start_acknowledged": self.started, "stop_acknowledged": ok,
-                "full_episode_visually_verified": None, "visual_review": "pending",
-                "error": (result.stdout + result.stderr).strip() if not present else None}
+        return {
+            "present": present,
+            "file": local.name if present else None,
+            "source_preserved": str(source),
+            "run_seconds": elapsed,
+            "backend": "emulator_console_webm",
+            "start_attempted": self.start_attempted,
+            "start_acknowledged": self.started,
+            "stop_acknowledged": ok,
+            "full_episode_visually_verified": None,
+            "visual_review": "pending",
+            "error": (result.stdout + result.stderr).strip() if not present else None,
+        }
 
 
 def recover_recording(adb, serial, run_dir, avd_directory):
@@ -124,19 +144,25 @@ def recover_recording(adb, serial, run_dir, avd_directory):
         recovered = recorder.stop()
     except Exception as exc:
         recovered = {"present": False, "error_type": type(exc).__name__}
-    recovered.update(visual_review="incomplete", full_episode_visually_verified=False,
-                     recovered_after_interruption=True, run_seconds=None)
+    recovered.update(
+        visual_review="incomplete",
+        full_episode_visually_verified=False,
+        recovered_after_interruption=True,
+        run_seconds=None,
+    )
     return recovered
 
 
 def environment_metadata(adb, serial):
     """Readonly metadata for the verified disposable AVD; no personal device access."""
-    commands = {"build_fingerprint": ["shell", "getprop", "ro.build.fingerprint"],
-                "locale": ["shell", "getprop", "persist.sys.locale"],
-                "timezone": ["shell", "getprop", "persist.sys.timezone"],
-                "display_size": ["shell", "wm", "size"],
-                "display_density": ["shell", "wm", "density"],
-                "package_versions": ["shell", "pm", "list", "packages", "--show-versioncode"]}
+    commands = {
+        "build_fingerprint": ["shell", "getprop", "ro.build.fingerprint"],
+        "locale": ["shell", "getprop", "persist.sys.locale"],
+        "timezone": ["shell", "getprop", "persist.sys.timezone"],
+        "display_size": ["shell", "wm", "size"],
+        "display_density": ["shell", "wm", "density"],
+        "package_versions": ["shell", "pm", "list", "packages", "--show-versioncode"],
+    }
     metadata = {}
     for key, command in commands.items():
         result = subprocess.run([adb, "-s", serial, *command], capture_output=True, text=True, timeout=10)
@@ -147,7 +173,13 @@ def environment_metadata(adb, serial):
 
 
 def require_console_recording(adb, serial):
-    support = subprocess.run([adb, "-s", serial, "emu", "help", "screenrecord"],
-                             capture_output=True, text=True, timeout=10)
-    if support.returncode or "start" not in support.stdout or "stop" not in support.stdout or "KO:" in support.stdout:
+    support = subprocess.run(
+        [adb, "-s", serial, "emu", "help", "screenrecord"], capture_output=True, text=True, timeout=10
+    )
+    if (
+        support.returncode
+        or "start" not in support.stdout
+        or "stop" not in support.stdout
+        or "KO:" in support.stdout
+    ):
         raise RuntimeError("Emulator console recording is unavailable; no task was initialized.")
