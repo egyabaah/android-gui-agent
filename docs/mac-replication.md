@@ -107,10 +107,11 @@ covered by the checklist. The other five gated composite episodes cited the name
 title and the extension from the new-file dialog, and ended in the SMS app. This one cited the full name from Markor's file
 list, the only screen that shows `name.ext` in one element, so it went back to Markor, and the
 episode ended in the wrong app. AndroidWorld's SMS check reads the foreground app
-(`in_correct_app` in `sms_validators.py`), which the gate does not know about. Two ways to close
-it, neither built yet: tell the model to finish in the app where the task ends and cite earlier
-screens rather than navigate back; or refuse `complete` when the foreground app is not the last
-app the goal names.
+(`in_correct_app` in `sms_validators.py`), which the gate did not check then. Both ways to close
+it were built after this replication, on the same branch: the evidence
+instruction now asks the model to finish in the app where the task ends and to cite earlier
+screens rather than navigate back, and the gate refuses `complete` when the app in front is not
+the last app the goal names. The replication's numbers come from the code before that change.
 
 ### First run (animations on)
 

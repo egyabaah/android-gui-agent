@@ -338,6 +338,119 @@ class GoalValueTests(unittest.TestCase):
         self.assertEqual(completion_gate_problems(goal, checklist, trace, []), [])
 
 
+class FinalAppTests(unittest.TestCase):
+    """The goal's last named app must be in front when `complete` is claimed."""
+
+    def test_the_last_app_the_goal_names(self):
+        from gui_agent.agent import goal_final_app
+
+        self.assertEqual(goal_final_app(COMPOSITE_GOAL), "Simple SMS Messenger")
+        self.assertEqual(
+            goal_final_app("Create a new note in Markor named a1.md with the text: Hi."), "Markor"
+        )
+        self.assertIsNone(
+            goal_final_app("Create a new contact for Emilia Wang. Their number is +18570839347.")
+        )
+
+    def test_the_prompt_says_where_to_claim_complete(self):
+        from gui_agent.policy import EVIDENCE_INSTRUCTION, SYSTEM
+
+        self.assertIn("the last app the goal names", EVIDENCE_INSTRUCTION)
+        self.assertNotIn("the last app the goal names", SYSTEM)  # baseline's prompt is unchanged
+
+    def test_complete_is_refused_from_another_app(self):
+        # Series-3 composite 201 (Mac, 8 Oct 2026): sent the SMS, went back to Markor, claimed done there.
+        trace = [
+            {"step": 4, "observation": {"elements": [{"text": "fine_monkey_edited"}, {"text": ".md"}]}},
+            {
+                "step": 9,
+                "observation": {"elements": [{"text": "Better late than never.."}, {"text": "+13934735714"}]},
+            },
+            {"step": 10, "observation": {"elements": []}, "foreground_package": "net.gsantner.markor"},
+        ]
+        checklist = [
+            item("Name", "fine_monkey_edited", 4, 0),
+            item("Extension", ".md", 4, 1),
+            item("Text", "Better late than never..", 9, 0),
+            item("Phone", "+13934735714", 9, 1),
+        ]
+        goal = COMPOSITE_GOAL
+        (problem,) = completion_gate_problems(goal, checklist, trace, [])
+        self.assertIn("Simple SMS Messenger", problem)
+        self.assertIn("Markor is in front", problem)
+        trace[-1]["foreground_package"] = "com.simplemobiletools.smsmessenger"
+        self.assertEqual(completion_gate_problems(goal, checklist, trace, []), [])
+
+    def test_an_episode_claimed_from_the_wrong_app_is_refused(self):
+        class InMarkor(Screens):
+            def observe(self):
+                observation = super().observe()
+                observation.foreground_package = "net.gsantner.markor"
+                return observation
+
+        def claim(context):
+            checklist = [
+                item("Name", "fine_monkey_edited", 1, 0),
+                item("Extension", ".md", 1, 1),
+                item("Text", "Better late than never..", 1, 2),
+                item("Phone", "+13934735714", 1, 3),
+            ]
+            previous = "unknown" if context["previous_evidence"] else "not_applicable"
+            return {
+                "action_type": "complete",
+                "evidence_state": evidence(context, previous=previous, checklist=checklist, indices=[]),
+            }
+
+        backend = ScriptedBackend([claim])
+        texts = ["fine_monkey_edited", ".md", "Better late than never..", "+13934735714"]
+        with tempfile.TemporaryDirectory(dir=TEST_TMP) as tmp:
+            agent = GuiAgent(
+                InMarkor(texts),
+                ModelPolicy(backend, variant="evidence_state", images=False),
+                tmp,
+                completion_gate=True,
+            )
+            agent.step(COMPOSITE_GOAL)
+        record = agent.trace[0]
+        self.assertEqual(record["foreground_package"], "net.gsantner.markor")
+        self.assertEqual(record["status"], "completion_refused")
+        self.assertIn("Simple SMS Messenger", record["result"]["reasons"][0])
+
+    def test_the_foreground_app_lookup_fails_soft(self):
+        import types
+        from unittest.mock import patch
+
+        from gui_agent.android_env import AndroidWorldEnvironment
+
+        adapter = AndroidWorldEnvironment(types.SimpleNamespace(controller="c"), None)
+        for behaviour in (
+            lambda *a, **k: (None, None),
+            lambda *a, **k: (_ for _ in ()).throw(RuntimeError("adb")),
+        ):
+            adb_utils = types.ModuleType("android_world.env.adb_utils")
+            adb_utils.get_current_activity = behaviour
+            adb_utils.extract_package_name = lambda activity: activity.split("/")[0]
+            aw_env = types.ModuleType("android_world.env")
+            aw_env.adb_utils = adb_utils
+            aw = types.ModuleType("android_world")
+            aw.env = aw_env
+            modules = {
+                "android_world": aw,
+                "android_world.env": aw_env,
+                "android_world.env.adb_utils": adb_utils,
+            }
+            with patch.dict(sys.modules, modules):
+                self.assertIsNone(adapter._foreground_package())
+
+    def test_no_check_without_a_known_foreground_app_or_a_named_app(self):
+        trace = [{"step": 1, "observation": {"elements": [{"text": "+18570839347"}]}}]
+        goal = "Create a new contact for Emilia Wang. Their number is +18570839347."
+        checklist = [item("Phone", "+18570839347", 1, 0)]
+        self.assertEqual(completion_gate_problems(goal, checklist, trace, []), [])
+        trace[0]["foreground_package"] = "com.google.android.contacts"
+        self.assertEqual(completion_gate_problems(goal, checklist, trace, []), [])
+
+
 class GateEpisodeTests(unittest.TestCase):
     def test_a_refused_complete_continues_the_episode_and_tells_the_model_why(self):
         def wrong(context):

@@ -184,6 +184,18 @@ Android view ID, unique on both screens) with other content, the citation is ref
 dialog screen from before the extension was overwritten cannot vouch for it. The view IDs are
 kept in the trace (`element_ids`), never in what the model sees. Other requirements are still the model's choice.
 
+`complete` must also be claimed from the app the goal names last (`goal_final_app`), when the
+trace knows the app in front (`foreground_package`, recorded beside the observation; the model
+sees it only in a refusal): Simple SMS Messenger for the composite task, Markor for
+`MarkorCreateNote`. AndroidWorld's note check does not need Markor in front, so a Markor claim
+made from elsewhere, the launcher say, is refused even if the note is saved; after 2 refusals the
+claim stands. In the Mac replication one episode
+sent its SMS, went back to Markor to show the full file name for its checklist and claimed done
+there; AndroidWorld's SMS check needs Simple SMS Messenger in front. The evidence instruction
+also asks the model to cite screens already seen instead of navigating back. This rule came after
+the replication and is not part of its results. A goal that names no app (Contacts) gets no
+constraint.
+
 A refusal is not an error: its reasons become the step's result, which the
 model sees in the next history entry. After 2 refusals the next claim stands and is recorded as
 `completion_gate: "overridden"`. The result row keeps `completion_gate` and

@@ -23,9 +23,9 @@ class Observation:
 
     `elements` are the dicts built by android_env.serialize_elements; the model names one by its list
     index. `image_bytes` is not part of as_dict(): it is saved with the trace and, when images are on,
-    sent to the model. `element_ids` (one Android view ID or None per element) is not part of as_dict()
-    either: the trace keeps it for the completion gate, and the model never sees it, so its input is
-    the same as up to v1.3.1.
+    sent to the model. `element_ids` (one Android view ID or None per element) and `foreground_package`
+    (the app in front) are not part of as_dict() either: the trace keeps them for the completion gate,
+    and the model never sees them, so its input is the same as up to v1.3.1.
     """
 
     elements: list[dict]
@@ -35,6 +35,7 @@ class Observation:
     image_bytes: bytes | None = None
     image_format: str = "png"
     element_ids: list | None = None
+    foreground_package: str | None = None
 
     def as_dict(self):
         return {"elements": self.elements, "width": self.width, "height": self.height, "screen": self.screen}
@@ -119,6 +120,19 @@ def goal_values(goal):
     ]
     found.sort(key=goal.index)
     return list(dict.fromkeys(found))
+
+
+def goal_final_app(goal):
+    """The project app the goal names last (by its full name, any case), or None if it names none.
+
+    For "Create a note in Markor … via SMS using Simple SMS Messenger" that is Simple SMS Messenger: the
+    task ends there, and AndroidWorld's SMS check requires that app in front. A goal that names no app
+    ("Create a new contact for …") gets no constraint.
+    """
+    found = [
+        (m.start(), name) for name in APP_NAMES for m in re.finditer(rf"\b{re.escape(name)}\b", goal, re.I)
+    ]
+    return max(found)[1] if found else None
 
 
 def _digits(text):
@@ -273,6 +287,7 @@ def completion_gate_problems(goal, checklist, trace, open_issues):
     name and its extension with the dot, since Markor shows them in separate elements. Evidence must be
     current: a cited editable field (by view ID) that a later screen shows with other content is
     refused (_later_change).
+    The app the goal names last (goal_final_app) must also be in front, when the trace records it.
     Known limits: other requirements are chosen by the model, so one it leaves out is not checked, and
     an item with `required_value: null` (a fact without a value, e.g. "SMS sent") is checked only for a
     valid citation. A goal that names a file only to read it would still demand it in the checklist.
@@ -326,6 +341,16 @@ def completion_gate_problems(goal, checklist, trace, open_issues):
                 "Add an item with it and the element that shows it; a file name may also be two items, its "
                 "name and its extension with the dot."
             )
+    # Finish where the task ends. Series-3 composite 201 (Mac, 8 Oct 2026) sent the SMS, went back to Markor
+    # for evidence and claimed done there; AndroidWorld's SMS check needs Simple SMS Messenger in front.
+    final_app = goal_final_app(goal)
+    in_front = (trace[-1] if trace else {}).get("foreground_package")
+    if final_app and in_front and in_front != APP_PACKAGES[final_app]:
+        shown = next((name for name, package in APP_PACKAGES.items() if package == in_front), in_front)
+        problems.append(
+            f"The task ends in {final_app}, but {shown} is in front. Return to {final_app} and claim "
+            "complete there; cite screens already seen instead of navigating back for evidence."
+        )
     return problems
 
 
@@ -336,6 +361,12 @@ class ActionOutcomeUnknown(RuntimeError):
 # The only apps the agent may open. The prompt and the response schema in policy.py
 # import this tuple, so the model is told exactly what the validator accepts.
 APP_NAMES = ("Contacts", "Markor", "Simple SMS Messenger")
+# Their Android packages, for the completion gate's check of the app in front.
+APP_PACKAGES = {
+    "Contacts": "com.google.android.contacts",
+    "Markor": "net.gsantner.markor",
+    "Simple SMS Messenger": "com.simplemobiletools.smsmessenger",
+}
 
 # The subset of AndroidWorld's JSONAction the agent may send: action_type -> (allowed, required fields).
 # The sets are exactly the fields the model may send. Anything else (for example clear_text) is added
@@ -494,6 +525,8 @@ class GuiAgent:
             record["observation"] = observation.as_dict()
             if observation.element_ids is not None:
                 record["element_ids"] = observation.element_ids
+            if observation.foreground_package is not None:
+                record["foreground_package"] = observation.foreground_package
             record["observation_id"] = observation_id(observation)
             record["observation_text"] = observation_text(observation)
             if observation.image_bytes:

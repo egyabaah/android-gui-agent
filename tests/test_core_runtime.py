@@ -453,14 +453,30 @@ class AdapterTests(unittest.TestCase):
         unnamed.resource_name, unnamed.resource_id = None, None
         pixels = types.SimpleNamespace(tobytes=lambda: b"px", shape=(100, 100, 3))
         native = types.SimpleNamespace(
-            get_state=lambda **kwargs: types.SimpleNamespace(ui_elements=[named, unnamed], pixels=pixels)
+            get_state=lambda **kwargs: types.SimpleNamespace(ui_elements=[named, unnamed], pixels=pixels),
+            controller="controller",
         )
+        # AndroidWorld's adb helpers, faked: the foreground activity of Markor's editor.
+        adb_utils = types.ModuleType("android_world.env.adb_utils")
+        adb_utils.get_current_activity = lambda controller, **kw: (
+            "net.gsantner.markor/.activity.DocumentActivity",
+            None,
+        )
+        adb_utils.extract_package_name = lambda activity: activity.split("/")[0]
+        aw_env = types.ModuleType("android_world.env")
+        aw_env.adb_utils = adb_utils
+        aw = types.ModuleType("android_world")
+        aw.env = aw_env
         pil, pil_image = types.ModuleType("PIL"), types.ModuleType("PIL.Image")
         pil_image.fromarray = lambda pixels: Image()
         pil.Image = pil_image
-        with patch.dict(sys.modules, {"PIL": pil, "PIL.Image": pil_image}):
+        modules = {"PIL": pil, "PIL.Image": pil_image, "android_world": aw, "android_world.env": aw_env}
+        modules["android_world.env.adb_utils"] = adb_utils
+        with patch.dict(sys.modules, modules):
             observation = AndroidWorldEnvironment(native, None).observe()
         self.assertEqual(observation.element_ids, ["net.gsantner.markor:id/ext", None])
+        self.assertEqual(observation.foreground_package, "net.gsantner.markor")
+        self.assertNotIn("foreground_package", observation.as_dict())
         self.assertNotIn("element_ids", observation.as_dict())
         self.assertNotIn("net.gsantner.markor:id/ext", json.dumps(observation.as_dict()))
 

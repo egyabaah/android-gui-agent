@@ -86,7 +86,20 @@ class AndroidWorldEnvironment:
             stream.getvalue(),
             "png",
             element_ids=element_ids,
+            foreground_package=self._foreground_package(),
         )
+
+    def _foreground_package(self):
+        """The package of the app in front, for the completion gate; None if adb cannot tell."""
+        try:
+            from android_world.env import adb_utils
+
+            # 2 s, not adb_utils' default 10 s: the whole observation has a 10 s phase deadline, and
+            # get_state above may already use 6 of it.
+            activity, _ = adb_utils.get_current_activity(self.env.controller, timeout_sec=2)
+            return adb_utils.extract_package_name(activity) if activity else None
+        except Exception:  # A missing answer only skips the gate's app check; it must not fail the step.
+            return None
 
     def execute(self, action):
         """Send one validated action to the emulator; the result only says that it was submitted.
