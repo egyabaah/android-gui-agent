@@ -534,9 +534,7 @@ class ProviderTests(unittest.TestCase):
                         yield from nodes(child)
 
         for evidence in (False, True):
-            schema = action_schema(
-                evidence_state=evidence, current_observation_id="obs" if evidence else None
-            )
+            schema = action_schema(evidence_state=evidence)
             with self.subTest(evidence_state=evidence):
                 self.assertEqual([n for n in nodes(schema) if isinstance(n.get("type"), list)], [])
                 self.assertEqual(

@@ -83,6 +83,10 @@ be served from a provider's cache.
 | OpenAI, OpenRouter, Gemini, DeepSeek | on their own, for a repeated prompt prefix | nothing |
 | vLLM, LM Studio, Ollama | the server reuses a repeated prefix if it is set up to | nothing |
 
+The action schema is the same on every step for the same reason: a schema that changes with each
+request voids the cache. (Up to v1.1.0 the `evidence_state` schema pinned the current
+`observation_id`; the policy now checks the cited ID itself.)
+
 Every step records `cached_input_tokens` in its trace metadata: the prompt tokens the provider
 says came from its cache, under one name for all providers (None when it does not say, as
 Ollama). Cost in `scripts/episode_pages.py` still prices every input token at the full list

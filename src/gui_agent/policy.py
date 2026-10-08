@@ -143,10 +143,13 @@ def _valid_checklist_item(item):
     )
 
 
-def action_schema(*, evidence_state=False, current_observation_id=None):
+def action_schema(*, evidence_state=False):
     """The strict JSON schema of one model answer: every field required, the unused ones nullable.
 
-    evidence_state adds the evidence register, whose observation_id is pinned to the current observation.
+    evidence_state adds the evidence register. The schema is the same on every step: up to v1.1.0 it pinned
+    the register's observation_id to the current observation, which changed it per step and so voided the
+    provider's prompt cache on every request (seen live on 8 Oct 2026: cache writes, no reads).
+    normalize_action rejects a register that cites another observation instead.
     """
     action_types = [
         "click",
@@ -170,10 +173,8 @@ def action_schema(*, evidence_state=False, current_observation_id=None):
         "progress_note": _nullable({"type": "string"}),
     }
     if evidence_state:
-        if not current_observation_id:
-            raise ValueError("Evidence-state schema requires an observation ID.")
         evidence_properties = {
-            "observation_id": {"type": "string", "enum": [current_observation_id]},
+            "observation_id": {"type": "string"},
             "observed_element_indices": {"type": "array", "items": {"type": "integer"}},
             "reason": {"type": "string"},
             "expected_postcondition": {"type": "string"},
@@ -241,11 +242,7 @@ def normalize_action(
     if not isinstance(parsed, dict):
         raise ValueError("Model action must be a JSON object.")
     current_id = observation_id(observation)
-    expected = set(
-        action_schema(
-            evidence_state=evidence_state, current_observation_id=current_id if evidence_state else None
-        )["properties"]
-    )
+    expected = set(action_schema(evidence_state=evidence_state)["properties"])
     # Schema-enforcing providers always send every field; prompt-mode replies may omit nulls or add notes.
     extra = sorted(set(parsed) - expected)
     parsed = {key: parsed.get(key) for key in expected}
@@ -378,9 +375,7 @@ class ModelPolicy:
         if not history:
             self.previous_evidence = None
         current_id = observation_id(observation)
-        schema = action_schema(
-            evidence_state=evidence_variant, current_observation_id=current_id if evidence_variant else None
-        )
+        schema = action_schema(evidence_state=evidence_variant)
         status = status or {}
         # Open issues come from the evidence register, so baseline's list stays empty; the key is there for
         # both variants, like previous_evidence, so both see the same context shape.

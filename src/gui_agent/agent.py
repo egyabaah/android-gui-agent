@@ -9,6 +9,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -82,14 +83,39 @@ def observation_text(observation):
 
 
 ELEMENT_TEXT_FIELDS = ("text", "description", "hint")
+# A value made only of a leading +, digits and phone punctuation (spaces, dashes, brackets), with at least
+# PHONE_MIN_DIGITS digits. Apps display such numbers formatted: Contacts shows "+18570839347" as
+# "+1 857-083-9347".
+PHONE_LIKE = re.compile(r"\+?[\d\s()\-]*\d[\d\s()\-]*")
+PHONE_MIN_DIGITS = 7
+# One run of a number on screen: digits joined only by phone punctuation. A dot, comma, colon or word ends
+# the run, so "$345.67" holds the runs "345" and "67", never "34567".
+NUMBER_RUN = re.compile(r"\+?\d[\d\s()\-]*\d|\d")
+
+
+def _digits(text):
+    """Only the digits of `text`: "+1 857-083-9347" -> "18570839347"."""
+    return "".join(ch for ch in text if ch.isdigit())
 
 
 def element_shows(element, value):
-    """Whether one of the element's visible strings (text, description, hint) contains `value` verbatim.
+    """Whether one of the element's visible strings (text, description, hint) shows `value`.
 
-    Each field is checked on its own, so a value cannot match across the boundary of two fields.
+    Each field is checked on its own, so a value cannot match across the boundary of two fields. The match
+    is verbatim, except for a phone-like value (PHONE_LIKE, at least PHONE_MIN_DIGITS digits): its digits
+    must appear within one number run on screen (NUMBER_RUN), whatever the display formatting. A dot, a
+    letter or an underscore is never dropped, so "b98q_clever_catmd" still does not show
+    "b98q_clever_cat.md", and "$345.67" does not show "34567".
     """
-    return any(value in str(element.get(key) or "") for key in ELEMENT_TEXT_FIELDS)
+    digits = _digits(value)
+    phone = PHONE_LIKE.fullmatch(value) is not None and len(digits) >= PHONE_MIN_DIGITS
+    for key in ELEMENT_TEXT_FIELDS:
+        shown = str(element.get(key) or "")
+        if value in shown:
+            return True
+        if phone and any(digits in _digits(run) for run in NUMBER_RUN.findall(shown)):
+            return True
+    return False
 
 
 # The transcript the policy replays is bounded by its size, not by a step count. About 200,000 characters
@@ -174,7 +200,8 @@ def completion_gate_problems(goal, checklist, trace, open_issues):
     Checked in code, never by the model: no issue may be open, the checklist may not be empty, and each
     item must cite an element of an observation in this episode's trace (by step and index). An item
     with a `required_value` must quote that value verbatim from the goal, and the cited element must show
-    it verbatim, so "b98q_clever_catmd" on screen cannot stand in for "b98q_clever_cat.md". The goal is
+    it (element_shows: verbatim, or for a phone number its digits in one number run), so
+    "b98q_clever_catmd" on screen cannot stand in for "b98q_clever_cat.md". The goal is
     the text the agent is given anyway; task parameters and verifier state are never read.
     Known limits: the model chooses the requirements, so an item it leaves out is not checked, and an
     item with `required_value: null` (a fact without a value, e.g. "SMS sent") is checked only for a

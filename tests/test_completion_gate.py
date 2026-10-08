@@ -195,6 +195,32 @@ class GateProblemTests(unittest.TestCase):
         (problem,) = self.check([item("Phrase", "a note", 2, 0)])
         self.assertIn("does not contain", problem)
 
+    def test_a_phone_number_matches_its_formatted_display(self):
+        # Contacts shows +18570839347 as "+1 857-083-9347" (live run, 8 Oct 2026); digits are compared.
+        goal = "Create a new contact for Emilia Wang. Their number is +18570839347."
+        shown = [{"text": "+1 857-083-9347"}, {"text": "+1 857-083-9348"}, {"text": "Mobile: (857) 083-9347"}]
+        trace = [{"step": 7, "observation": {"elements": shown}}]
+        self.assertEqual(completion_gate_problems(goal, [item("Phone", "+18570839347", 7, 0)], trace, []), [])
+        (problem,) = completion_gate_problems(goal, [item("Phone", "+18570839347", 7, 1)], trace, [])
+        self.assertIn("does not contain", problem)
+        # Without the country code the digits are incomplete, so this display is refused.
+        (problem,) = completion_gate_problems(goal, [item("Phone", "+18570839347", 7, 2)], trace, [])
+        self.assertIn("does not contain", problem)
+
+    def test_digits_never_join_across_punctuation_or_words(self):
+        from gui_agent.agent import element_shows
+
+        self.assertFalse(element_shows({"text": "$345.67"}, "34567"))
+        self.assertFalse(element_shows({"text": "Due 2026, 10 tasks, 08:00"}, "2026-10-08"))
+        self.assertFalse(element_shows({"text": "Call 857 083 or 9347"}, "857-083-9347"))
+        self.assertTrue(element_shows({"text": "Call +1 857-083-9347 now"}, "+18570839347"))
+        self.assertFalse(element_shows({"text": "12 34"}, "1234"))  # under 7 digits: verbatim only
+
+    def test_digits_only_matching_never_ignores_a_missing_dot(self):
+        # The file name is not phone-like, so it is still compared character for character.
+        (problem,) = self.check([item("File name", "b98q_clever_cat.md", 1, 0)])
+        self.assertIn("b98q_clever_catmd", problem)
+
     def test_refuses_while_an_issue_is_open(self):
         checklist = [item("Text", "Hello", 1, 1)]
         issue = {"step": 1, "expected": "File created", "observed": "wrong name"}
@@ -369,12 +395,19 @@ class TranscriptHistoryTests(unittest.TestCase):
 class SchemaTests(unittest.TestCase):
     def test_both_variants_may_write_a_progress_note(self):
         for evidence_state in (False, True):
-            schema = action_schema(evidence_state=evidence_state, current_observation_id="id")
+            schema = action_schema(evidence_state=evidence_state)
             self.assertIn("progress_note", schema["properties"])
             self.assertIn("progress_note", schema["required"])
 
+    def test_the_schema_is_the_same_on_every_step(self):
+        # A schema that changed per step (it once pinned the observation_id) invalidates the provider's
+        # prompt cache on every request; the policy checks the cited observation_id instead.
+        self.assertEqual(action_schema(evidence_state=True), action_schema(evidence_state=True))
+        register = action_schema(evidence_state=True)["properties"]["evidence_state"]["properties"]
+        self.assertEqual(register["observation_id"], {"type": "string"})
+
     def test_the_register_holds_resolved_issues_and_a_completion_checklist(self):
-        schema = action_schema(evidence_state=True, current_observation_id="id")
+        schema = action_schema(evidence_state=True)
         register = schema["properties"]["evidence_state"]
         self.assertIn("resolved_issues", register["required"])
         self.assertIn("completion_checklist", register["required"])
@@ -382,7 +415,7 @@ class SchemaTests(unittest.TestCase):
     def test_resolving_an_issue_that_is_not_open_is_rejected(self):
         observation = Observation([{"text": "x", "enabled": True}], 100, 100)
         context = {"observation_id": observation_id(observation)}
-        schema = action_schema(evidence_state=True, current_observation_id="x")
+        schema = action_schema(evidence_state=True)
         action = {key: None for key in schema["properties"]}
         action.update(
             action_type="wait",
@@ -421,7 +454,7 @@ class SchemaTests(unittest.TestCase):
     def test_a_malformed_checklist_is_rejected(self):
         observation = Observation([{"text": "x", "enabled": True}], 100, 100)
         context = {"observation_id": observation_id(observation)}
-        schema = action_schema(evidence_state=True, current_observation_id="x")
+        schema = action_schema(evidence_state=True)
         action = {key: None for key in schema["properties"]}
         broken = {"requirement": "Name", "required_value": "", "step": 1, "element_index": 0}
         register = evidence(context, checklist=[broken], indices=[])
