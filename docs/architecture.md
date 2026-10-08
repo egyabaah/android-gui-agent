@@ -97,6 +97,7 @@ The parent process does the following before and during a run:
 | Phase | Deadline |
 | --- | --- |
 | start-up and task initialization | 180 s |
+| reset Markor's remembered extension (Markor tasks, from series 2 on) | 60 s |
 | observe | 10 s |
 | model request | request timeout + 15 s margin (75 s by default) |
 | execute one action (typing included) | 15 s |

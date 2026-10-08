@@ -42,6 +42,48 @@ def require_emulator(adb, console_port, expected_avd):
     return serial
 
 
+MARKOR = "net.gsantner.markor"
+MARKOR_SETTINGS = f"/data/data/{MARKOR}/shared_prefs/app.xml"  # where Markor keeps the dialog state
+MARKOR_LAST_EXTENSION = "pref_key__new_file_dialog_lastused_extension"
+
+
+def reset_app_settings(adb, serial, task):
+    """Remove app settings that carry one episode's input into the next; return what was removed.
+
+    AndroidWorld resets Markor's files before a task, not its settings, and Markor's new-file
+    dialog pre-fills the extension used last. In v1.0.0 one dotless "txt" leaked into every
+    later Markor episode. Only that key is removed; Markor is stopped first so it rereads it.
+    The file is rewritten in place: a replacement file would carry root's SELinux label,
+    which Markor cannot open.
+    """
+    if not task.startswith("Markor"):
+        return None
+
+    def shell(*command, input=None):
+        return subprocess.run(
+            [adb, "-s", serial, "shell", *command], input=input, capture_output=True, text=True, timeout=15
+        )
+
+    if shell("am", "force-stop", MARKOR).returncode:
+        raise RuntimeError("Cannot stop Markor before resetting its settings; no task was initialized.")
+    settings = shell("su", "0", "cat", MARKOR_SETTINGS)
+    if settings.returncode:
+        if "No such file" in settings.stdout + settings.stderr:
+            return {"app": MARKOR, "setting": MARKOR_LAST_EXTENSION, "previous_value": None, "reset": False}
+        raise RuntimeError("Cannot read Markor's settings; no task was initialized.")
+    found = re.search(
+        rf'^[ \t]*<string name="{MARKOR_LAST_EXTENSION}">([^<]*)</string>[ \t]*\n?', settings.stdout, re.M
+    )
+    if not found:
+        return {"app": MARKOR, "setting": MARKOR_LAST_EXTENSION, "previous_value": None, "reset": False}
+    kept = settings.stdout[: found.start()] + settings.stdout[found.end() :]
+    written = shell("su", "0", "tee", MARKOR_SETTINGS, input=kept)
+    after = shell("su", "0", "cat", MARKOR_SETTINGS)
+    if written.returncode or after.returncode or after.stdout != kept:
+        raise RuntimeError("Markor's remembered extension could not be reset; no task was initialized.")
+    return {"app": MARKOR, "setting": MARKOR_LAST_EXTENSION, "previous_value": found.group(1), "reset": True}
+
+
 def find_avd_directory(avd_name, explicit=None):
     """Read the AVD path the SDK declares; never changes configuration or snapshots."""
     avd_root = Path(os.environ.get("ANDROID_AVD_HOME", str(Path.home() / ".android/avd")))

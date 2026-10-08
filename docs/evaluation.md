@@ -12,12 +12,12 @@ privately and are not redistributed here.
 | --- | --- | --- |
 | One GUI agent exposing `step()` | `src/gui_agent/agent.py` (`GuiAgent.step`) | done |
 | Three tasks covering the three difficulty rows | [tasks](#tasks) | done |
-| Three recorded, evaluated runs per task | 18 final episodes, 6 per task: [results.md](results.md), [episodes](../results/episodes/README.md), videos in the release | done |
+| Three recorded, evaluated runs per task | 18 final episodes, 6 per task: [results.md](results.md), [episodes](../results/episodes/README.md), videos in the release. Series 2: 24 more ([results/series2](../results/series2/README.md)) | done |
 | The exact model is named | Claude Haiku 5.5 (`claude-haiku-5-5`, effort `high`), returned ID checked on every request: [model-card.md](model-card.md) | done |
 | Working implementation and a demo | the code; every episode recorded; demo GIF in the [README](../README.md) | done |
-| A run-log row per run, with failure classes | [results/run-log.md](../results/run-log.md) from `gui-agent report`; classes proposed in [failure-analysis.md](failure-analysis.md) | rows done; human review of the classes pending |
-| At least one genuine failure analysed | [failure-analysis.md](failure-analysis.md): the lost dot and the leftover extension (final), done declared before saving (development) | done |
-| A documented improvement with before/after | Qwen runs 4–5 → 6–7 on identical inputs (the action guide), Contacts runs 1 → 3: [failure-analysis.md](failure-analysis.md#development-the-input-loop-qwen38-27b-before-and-after) | done |
+| A run-log row per run, with failure classes | [results/run-log.md](../results/run-log.md) from `gui-agent report` (series 2: [final](../results/series2/final/run-log.md), [confirmation](../results/series2/confirmation/run-log.md)); classes proposed in [failure-analysis.md](failure-analysis.md) | rows done; human review of the classes pending |
+| At least one genuine failure analysed | [failure-analysis.md](failure-analysis.md): the lost dot and the leftover extension (final), done declared before saving (development, and once in series 2) | done |
+| A documented improvement with before/after | **Series 2 on the 18 frozen final cases:** composite task 0/6 → 6/6, plus 6/6 on held-out seeds: [failure-analysis.md](failure-analysis.md#series-2-the-fix-before-and-after). During development: Qwen runs 4–5 → 6–7 on identical inputs (the action guide), Contacts runs 1 → 3: [failure-analysis.md](failure-analysis.md#development-the-input-loop-qwen38-27b-before-and-after) | done |
 | Presentation and Q&A | [presentation.md](presentation.md), [slides](slides/slides.pdf) | slides done; talk on 9 Oct |
 
 ## Tasks
@@ -40,7 +40,8 @@ every case.
 ## Protocol
 
 1. **Development.** Seeds 101–103 are for development only: debugging runs, the model probe
-   and `evidence_state` checks. Development runs never enter the final tables.
+   and `evidence_state` checks. Development runs never enter the final tables. Final runs use
+   seeds 201–203; the series-2 confirmation uses seeds 301–303 (step 5).
 2. **Freeze.** Before any final run, fix:
    - the provider and the requested and returned model ID;
    - the code;
@@ -80,10 +81,39 @@ every case.
    ```bash
    gui-agent report runs/<collection> [runs/<rerun> ...]
    ```
+5. **Series 2: fix, then measure again.** A change to the code or the prompt after a freeze
+   never touches the frozen series; it starts a new, separately labelled one. The v1.0.0
+   analysis led to two changes (see
+   [failure-analysis.md](failure-analysis.md#series-2-the-fix-before-and-after)), measured in
+   two parts:
+   - **The 18 final cases again** (`data/series2_final_inputs.json`). Task parameters, seeds,
+     pair order and configuration equal `data/final_inputs.json`; only the code differs. That
+     makes it a before/after on identical inputs.
+   - **A held-out confirmation** of the composite task (`data/series2_confirmation_inputs.json`):
+     `MarkorCreateNoteAndSms` on seeds 301–303, both variants. No fix was tuned on these cases.
+
+   Both manifests were committed before the first series-2 episode started, and both parts run
+   with the same flags as step 3. A run must select the same cases its manifest was frozen
+   with, so the confirmation names its task:
+
+   ```bash
+   gui-agent run --phase final --manifest data/series2_final_inputs.json [flags of step 3] \
+     --output-dir runs/series2-final
+   gui-agent run --phase confirmation --tasks MarkorCreateNoteAndSms \
+     --manifest data/series2_confirmation_inputs.json [flags of step 3] \
+     --output-dir runs/series2-confirmation
+   ```
+
+   The code for a series-2 rerun is tag `v1.1.0`.
 
 The final collection ran on 8 Oct 2026 without a stop: 18 started, 18 evaluated, nothing
 re-run. Its results are in [results.md](results.md). The proposed failure classes are in
 [failure-analysis.md](failure-analysis.md) and wait for the review in step 4.
+
+Series 2 ran the same morning, 06:11–07:00 CEST: 24 started, 24 evaluated, nothing re-run. The
+first launch of the confirmation was refused by the runner before any attempt started, because
+its command lacked `--tasks MarkorCreateNoteAndSms`; the launch with the frozen selection ran
+all six. Results: [results.md](results.md#series-2-after-the-fix).
 
 ## Outcomes and counting
 

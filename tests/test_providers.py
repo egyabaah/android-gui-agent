@@ -13,7 +13,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from gui_agent.agent import Observation
-from gui_agent.policy import action_schema, create_policy, model_identity, observation_id
+from gui_agent.policy import SYSTEM, action_schema, create_policy, model_identity, observation_id
 from gui_agent.providers import ProviderResponseError
 from gui_agent.providers.http import _NoRedirect
 
@@ -540,6 +540,11 @@ class ProviderTests(unittest.TestCase):
             ):
                 decision, _ = policy.decide("Goal", OBS, [])
                 self.assertEqual(decision, {"action_type": "status", "goal_status": kind})
+
+    def test_the_prompt_asks_for_exact_values_including_punctuation(self):
+        # v1.0.0: "kind_tiger_arUR.txt" was split as name + "txt" and lost its dot.
+        self.assertIn("exactly as the goal gives them", SYSTEM)
+        self.assertIn("leading dot", SYSTEM)
 
     def test_the_prompt_explains_every_action_the_schema_offers(self):
         # Three Qwen3.8-27B Markor episodes tapped the file-name field until the no-progress

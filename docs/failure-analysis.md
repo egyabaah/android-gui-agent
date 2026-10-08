@@ -84,9 +84,10 @@ replaced `txt` with `md`, copying the dotless form it saw. One dropped dot in on
 became six partial scores.
 
 The mechanism is visible on the emulator itself. After the batch, Markor's settings file
-(`shared_prefs/net.gsantner.markor_preferences.xml`) contained
+(`shared_prefs/app.xml`) contained
 `<string name="pref_key__new_file_dialog_lastused_extension">md</string>`: the dotless value
-the last episode left.
+the last episode left. (Earlier versions of this page named
+`net.gsantner.markor_preferences.xml`; the key is in `app.xml`, checked on the AVD on 8 Oct.)
 
 What this means for the experiment:
 
@@ -101,9 +102,9 @@ What this means for the experiment:
   leftover happened to be the right extension (201 baseline, 202 evidence_state); every Markor
   episode passed either way.
 
-**Fix for a future series** (not applied: the code is frozen for this one): reset Markor's
-preferences in the task setup, or check the dialog's extension before the episode starts and
-record it in the trace. Either change starts a new, separately labelled series.
+**Fixed in series 2**, not in this one: the code was frozen for v1.0.0. From series 2 on,
+the worker removes the remembered extension before every Markor episode and records the value
+it removed. See [Series 2](#series-2-the-fix-before-and-after).
 
 ### What `evidence_state` saw, and why it still said done
 
@@ -141,6 +142,98 @@ against its own evidence. A gate that refuses `complete` while the register repo
 postcondition, and returns that as feedback, is the obvious next step. It would have turned
 these three `false_done` endings into further repair attempts; whether those succeed is
 untested.
+
+## Series 2: the fix, before and after
+
+The v1.0.0 analysis found one agent error, the dropped dot, and one gap in the harness:
+Markor's remembered extension. Series 2 changed both and measured again. v1.0.0 stays as
+published; series 2 has its own code (tag `v1.1.0`), frozen inputs and results
+([results/series2](../results/series2/README.md)).
+
+| Change | What it does |
+| --- | --- |
+| **Settings reset** (harness) | Before every Markor episode, the worker stops Markor and removes `pref_key__new_file_dialog_lastused_extension` from `shared_prefs/app.xml`. Every new-file dialog opens with Markor's default, `.md`. The removed value goes into the attempt's `result.json` (`app_settings_reset`). |
+| **Exact-value rule** (prompt, both variants) | *"Type values exactly as the goal gives them, including case and punctuation. When a value is split across fields, such as a file name and its extension, each field must hold its exact part, e.g. ".txt" with its leading dot."* |
+
+Besides these two, the code since v1.0.0 adds the confirmation phase (seeds 301–303) and the
+Windows fix for #14 (retries in the supervisor's file handling). Neither changes what the agent
+does.
+
+The reset rewrites the settings file in place. Its first version used `sed -i`, which writes a
+new file. Written by root, that file got the SELinux level `s0` without Markor's categories, so
+Markor could not have opened it. The live check on the AVD before the freeze caught this; the
+final version keeps the file's label and every other setting, and the dialog then shows `.md`.
+
+### The same 18 cases, before and after
+
+`data/series2_final_inputs.json` holds the 18 v1.0.0 cases with identical parameter hashes,
+seeds, pair order and configuration. Only the code differs. The batch ran on 8 Oct 2026 from
+06:11 to 06:42 CEST; all 18 attempts started once and were scored.
+
+| Task | v1.0.0 `baseline` | v1.0.0 `evidence_state` | Series 2 `baseline` | Series 2 `evidence_state` |
+| --- | --- | --- | --- | --- |
+| `ContactsAddContact` | 3/3 | 3/3 | 3/3 | 3/3 |
+| `MarkorCreateNote` | 3/3 | 3/3 | 3/3 | 2/3, 1 FAIL |
+| `MarkorCreateNoteAndSms` | 0/3, 3 × 0.5 | 0/3, 3 × 0.5 | **3/3** | **3/3** |
+
+The composite episodes in run order. "Reset removed" is what the episode before had left in
+the dialog; without the reset, it would have been pre-filled.
+
+| Composite episode | Needed | v1.0.0: dialog showed → agent typed | v1.0.0 | Series 2: reset removed | Series 2: dialog showed → agent typed | Series 2 |
+| --- | --- | --- | --- | --- | --- | --- |
+| [201 baseline](../results/series2/episodes/final/MarkorCreateNoteAndSms-201-baseline.md) | `.txt` | `.md` → **`txt`** | 0.5 | `.md` | `.md` → `.txt` | **1.0** |
+| [201 evidence_state](../results/series2/episodes/final/MarkorCreateNoteAndSms-201-evidence_state.md) | `.txt` | **`txt`** → nothing | 0.5 | `.txt` | `.md` → `.txt` | **1.0** |
+| [202 evidence_state](../results/series2/episodes/final/MarkorCreateNoteAndSms-202-evidence_state.md) | `.md` | **`txt`** → **`md`** | 0.5 | `.txt` | `.md` → nothing | **1.0** |
+| [202 baseline](../results/series2/episodes/final/MarkorCreateNoteAndSms-202-baseline.md) | `.md` | **`md`** → nothing | 0.5 | `.md` | `.md` → nothing | **1.0** |
+| [203 baseline](../results/series2/episodes/final/MarkorCreateNoteAndSms-203-baseline.md) | `.md` | **`md`** → nothing | 0.5 | `.md` | `.md` → `.md` | **1.0** |
+| [203 evidence_state](../results/series2/episodes/final/MarkorCreateNoteAndSms-203-evidence_state.md) | `.md` | **`md`** → nothing | 0.5 | `.md` | `.md` → nothing | **1.0** |
+
+- **Every file got its requested name.** Every series-2 dialog opened with `.md`. Each
+  composite episode sent the SMS once (v1.0.0: twice in two episodes) and finished in 15 or 16
+  steps.
+- **`evidence_state` no longer pays for repairs.** Its composite episodes took a median of
+  15 steps and 151 s (v1.0.0: 31 steps and 355 s); baseline took 15 steps and 102 s.
+- **What series 2 cannot separate.** Both changes were applied together, so series 2 cannot
+  say how much each one contributed. The first composite episode isolates the agent error
+  best: its dialog showed `.md` in both series; v1.0.0 typed `txt`, series 2 `.txt`. One
+  episode cannot tell whether the rule or chance made that difference. The reset's part is
+  structural: paired variants now start from the same screen. This time every value it removed
+  had its dot, so the leftovers would not have been dotless anyway.
+
+### Held-out confirmation: seeds 301–303
+
+Six composite episodes on cases no fix was tuned on, run right after the final cases:
+**6/6 PASS** ([summary](../results/series2/confirmation/summary.md),
+[episodes](../results/series2/episodes/README.md)).
+
+| Seed | Needed | `baseline`: dialog showed → agent typed | `evidence_state`: dialog showed → agent typed | Steps (b / e) |
+| --- | --- | --- | --- | --- |
+| 301 | `sharp_owl_O6Mh.md` | `.md` → nothing: PASS | `.md` → nothing: PASS | 15 / 13 |
+| 302 | `fair_igloo_edited.md` | `.md` → nothing: PASS | `.md` → nothing: PASS | 15 / 16 |
+| 303 | `backup_silly_penguin.txt` | `.md` → `.txt`: PASS | `.md` → `.txt`: PASS | 16 / 17 |
+
+Seed 303 is the held-out test of the dot: both variants typed `.txt` with it. Every episode sent
+the SMS once.
+
+Across series 2 the agent typed an extension in 7 episodes, every time with its dot. In v1.0.0
+it typed one in 4 episodes, and 2 of those lost the dot; one of the two copied a dotless
+leftover from the dialog.
+
+### The one new failure: done before saving
+
+[MarkorCreateNote 201, evidence_state](../results/series2/episodes/final/MarkorCreateNote-201-evidence_state.md):
+FAIL (0), 7 steps, agent claimed done. The dialog part was right (`.txt` typed, file
+`kind_tiger_arUR.txt`). In step 6 the agent typed the text into the editor, and in **step 7
+(00:55)** it declared success: *"The Markor editor title at index 0 reads kind_tiger_arUR, and
+the editable text area at index 8 contains 'You can't make an omelette without breaking a few
+eggs.' The requested note name and content are both visible."* It never tapped Save or left the
+editor, so the file stayed empty. v1.0.0's run of the same case tapped Save in step 8 and
+passed.
+
+**Proposed class: `false_done`**, the same failure as in
+[development](#development-declared-done-before-saving). Neither series-2 change addresses it.
+With Claude Haiku 5.5 it has happened twice, both times on `evidence_state`; with two cases
+that is a pattern to watch, not a finding.
 
 ## Development: declared done before saving
 

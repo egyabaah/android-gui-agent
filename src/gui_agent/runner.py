@@ -21,6 +21,7 @@ from .device import (
     recover_recording,
     require_console_recording,
     require_emulator,
+    reset_app_settings,
 )
 from .providers.presets import resolve
 from .supervisor import ExclusiveEmulatorLock, PhaseMonitor, append_event, atomic_json, supervise, write_csv
@@ -345,6 +346,9 @@ def run_worker(request_path):
         np.random.seed(row["seed"])
         task = task_types[row["task"]](copy.deepcopy(row["params"]))
         monitor.call("reset_environment", 30, env.reset, go_home=True)
+        row["app_settings_reset"] = monitor.call(
+            "reset_app_settings", 60, reset_app_settings, request["adb"], request["serial"], row["task"]
+        )
         initialization_attempted = True
         monitor.call("initialize_task", 180, task.initialize_task, env)
         row["goal"] = str(task.goal)
@@ -487,8 +491,10 @@ def execute(args, rows):
         raise RuntimeError(
             "run requires --emulator-only and --allow-task-data-reset for the named disposable AVD."
         )
-    if args.phase == "final" and not args.manifest:
-        raise ValueError("Final execution requires --manifest with materialized frozen inputs.")
+    if args.phase in ("final", "confirmation") and not args.manifest:
+        raise ValueError(
+            f"{args.phase.capitalize()} execution requires --manifest with materialized frozen inputs."
+        )
     config = execution_config(args)
     preflight = require_provider_configuration(policy_for(config, rows[0]["variant"]))
     # Resolve all inputs before opening a mutable emulator session.

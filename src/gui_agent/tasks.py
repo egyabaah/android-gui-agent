@@ -29,11 +29,16 @@ def parse_selection(value, allowed, label):
     return items
 
 
+# Seeds per phase: development is for debugging; final and confirmation are held out and frozen.
+# Confirmation (301-303) was added after the v1.0.0 failure analysis, so no fix was tuned on it.
+PHASE_SEEDS = {"development": 100, "final": 200, "confirmation": 300}
+
+
 def make_plan(
     model=PROJECT_MODEL, *, tasks=None, trials=None, variants=None, phase="final", provider=PROJECT_PROVIDER
 ):
-    if phase not in {"development", "final"}:
-        raise ValueError("Phase must be development or final.")
+    if phase not in PHASE_SEEDS:
+        raise ValueError(f"Phase must be one of {sorted(PHASE_SEEDS)}.")
     tasks = parse_selection(tasks, TASKS, "tasks")
     variants = parse_selection(variants, VARIANTS, "variants")
     if isinstance(trials, str):
@@ -50,7 +55,7 @@ def make_plan(
             # Alternate over tasks as well as trials, so neither variant runs first in most
             # pairs; the canonical task index keeps each task's order selection-independent.
             order = list(variants) if (TASKS.index(task) + trial) % 2 else list(reversed(variants))
-            seed = (100 if phase == "development" else 200) + trial
+            seed = PHASE_SEEDS[phase] + trial
             for pair_order, variant in enumerate(order, 1):
                 rows.append(
                     {

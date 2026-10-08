@@ -28,6 +28,70 @@ class DeviceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             device.require_emulator("unused", 5554, None)
 
+    SETTINGS = "/data/data/net.gsantner.markor/shared_prefs/app.xml"
+    REMEMBERED = '    <string name="pref_key__new_file_dialog_lastused_extension">md</string>\n'
+    KEPT = '<map>\n    <boolean name="pref_key__is_launcher_shortcut" value="true" />\n</map>\n'
+
+    def reset_markor(self, before, read_back):
+        outcomes = [
+            SimpleNamespace(returncode=0, stdout="", stderr=""),  # force-stop
+            SimpleNamespace(returncode=0, stdout=before, stderr=""),  # read
+            SimpleNamespace(returncode=0, stdout="", stderr=""),  # write
+            SimpleNamespace(returncode=0, stdout=read_back, stderr=""),  # read back
+        ]
+        with patch.object(device.subprocess, "run", side_effect=outcomes) as run:
+            record = device.reset_app_settings("adb", "emulator-5554", "MarkorCreateNoteAndSms")
+        return record, run.call_args_list
+
+    def test_markor_remembered_extension_is_removed_before_a_markor_task(self):
+        # AndroidWorld resets Markor's files, not its settings; the new-file dialog pre-fills
+        # the extension used last, which leaked between v1.0.0 episodes.
+        before = self.KEPT.replace("<map>\n", "<map>\n" + self.REMEMBERED)
+        record, calls = self.reset_markor(before, self.KEPT)
+        self.assertEqual(record["previous_value"], "md")
+        self.assertTrue(record["reset"])
+        commands = [call.args[0] for call in calls]
+        self.assertEqual(commands[0][-3:], ["am", "force-stop", "net.gsantner.markor"])
+        # Markor keeps this key in app.xml (found on the AVD after the v1.0.0 batch).
+        self.assertEqual(commands[1][-3:], ["0", "cat", self.SETTINGS])
+        self.assertEqual(calls[2].kwargs["input"], self.KEPT)  # every other setting stays
+
+    def test_settings_are_rewritten_in_place_so_markor_can_still_read_them(self):
+        # sed -i on the AVD replaced app.xml with a file labelled for root (SELinux s0 without
+        # Markor's categories), which Markor cannot open. Writing through the file keeps its label.
+        before = self.KEPT.replace("<map>\n", "<map>\n" + self.REMEMBERED)
+        _, calls = self.reset_markor(before, self.KEPT)
+        commands = [call.args[0] for call in calls]
+        self.assertEqual(commands[2][-3:], ["0", "tee", self.SETTINGS])
+        self.assertFalse([part for command in commands for part in command if part in ("sed", "mv", "cp")])
+
+    def test_settings_without_the_key_are_left_alone(self):
+        outcomes = [
+            SimpleNamespace(returncode=0, stdout="", stderr=""),
+            SimpleNamespace(returncode=0, stdout="<map>\n</map>\n", stderr=""),
+        ]
+        with patch.object(device.subprocess, "run", side_effect=outcomes) as run:
+            record = device.reset_app_settings("adb", "emulator-5554", "MarkorCreateNote")
+        self.assertIsNone(record["previous_value"])
+        self.assertFalse(record["reset"])
+        self.assertEqual(run.call_count, 2)  # no write
+
+    def test_other_tasks_touch_no_app_settings(self):
+        with patch.object(device.subprocess, "run", side_effect=AssertionError) as run:
+            self.assertIsNone(device.reset_app_settings("adb", "emulator-5554", "ContactsAddContact"))
+        run.assert_not_called()
+
+    def test_a_reset_that_does_not_stick_stops_the_episode(self):
+        before = self.KEPT.replace("<map>\n", "<map>\n" + self.REMEMBERED)
+        with self.assertRaises(RuntimeError):
+            self.reset_markor(before, before)  # still there
+
+    def test_a_damaged_settings_file_stops_the_episode(self):
+        # A cut-off write would reset every other Markor setting too, so it must not pass as done.
+        before = self.KEPT.replace("<map>\n", "<map>\n" + self.REMEMBERED)
+        with self.assertRaises(RuntimeError):
+            self.reset_markor(before, "<map>\n")
+
     def test_recorder_rejects_physical_device(self):
         with self.assertRaises(ValueError):
             device.Recorder("unused", "physical-device", ".")

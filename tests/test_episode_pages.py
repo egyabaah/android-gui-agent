@@ -1,6 +1,8 @@
 """Episode pages for results/: one Markdown page per counted attempt (no emulator, no network)."""
 
+import contextlib
 import hashlib
+import io
 import json
 import shutil
 import sys
@@ -124,6 +126,42 @@ class EpisodePageTests(unittest.TestCase):
         labelled = dict(self.row, label="qwen-run4-")
         self.assertEqual(episode_pages.page_name(labelled), "qwen-run4-MarkorCreateNote-201-evidence_state")
         self.assertEqual(episode_pages.stem(labelled), "qwen-run4-final-MarkorCreateNote-201-evidence_state")
+
+    def test_a_series_prefixes_release_assets_so_two_releases_never_collide(self):
+        # Series 2 repeats the v1.0.0 final cases; its videos go to another release.
+        row = dict(self.row, series="series2")
+        self.assertEqual(episode_pages.stem(row), "series2-final-MarkorCreateNote-201-evidence_state")
+        self.assertEqual(episode_pages.page_name(row), "MarkorCreateNote-201-evidence_state")
+        dist = self.tmp / "dist"
+        episode_pages.stage_release([row], self.runs, dist)
+        self.assertTrue((dist / "series2-final-MarkorCreateNote-201-evidence_state.webm").is_file())
+
+    def test_a_series_names_itself_on_its_pages(self):
+        out = self.tmp / "results"
+        [page_path] = episode_pages.build(
+            [dict(self.row, series="series2")], self.runs, out, RELEASE, sheets=False
+        )
+        page = page_path.read_text(encoding="utf-8")
+        self.assertIn(f"{RELEASE}/series2-final-MarkorCreateNote-201-evidence_state.webm", page)
+        self.assertIn("series `series2`", page)
+        index = (out / "episodes" / "README.md").read_text(encoding="utf-8")
+        self.assertTrue(index.startswith("# Episodes · series2\n"))
+        self.assertTrue(
+            (out / "usage.md").read_text(encoding="utf-8").startswith("# Model usage and cost · series2\n")
+        )
+
+    def test_the_series_comes_from_the_command_line(self):
+        report = self.tmp / "index.json"
+        report.write_text(json.dumps({"rows": [self.row]}), encoding="utf-8")
+        out = self.tmp / "results"
+        argv = ["--report", str(report), "--runs", str(self.runs), "--out", str(out), "--release-url", RELEASE,
+                "--no-sheets", "--series", "series2"]  # fmt: skip
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(episode_pages.main(argv), 0)
+        page = (out / "episodes" / "final" / "MarkorCreateNote-201-evidence_state.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn(f"{RELEASE}/series2-final-MarkorCreateNote-201-evidence_state.webm", page)
 
     def test_index_lists_final_runs_first_and_names_each_model(self):
         dev = dict(self.row, phase="development", seed=101, requested_model="qwen3.8-27b", label="qwen-run4-")

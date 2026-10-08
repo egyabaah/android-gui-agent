@@ -25,27 +25,38 @@ official verifier scores the episode. Every episode is screen-recorded.
 proposes one action. `evidence_state` also cites the screen elements it relies on, predicts the
 next screen, and checks that prediction on the following turn. The final study ran 3 tasks ×
 3 frozen cases × 2 variants = 18 recorded episodes on held-out seeds 201–203, with Claude Haiku
-5.5 (`claude-haiku-5-5`, effort `high`). See [evaluation](docs/evaluation.md).
+5.5 (`claude-haiku-5-5`, effort `high`). Series 2 ran the same 18 cases again after a fix,
+plus 6 composite episodes on new held-out seeds 301–303. See [evaluation](docs/evaluation.md).
 
 ## Results
 
-Final study, 8 Oct 2026. Verifier PASS out of 3 per task and variant:
+8 Oct 2026, verifier PASS out of 3 per task and variant. v1.0.0 is the frozen final study;
+series 2 ran the same cases, with identical task parameters, after two fixes from the failure
+analysis.
 
-| Task (course row) | `baseline` | `evidence_state` |
-| --- | --- | --- |
-| `ContactsAddContact` (warm-up) | **3/3** | **3/3** |
-| `MarkorCreateNote` (real work) | **3/3** | **3/3** |
-| `MarkorCreateNoteAndSms` (multi-app) | 0/3, 3 partial (0.5) | 0/3, 3 partial (0.5) |
+| Task (course row) | v1.0.0 `baseline` | v1.0.0 `evidence_state` | Series 2 `baseline` | Series 2 `evidence_state` |
+| --- | --- | --- | --- | --- |
+| `ContactsAddContact` (warm-up) | **3/3** | **3/3** | **3/3** | **3/3** |
+| `MarkorCreateNote` (real work) | **3/3** | **3/3** | **3/3** | 2/3 |
+| `MarkorCreateNoteAndSms` (multi-app) | 0/3, 3 partial (0.5) | 0/3, 3 partial (0.5) | **3/3** | **3/3** |
+| `MarkorCreateNoteAndSms`, new seeds 301–303 | – | – | **3/3** | **3/3** |
 
-- **Single-app tasks: solved.** All 12 episodes passed in 7–9 steps and 40–82 s.
-- **Composite task: one lost dot, six partial scores.** The SMS reached the right number with
-  the right text every time (in two episodes it was sent twice). But the first composite
-  episode typed `txt` instead of `.txt` into Markor's extension field, and Markor carried that
-  dotless extension into every later episode. AndroidWorld resets app data, not app settings.
-- **`evidence_state` noticed, but did not fix.** Its evidence register flagged the wrong file
-  name in all three of its composite episodes; it still declared success. Baseline writes no
-  reasoning, so there is nothing to compare. On these cases the variants tied, pair by pair.
-- **Cost:** $0.44 for the 18 final episodes at list price; median request 5.3 s.
+- **Single-app tasks: 23 of 24 across both series.** v1.0.0 passed all 12 in 7–9 steps and
+  40–82 s. Series 2 passed 11; one `evidence_state` episode typed the note and declared done
+  without saving it.
+- **Composite task, v1.0.0: one lost dot, six partial scores.** The SMS reached the right
+  number with the right text every time (in two episodes it was sent twice). But the first
+  composite episode typed `txt` instead of `.txt` into Markor's extension field, and Markor
+  carried that dotless extension into every later episode. AndroidWorld resets app data, not
+  app settings.
+- **Composite task, series 2: 12 of 12.** Before every Markor episode the worker now removes
+  the extension Markor remembers, and the prompt asks for values typed exactly, including
+  punctuation. Every note got its exact name, `.txt` on a held-out seed included, and every
+  SMS went out once.
+- **`evidence_state` noticed, but did not fix.** In v1.0.0 its evidence register flagged the
+  wrong file name in all three of its composite episodes; it still declared success. Neither
+  series shows a difference between the variants.
+- **Cost:** $0.44 for the 18 v1.0.0 episodes and $0.46 for the 24 of series 2, at list price.
 
 Details: [results](docs/results.md), [failure analysis](docs/failure-analysis.md),
 [model card](docs/model-card.md).
@@ -55,10 +66,10 @@ Details: [results](docs/results.md), [failure analysis](docs/failure-analysis.md
 | You want | Go to |
 | --- | --- |
 | The results and what they mean | [docs/results.md](docs/results.md) |
-| Every episode: goal, video, every screen, every step | [results/episodes](results/episodes/README.md) |
-| Videos and full-size screenshots | the [v1.0.0 release](https://github.com/felixapel/agentic-ai-group-project/releases/tag/v1.0.0) (`SHA256SUMS` included) |
-| Raw logs: traces and per-attempt results | [results/raw](results/raw), explained in [results/README.md](results/README.md) |
-| The course run log, one row per run | [results/run-log.md](results/run-log.md) |
+| Every episode: goal, video, every screen, every step | v1.0.0: [results/episodes](results/episodes/README.md) · series 2: [results/series2/episodes](results/series2/episodes/README.md) |
+| Videos and full-size screenshots | the [v1.0.0](https://github.com/felixapel/agentic-ai-group-project/releases/tag/v1.0.0) and [v1.1.0](https://github.com/felixapel/agentic-ai-group-project/releases/tag/v1.1.0) (series 2) releases, `SHA256SUMS` included |
+| Raw logs: traces and per-attempt results | [results/raw](results/raw) and [results/series2/raw](results/series2/raw), explained in [results/README.md](results/README.md) |
+| The course run log, one row per run | [results/run-log.md](results/run-log.md) · series 2: [final](results/series2/final/run-log.md), [confirmation](results/series2/confirmation/run-log.md) |
 | Failure analysis and the before/after improvement | [docs/failure-analysis.md](docs/failure-analysis.md) |
 | Model, configuration, cost, latency | [docs/model-card.md](docs/model-card.md) |
 | Where each course requirement is met | [docs/evaluation.md](docs/evaluation.md#course-requirements-and-where-they-are-met) |

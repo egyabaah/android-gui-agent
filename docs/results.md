@@ -5,10 +5,17 @@
 AndroidWorld's official verifiers and recorded on video. None aborted, none was re-run. The
 batch ran on 8 Oct 2026 from 00:10 to 00:52 CEST, collection `d1e76b71…`.
 
-Every number below comes from `gui-agent report` ([results/summary.md](../results/summary.md))
-or from the traces via `scripts/episode_pages.py` ([results/usage.md](../results/usage.md)).
-The episodes themselves are in [results/episodes](../results/episodes/README.md): goal, video,
-every screen and every step.
+**Series 2.** The failure analysis traced every composite failure to one dropped dot and to
+Markor's remembered extension. With a settings reset and one prompt rule added, the same 18
+cases ran again: 17 PASS, including all 6 composite episodes. Six more composite episodes on
+held-out seeds 301–303 all passed. See [Series 2: after the fix](#series-2-after-the-fix).
+
+Every number below comes from `gui-agent report` ([results/summary.md](../results/summary.md);
+series 2: [results/series2](../results/series2/README.md)) or from the traces via
+`scripts/episode_pages.py` ([results/usage.md](../results/usage.md)). The episodes themselves
+are in [results/episodes](../results/episodes/README.md) and
+[results/series2/episodes](../results/series2/episodes/README.md): goal, video, every screen
+and every step.
 
 ## Verified completion
 
@@ -42,7 +49,8 @@ every screen and every step.
 
 **The single-app tasks are solved on these cases.** Both variants passed all 12 Contacts and
 Markor episodes, in 7–9 steps and 40–82 s each. The development failure on Markor (declaring
-success before the note was saved) did not recur.
+success before the note was saved) did not recur in v1.0.0. It recurred once in series 2
+(below).
 
 **The composite task failed for one reason, six times.** The first composite episode typed `txt`
 instead of `.txt` into Markor's extension field. Markor remembers the last extension and
@@ -67,17 +75,68 @@ extension, so it says nothing about the variants.
   baseline, because the model writes the register with every action. On the composite task its
   repair attempts doubled the steps (31 vs 15) and more than tripled the time (355 s vs 99 s).
 
+## Series 2: after the fix
+
+Two changes came out of the failure analysis. Before every Markor episode the worker removes
+the extension Markor remembers. The prompt of both variants asks for values typed exactly,
+including punctuation
+([details](failure-analysis.md#series-2-the-fix-before-and-after)). Code and prompt changed,
+so these runs form a new series and v1.0.0 above stays as published. Model, effort, budgets
+and task inputs are unchanged (identical parameter hashes). The batch ran on 8 Oct 2026 from
+06:11 to 07:00 CEST: 24 started, 24 evaluated, nothing re-run
+([results/series2](../results/series2/README.md)).
+
+| Task | v1.0.0 `baseline` | v1.0.0 `evidence_state` | Series 2 `baseline` | Series 2 `evidence_state` |
+| --- | --- | --- | --- | --- |
+| `ContactsAddContact` | 3/3 | 3/3 | 3/3 | 3/3 |
+| `MarkorCreateNote` | 3/3 | 3/3 | 3/3 | 2/3, 1 FAIL |
+| `MarkorCreateNoteAndSms` | 0/3, 3 × 0.5 | 0/3, 3 × 0.5 | **3/3** | **3/3** |
+| `MarkorCreateNoteAndSms`, held-out seeds 301–303 | – | – | **3/3** | **3/3** |
+
+| Composite task | Variant | Median steps | Median time | Tokens in / out |
+| --- | --- | --- | --- | --- |
+| v1.0.0 (seeds 201–203) | baseline | 15 | 99 s | 794,546 / 25,150 |
+| v1.0.0 (seeds 201–203) | evidence_state | 31 | 355 s | 1,531,689 / 115,135 |
+| Series 2 (seeds 201–203) | baseline | 15 | 102 s | 694,166 / 11,566 |
+| Series 2 (seeds 201–203) | evidence_state | 15 | 151 s | 733,509 / 35,441 |
+| Series 2 (seeds 301–303) | baseline | 15 | 95 s | 684,596 / 10,822 |
+| Series 2 (seeds 301–303) | evidence_state | 16 | 168 s | 726,066 / 38,185 |
+
+**What series 2 says:**
+
+- **The composite task is solved on these cases.** All 12 composite episodes passed: the 6
+  v1.0.0 cases and 6 held-out ones. Every note got its exact name and every SMS went out once.
+  The held-out seed 303 needed `.txt`; both variants typed it with its dot.
+- **The two changes cannot be told apart.** Both were applied together. The first composite
+  episode isolates the agent error best: its dialog showed `.md` in both series, and the agent
+  typed `txt` then and `.txt` now. One episode cannot tell the rule from chance. The reset
+  guarantees that paired variants start from the same screen.
+- **One new failure, of an old kind.** `MarkorCreateNote` 201 on `evidence_state` typed the note
+  and declared done without saving it, the development failure again. v1.0.0 passed that case.
+  At one episode per cell, outcomes vary from run to run, and the fixes do not touch this
+  failure.
+- **Research question, again: no difference shown.** On the 18 cases, baseline passed 9 of 9
+  and `evidence_state` 8 of 9; on the held-out seeds both passed 3 of 3. That is no evidence
+  that either variant is better.
+- **`evidence_state` no longer pays for repairs.** On the composite task it now needs as many
+  steps as baseline (15 vs 31 before). It stays slower per request, because it writes its
+  register with every action.
+
 ## Cost and latency
 
 | Phase | Episodes | Model requests | Cost at list price | Median request | Slowest request |
 | --- | --- | --- | --- | --- | --- |
 | Final (seeds 201–203) | 18 | 233 | $0.4354 | 5.3 s | 27.7 s |
 | Development (seed 101) | 6 | 57 | $0.0889 | 4.2 s | 9.5 s |
+| Series 2, final cases (seeds 201–203) | 18 | 181 | $0.2921 | 3.8 s | 9.8 s |
+| Series 2, confirmation (seeds 301–303) | 6 | 92 | $0.1656 | 3.8 s | 35.7 s |
 
-A request carried a median of 15,649 input tokens (largest 23,242), far below the 100,000-token
-price threshold. Thinking made up 72% of the output tokens. Per task and variant:
-[results/usage.md](../results/usage.md). For comparison, the local Qwen3.8-27B used during
-development took a median of 12.2 s per request.
+In the v1.0.0 final runs a request carried a median of 15,649 input tokens (largest 23,242), far
+below the 100,000-token price threshold. Thinking made up 72% of the output tokens (series 2:
+60–65%). Per task and variant: [results/usage.md](../results/usage.md) and
+[results/series2/usage.md](../results/series2/usage.md). The four rows together cost $0.98.
+For comparison, the local Qwen3.8-27B used during development took a median of 12.2 s per
+request.
 
 ## Provenance
 
@@ -91,16 +150,20 @@ development took a median of 12.2 s per request.
 | Recording | emulator console WebM, 1080 × 2400, 24 fps, one per episode |
 | Accounting | [`raw/d1e76b71…/attempts.jsonl`](../results/raw/d1e76b71df9d42839743a68054acd00a/attempts.jsonl): 18 started, 18 finished, 18 evaluated |
 | Code for a rerun | tag [`v1.0.0`](https://github.com/felixapel/agentic-ai-group-project/releases/tag/v1.0.0). Later code changes (from the Windows fix for #14 on) change the source hash, and the runner refuses the frozen manifest on them. |
+| Series 2 | manifests, source hash `8b8d229c…`, collections and accounting in [results/series2](../results/series2/README.md#how-runs-were-counted); model identity 273 of 273 exact; code for a rerun: tag [`v1.1.0`](https://github.com/felixapel/agentic-ai-group-project/releases/tag/v1.1.0). Besides the two changes, the series-2 code adds the confirmation phase and the Windows fix for #14 (retries in the supervisor's file handling); neither changes what the agent does. |
 
 ## Limits
 
 - **Three cases per task and variant.** Enough to describe these cases, not to estimate a
   success rate or to rank variants.
-- **The composite comparison is confounded.** Paired episodes did not start from identical app
-  state (see [failure-analysis.md](failure-analysis.md#the-confound-markor-remembers-the-last-extension)).
-- **One model, one effort level, one prompt.**
+- **The v1.0.0 composite comparison is confounded.** Paired episodes did not start from
+  identical app state (see [failure-analysis.md](failure-analysis.md#the-confound-markor-remembers-the-last-extension)).
+  Series 2 removes this confound.
+- **One model, one effort level, one prompt per series.** Series 2 changed two things at once,
+  so it cannot attribute its result to either.
 - **Failure classes are proposed, not yet reviewed.** The protocol asks a teammate to watch each
   failed episode in full and confirm the class in
   [results/annotations.csv](../results/annotations.csv). Until then the run log shows
   `pending review`.
-- **"Agent claimed done" is not success.** All 18 episodes claimed completion; 12 were complete.
+- **"Agent claimed done" is not success.** All 18 v1.0.0 episodes claimed completion; 12 were
+  complete. In series 2, 24 claimed it and 23 were.

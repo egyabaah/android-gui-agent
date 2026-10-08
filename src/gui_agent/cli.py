@@ -23,7 +23,7 @@ def add_experiment_options(parser):
     parser.add_argument("--tasks", help="Comma-separated task IDs; defaults to all three project tasks.")
     parser.add_argument("--trials", help="Comma-separated trial IDs, e.g. 1 or 1,2,3.")
     parser.add_argument("--variants", help="baseline,evidence_state or either one.")
-    parser.add_argument("--phase", choices=["development", "final"], default="development")
+    parser.add_argument("--phase", choices=["development", "final", "confirmation"], default="development")
     parser.add_argument("--manifest", help="Frozen materialized input manifest required for final execution.")
     parser.add_argument(
         "--manifest-sha256", help="Expected byte hash; defaults to original manifest .sha256 sidecar."

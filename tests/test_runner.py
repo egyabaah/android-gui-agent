@@ -76,6 +76,12 @@ class RunnerTests(unittest.TestCase):
             pair = [r for r in final if r["task"] == TASKS[0] and r["trial"] == trial]
             self.assertEqual(pair[0]["variant"], "baseline" if trial % 2 else "evidence_state")
 
+    def test_confirmation_phase_uses_unseen_seeds_301_to_303(self):
+        rows = make_plan(tasks=["MarkorCreateNoteAndSms"], phase="confirmation")
+        self.assertEqual(sorted({row["seed"] for row in rows}), [301, 302, 303])
+        self.assertEqual(rows[0]["case_id"], f"confirmation-MarkorCreateNoteAndSms-{rows[0]['seed']}")
+        self.assertEqual(len(rows), 6)
+
     def test_unknown_duplicate_empty_and_boolean_selectors_rejected(self):
         for kw in (
             {"tasks": "NotAProjectTask"},
@@ -175,8 +181,25 @@ class RunnerTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 runner.execute(self.args("run", "--emulator-only", "--allow-task-data-reset"), rows)
 
+    def test_confirmation_runs_need_a_frozen_manifest_like_final_runs(self):
+        rows = make_plan(
+            tasks=["MarkorCreateNoteAndSms"], trials=[1], variants=["baseline"], phase="confirmation"
+        )
+        with patch.object(runner, "installed_tasks", side_effect=AssertionError):
+            with self.assertRaisesRegex(ValueError, "manifest"):
+                runner.execute(
+                    self.args("run", "--phase", "confirmation", "--emulator-only", "--allow-task-data-reset"),
+                    rows,
+                )
+
     def worker_fixture(
-        self, tmp, recorder_starts=True, initialization_fails=False, cleanup_fails=False, recorder_stops=True
+        self,
+        tmp,
+        recorder_starts=True,
+        initialization_fails=False,
+        cleanup_fails=False,
+        recorder_stops=True,
+        settings_reset=None,
     ):
         events = []
         env = SimpleNamespace(
@@ -282,6 +305,13 @@ class RunnerTests(unittest.TestCase):
             patch.object(runner, "installed_tasks", return_value={TASKS[0]: Task}),
             patch.object(runner, "policy_for", return_value=Policy()),
             patch.object(runner, "Recorder", Recorder),
+            patch.object(
+                runner,
+                "reset_app_settings",
+                side_effect=(lambda *args: settings_reset(events, *args))
+                if settings_reset
+                else lambda *args: None,
+            ),
         ):
             code = runner.run_worker(request_path)
         return code, json.loads((Path(tmp) / "result.json").read_text()), events
@@ -296,6 +326,17 @@ class RunnerTests(unittest.TestCase):
         self.assertFalse(row["verifier_success"])
         self.assertTrue(row["agent_claimed_complete"])
         self.assertEqual(row["cleanup_status"], "complete")
+
+    def test_app_settings_are_reset_before_the_task_is_set_up_and_recorded(self):
+        def settings_reset(events, adb, serial, task):
+            events.append("settings_reset")
+            return {"app": "net.gsantner.markor", "previous_value": "md", "reset": True}
+
+        with self.temp() as tmp:
+            code, row, events = self.worker_fixture(tmp, settings_reset=settings_reset)
+        self.assertEqual(code, 0)
+        self.assertLess(events.index("settings_reset"), events.index("initialize"))
+        self.assertEqual(row["app_settings_reset"]["previous_value"], "md")
 
     def test_recording_failure_prevents_observation_and_model_but_cleans_up(self):
         with self.temp() as tmp:

@@ -34,8 +34,10 @@ uvx ruff@0.16.10 check . && uvx ruff@0.16.10 format --check .   # or: pip instal
 
 ## Reviewing a run video
 
-1. Get the videos from the release, or from Felix before it exists.
-2. Open `results/annotations.csv`. There is one row per counted attempt, and
+1. Get the videos from the release (v1.0.0, or v1.1.0 for series 2), or from Felix before it
+   exists.
+2. Open `results/annotations.csv` (series 2: `results/series2/final/annotations.csv` and
+   `results/series2/confirmation/annotations.csv`). There is one row per counted attempt, and
    `gui-agent report` writes the template.
 3. For each attempt, watch the whole video next to its `trace.jsonl`. For a run that did not
    PASS, fill in:

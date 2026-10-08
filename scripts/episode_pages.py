@@ -14,7 +14,9 @@ then writes under the output directory:
 - raw/<collection>/: the collection files plus each counted attempt's result.json and trace.jsonl.
 
 --stage-release DIR copies each video and a zip of its full-size screenshots under release
-names, with SHA256SUMS. Videos and full-size screenshots never go into git.
+names, with SHA256SUMS. Videos and full-size screenshots never go into git. --series NAME marks
+a later series of runs (such as series 2 after the v1.0.0 fixes): it names the series on every
+page and prefixes its release asset names, so two releases never hold the same file name.
 
 This script is outside src/gui_agent, so it does not change the source hash frozen into runs.
 """
@@ -38,12 +40,19 @@ STATUS_TEXT = {"executed": "done", "finished": "episode ends"}
 
 
 def stem(row):
-    """Release asset name; an optional row label keeps repeated runs of one case apart."""
-    return f"{row.get('label', '')}{row['phase']}-{row['task']}-{row['seed']}-{row['variant']}"
+    """Release asset name; an optional series and row label keep repeated runs of one case apart."""
+    series = f"{row['series']}-" if row.get("series") else ""
+    return f"{series}{row.get('label', '')}{row['phase']}-{row['task']}-{row['seed']}-{row['variant']}"
 
 
 def page_name(row):
     return f"{row.get('label', '')}{row['task']}-{row['seed']}-{row['variant']}"
+
+
+def _series(rows):
+    """Title suffix naming the series of these rows, if any."""
+    names = sorted({row["series"] for row in rows if row.get("series")})
+    return f" · {', '.join(names)}" if names else ""
 
 
 def _attempt(row, runs):
@@ -264,8 +273,9 @@ def _page(row, steps, *, release_url, raw, sheet, prices):
     lines = [
         f"# {row['task']} · seed {row['seed']} · {row['variant']}",
         "",
-        f"[← all episodes](../README.md) · phase `{row['phase']}` · collection `{row['collection']}` · "
-        f"attempt `{row['attempt_id']}`",
+        f"[← all episodes](../README.md) · phase `{row['phase']}` · "
+        + (f"series `{row['series']}` · " if row.get("series") else "")
+        + f"collection `{row['collection']}` · attempt `{row['attempt_id']}`",
         "",
         "| " + " | ".join(header) + " |",
         "| " + " | ".join("---" for _ in header) + " |",
@@ -325,7 +335,7 @@ def _copy_raw(row, attempt, out):
 def _index(rows, out):
     """Episode table per phase and model, final runs first."""
     lines = [
-        "# Episodes",
+        f"# Episodes{_series(rows)}",
         "",
         "One page per counted episode: outcome, goal, video, every screen the model saw, and each step.",
     ]
@@ -390,7 +400,7 @@ def build(rows, runs, out, release_url, *, sheets=True, prices=None):
         f"`{model}` ${price[0]:.2f} / ${price[1]:.2f}" for model, price in (prices or {}).items()
     )
     (Path(out) / "usage.md").write_text(
-        "# Model usage and cost\n\n"
+        f"# Model usage and cost{_series(rows)}\n\n"
         "Per counted episode group: model requests and their wall time come from each step of `trace.jsonl`; "
         "tokens come from `gui-agent report`. Cost is tokens × list price per million input / output tokens"
         + (f" ({priced})" if priced else "")
@@ -439,12 +449,16 @@ def main(argv=None):
         help="list price of MODEL in USD per million input and output tokens (repeatable)",
     )
     parser.add_argument("--no-sheets", action="store_true", help="skip the screenshot sheets (no ffmpeg)")
+    parser.add_argument("--series", help="name of a later series of runs, e.g. series2")
     parser.add_argument(
         "--stage-release", metavar="DIR", help="also copy videos and screenshots for a release"
     )
     args = parser.parse_args(argv)
     rows = [row for path in args.report for row in json.loads(Path(path).read_text(encoding="utf-8"))["rows"]]
     rows = [row for row in rows if row.get("attempt_id")]
+    if args.series:
+        for row in rows:
+            row["series"] = args.series
     prices = {model: (float(price_in), float(price_out)) for model, price_in, price_out in args.price}
     pages = build(rows, args.runs, args.out, args.release_url, sheets=not args.no_sheets, prices=prices)
     print(f"{len(pages)} episode pages written to {Path(args.out) / 'episodes'}")
