@@ -79,6 +79,10 @@ class ExplorationTaskTests(unittest.TestCase):
             {"ExpenseAddMultipleFromMarkor": Installed},
         )
 
+    def test_the_prompt_asks_to_keep_values_and_fill_every_field(self):
+        self.assertIn("record them in progress notes", SYSTEM)
+        self.assertIn("fill every field the source gives", SYSTEM)
+
     def test_pro_expense_may_be_opened_and_ends_the_task(self):
         self.assertIn("Pro Expense", APP_NAMES)
         self.assertEqual(APP_PACKAGES["Pro Expense"], "com.arduia.expense")

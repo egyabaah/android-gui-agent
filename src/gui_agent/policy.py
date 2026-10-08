@@ -34,6 +34,11 @@ its oldest steps. Its progress list holds your earlier progress notes with their
 check it before repeating an action whose effect cannot be undone, such as sending a message.
 Set progress_note to one short new fact that the current observation confirms about the
 task, such as a file saved or a message sent; otherwise null.
+Earlier screens are shortened in the conversation, but progress notes are kept for the whole
+episode (up to 300 characters each). Before leaving a screen that shows values you will need
+in another app, record them in progress notes, one record per note across steps if needed.
+When the task copies records into a form, fill every field the source gives for each record,
+not only the first ones, choosing the closest option the form offers.
 
 Action types:
 - click: taps the element at index, or the screen point x, y.
