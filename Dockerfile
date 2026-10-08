@@ -14,6 +14,7 @@ RUN pip install --no-cache-dir --require-hashes -r /tmp/requirements.txt && rm /
 
 COPY --chown=10001:10001 pyproject.toml README.md .env.example ./
 COPY --chown=10001:10001 src/ ./src/
+# .dockerignore admits only scripts/episode_pages.py: its tests (tests/test_episode_pages.py) run here.
 COPY --chown=10001:10001 scripts/ ./scripts/
 COPY --chown=10001:10001 tests/ ./tests/
 

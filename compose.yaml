@@ -1,26 +1,23 @@
+# One image serves all services. check and plan run without network; probe has network on purpose.
+x-common: &common
+  image: tum-agentic-ai:py3.11.14
+  build:
+    context: .
+    dockerfile: Dockerfile
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+
 services:
   check:
-    image: tum-agentic-ai-offline:py3.11.14
-    build:
-      context: .
-      dockerfile: Dockerfile
+    <<: *common
     network_mode: none
-    cap_drop:
-      - ALL
-    security_opt:
-      - no-new-privileges:true
     command: ["python", "-B", "-m", "unittest", "discover", "-s", "tests", "-v"]
 
   plan:
-    image: tum-agentic-ai-offline:py3.11.14
-    build:
-      context: .
-      dockerfile: Dockerfile
+    <<: *common
     network_mode: none
-    cap_drop:
-      - ALL
-    security_opt:
-      - no-new-privileges:true
     command:
       - python
       - -B
@@ -41,18 +38,11 @@ services:
   #   docker compose run --rm probe doctor --probe --provider openai  # another provider
   #   docker compose run --rm -e ANTHROPIC_API_KEY probe              # key from your shell
   probe:
-    image: tum-agentic-ai-offline:py3.11.14
-    build:
-      context: .
-      dockerfile: Dockerfile
+    <<: *common
     env_file:
       - path: .env
         required: false
     extra_hosts:
       - host.docker.internal:host-gateway   # local servers on this machine (Ollama, LM Studio)
-    cap_drop:
-      - ALL
-    security_opt:
-      - no-new-privileges:true
     entrypoint: ["python", "-B", "-m", "gui_agent"]
     command: ["doctor", "--probe"]

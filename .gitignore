@@ -7,6 +7,9 @@ build/
 dist/
 *.egg-info/
 .ruff_cache/
+.pytest_cache/
+.mypy_cache/
+.coverage
 
 # Secrets: only the template is tracked
 .env

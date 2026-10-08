@@ -79,8 +79,8 @@ docker compose run --rm plan    # one planned row, no emulator or model call
 ```
 
 The image is a digest-pinned `python:3.11.14-slim-bookworm` running as a non-root user. It
-contains `src/`, `tests/`, `pyproject.toml`, `README.md`, `.env.example` (key names only) and
-the Anthropic SDK, hash-pinned from `uv.lock` in
+contains `src/`, `tests/`, `pyproject.toml`, `README.md`, `.env.example` (key names only),
+`scripts/episode_pages.py` (its tests run in the image) and the Anthropic SDK, hash-pinned from `uv.lock` in
 [`requirements/docker.txt`](../requirements/docker.txt). `.dockerignore` admits only those
 files, so `.env` never enters the image. `check` and `plan` run without network access, mounts
 or credentials. `probe` has network access and reads `.env` at run time

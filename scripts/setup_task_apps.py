@@ -8,7 +8,9 @@ Usage, with the emulator from docs/setup.md running:
 """
 
 import argparse
+import os
 import subprocess
+import sys
 from pathlib import Path
 
 from android_world.env import adb_utils, env_launcher
@@ -19,8 +21,11 @@ CONTACTS, NOTIFICATIONS = "com.google.android.contacts", "android.permission.POS
 
 
 def main():
+    """Set up the three task apps, then deny the Contacts notification prompt; exit 1 with a fix on adb errors."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--adb", default=str(Path.home() / "Android/Sdk/platform-tools/adb"))
+    # Same SDK location as scripts/setup_androidworld.sh.
+    sdk = Path(os.environ.get("ANDROID_HOME") or Path.home() / "Android/Sdk")
+    parser.add_argument("--adb", default=str(sdk / "platform-tools/adb"))
     parser.add_argument("--console-port", type=int, default=5554)
     args = parser.parse_args()
     serial = f"emulator-{args.console_port}"
@@ -45,7 +50,15 @@ def main():
         ["pm", "revoke", CONTACTS, NOTIFICATIONS],
         ["pm", "set-permission-flags", CONTACTS, NOTIFICATIONS, "user-set", "user-fixed"],
     ):
-        subprocess.run([args.adb, "-s", serial, "shell", *command], check=True, timeout=30)
+        try:
+            subprocess.run([args.adb, "-s", serial, "shell", *command], check=True, timeout=30)
+        except FileNotFoundError:
+            sys.exit(f"error: adb not found at {args.adb}; pass --adb or set ANDROID_HOME.")
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+            sys.exit(
+                f"error: '{' '.join(command)}' failed on {serial} ({type(error).__name__}); "
+                "check that the emulator is booted and listed by 'adb devices', then rerun."
+            )
     print("SETUP_OK Contacts notification prompt denied", flush=True)
 
 

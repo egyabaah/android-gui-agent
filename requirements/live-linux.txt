@@ -1,3 +1,6 @@
+# NOTE: the published results ran with anthropic 1.11.0 in this environment. CI and Docker use
+# uv.lock (anthropic 1.12.0), guarded by the wire tests. Regenerate this file with the live
+# venv's pip freeze, not from uv.lock.
 # Exact package set of the verified live environment: Python 3.11.15, AndroidWorld
 # 2dfc5ca3dc590efe9c72ce768f2b04182f2f75c7, recorded 2026-10-07 on the reference Linux host.
 # scripts/setup_androidworld.sh installs it, then AndroidWorld and this package as editable

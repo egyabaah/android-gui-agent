@@ -37,7 +37,9 @@ missing=()
 if [ ${#missing[@]} -gt 0 ]; then
   [ -x "$sdkmanager" ] || fail "install the Android command-line tools into $ANDROID_HOME/cmdline-tools/latest first (https://developer.android.com/studio#command-line-tools-only)."
   command -v java >/dev/null || fail "sdkmanager needs Java 17+ (e.g. 'sudo apt install openjdk-17-jre-headless' or 'sudo pacman -S jre17-openjdk')."
-  yes | "$sdkmanager" --sdk_root="$ANDROID_HOME" --licenses >/dev/null
+  # Not `yes | sdkmanager`: yes dies of SIGPIPE (141) once sdkmanager stops reading, which
+  # pipefail turns into a failed setup. Process substitution keeps yes out of the pipeline.
+  "$sdkmanager" --sdk_root="$ANDROID_HOME" --licenses >/dev/null < <(yes)
   "$sdkmanager" --sdk_root="$ANDROID_HOME" "${missing[@]}"
 else
   echo "already installed"
@@ -48,6 +50,8 @@ if [ ! -d "$AW_HOME/repo/.git" ]; then
   mkdir -p "$AW_HOME"
   git clone --quiet https://github.com/google-research/android_world.git "$AW_HOME/repo"
 fi
+# An interrupted clone leaves .git behind without a usable checkout; do not build on it.
+git -C "$AW_HOME/repo" rev-parse HEAD >/dev/null 2>&1 || fail "$AW_HOME/repo is not a complete clone (interrupted earlier?): delete it with 'rm -rf $AW_HOME/repo' and rerun."
 if [ "$(git -C "$AW_HOME/repo" rev-parse HEAD)" != "$AW_REVISION" ]; then
   [ -z "$(git -C "$AW_HOME/repo" status --porcelain --untracked-files=no)" ] || fail "$AW_HOME/repo has local changes; refusing to switch revisions."
   git -C "$AW_HOME/repo" fetch --quiet origin
@@ -56,6 +60,8 @@ fi
 echo "at $(git -C "$AW_HOME/repo" rev-parse --short HEAD)"
 
 step "Python 3.11 environment in $VENV"
+# The install below runs on every invocation on purpose: uv makes it a fast no-op once the
+# pinned set is satisfied, and it repairs a partly installed environment.
 [ -x "$VENV/bin/python" ] || uv venv --quiet --python 3.11 "$VENV"
 uv pip install --quiet --python "$VENV/bin/python" -r "$REPO/requirements/live-linux.txt"
 # Editable: the runner checks the installed AndroidWorld commit; this package stays live-edited.
