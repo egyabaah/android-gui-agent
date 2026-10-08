@@ -35,3 +35,24 @@ services:
       - baseline
       - --plan-output
       - /tmp/contact-plan.json
+
+  # One real request to a model provider, with your key. Not offline, unlike the services above.
+  #   docker compose run --rm probe                                   # the project model
+  #   docker compose run --rm probe doctor --probe --provider openai  # another provider
+  #   docker compose run --rm -e ANTHROPIC_API_KEY probe              # key from your shell
+  probe:
+    image: tum-agentic-ai-offline:py3.11.14
+    build:
+      context: .
+      dockerfile: Dockerfile
+    env_file:
+      - path: .env
+        required: false
+    extra_hosts:
+      - host.docker.internal:host-gateway   # local servers on this machine (Ollama, LM Studio)
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    entrypoint: ["python", "-B", "-m", "gui_agent"]
+    command: ["doctor", "--probe"]

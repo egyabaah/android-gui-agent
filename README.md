@@ -141,14 +141,18 @@ More in [results/README.md](results/README.md#check-the-numbers-yourself).
 
 ### C. Docker (any OS)
 
-Docker Desktop (Windows, macOS) or Docker Engine (Linux) must be running. The image has no
-network access and contains no keys.
+Docker Desktop (Windows, macOS) or Docker Engine (Linux) must be running. The image contains
+no keys; `check` and `plan` run without network access.
 
 ```bash
 docker compose build
 docker compose run --rm check   # the test suite
 docker compose run --rm plan    # a plan, without emulator or model calls
 ```
+
+To test your API key from Docker, put it in `.env` (`cp .env.example .env`) and run
+`docker compose run --rm probe`: one real request to the model, about $0.0002. Details:
+[setup.md](docs/setup.md#api-keys).
 
 ### D. Live episode (Linux with KVM)
 
@@ -201,7 +205,7 @@ src/gui_agent/
   cli.py           gui-agent plan | freeze | run | report | doctor
 tests/             stdlib unittest; no emulator and no network
 scripts/           live-host setup; episode pages, usage table and release assets
-requirements/      exact package set of the verified live environment
+requirements/      exact package sets: live-linux.txt (live host), docker.txt (image)
 data/              the frozen final inputs and their SHA-256
 results/           report tables, episode pages, raw traces (videos: release)
 docs/              results, failure analysis, model card, evaluation, architecture,

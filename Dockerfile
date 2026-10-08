@@ -7,8 +7,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /workspace
 
-# Offline checks need only the standard-library sources; AndroidWorld is
-# deliberately absent (live runs use the pinned Linux environment).
+# The Anthropic SDK, hash-pinned from uv.lock (regenerate: see requirements/docker.txt).
+# AndroidWorld is deliberately absent: live runs use the pinned Linux environment.
+COPY requirements/docker.txt /tmp/requirements.txt
+RUN pip install --no-cache-dir --require-hashes -r /tmp/requirements.txt && rm /tmp/requirements.txt
+
 COPY --chown=10001:10001 pyproject.toml README.md .env.example ./
 COPY --chown=10001:10001 src/ ./src/
 COPY --chown=10001:10001 scripts/ ./scripts/

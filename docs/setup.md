@@ -43,7 +43,28 @@ cp .env.example .env    # PowerShell: Copy-Item .env.example .env
 ```
 
 Fill in only the providers you use. The project model, Claude Haiku 5.5, needs
-`ANTHROPIC_API_KEY`. `.env` is gitignored. `gui-agent` loads it from the current
+`ANTHROPIC_API_KEY`. Three ways to give `gui-agent` a key; use one:
+
+| Where | How |
+| --- | --- |
+| `.env` in the repository folder | `ANTHROPIC_API_KEY=...` (the usual way) |
+| Your shell | `export ANTHROPIC_API_KEY=...` (PowerShell: `$env:ANTHROPIC_API_KEY="..."`); wins over `.env` |
+| Docker | `docker compose run --rm probe` reads `.env`; `docker compose run --rm -e ANTHROPIC_API_KEY probe` takes it from your shell |
+
+Check a key with one real request (about $0.0002):
+
+```bash
+gui-agent doctor --probe                                  # the project model
+gui-agent doctor --probe --provider openai                # any other provider
+docker compose run --rm probe                             # the same, in Docker
+docker compose run --rm probe doctor --probe --provider openai
+```
+
+The probe ends with `[ok] probe … returned claude-haiku-5-5 (exact)`. In Docker the "Live runs"
+section shows `[FAIL]` for AndroidWorld, adb and KVM. That is expected: the image has no
+emulator, and those checks only count with `--live`. To reach a model server on your own
+machine from Docker (Ollama, LM Studio), use `--base-url http://host.docker.internal:<port>/...`.
+ `.env` is gitignored. `gui-agent` loads it from the current
 directory at start-up, and real environment variables win over it. Key values are never printed
 and never written to run outputs: runs record the variable name only. `doctor` shows whether
 the configured key is set and `doctor --probe` checks that it works. Which flag selects which
@@ -58,9 +79,16 @@ docker compose run --rm plan    # one planned row, no emulator or model call
 ```
 
 The image is a digest-pinned `python:3.11.14-slim-bookworm` running as a non-root user. It
-contains `src/`, `tests/`, `pyproject.toml`, `README.md` and `.env.example` (key names only).
-The services run without network access, mounts or credentials. The image has no Android
-emulator, so it cannot run live episodes.
+contains `src/`, `tests/`, `pyproject.toml`, `README.md`, `.env.example` (key names only) and
+the Anthropic SDK, hash-pinned from `uv.lock` in
+[`requirements/docker.txt`](../requirements/docker.txt). `.dockerignore` admits only those
+files, so `.env` never enters the image. `check` and `plan` run without network access, mounts
+or credentials. `probe` has network access and reads `.env` at run time
+([API keys](#api-keys)). The image has no Android emulator, so it cannot run live episodes.
+
+```bash
+docker compose run --rm probe   # one real request with your key
+```
 
 ## Live host (Linux)
 

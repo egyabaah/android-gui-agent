@@ -53,6 +53,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.2.0
+      - name: requirements/docker.txt matches uv.lock
+        run: |
+          uv export --frozen --extra anthropic --no-dev --no-emit-project --quiet -o requirements/docker.txt
+          git diff --exit-code requirements/docker.txt
+      - run: docker compose config --quiet   # also validates the probe service without a .env
       - run: docker compose build
       - run: docker compose run --rm check
       - run: docker compose run --rm plan

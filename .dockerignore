@@ -12,3 +12,5 @@
 !scripts/episode_pages.py
 !tests/
 !tests/*.py
+!requirements/
+!requirements/docker.txt
