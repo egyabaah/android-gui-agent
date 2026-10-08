@@ -4,11 +4,10 @@ import base64
 import json
 import re
 
-from .agent import ACTION_CONTRACTS, observation_id, validate_action
+from .agent import ACTION_CONTRACTS, APP_NAMES, observation_id, validate_action
 from .providers import ProviderResponseError, build_backend
 from .providers.presets import PRESETS
 
-APPS = ["Contacts", "Markor", "Simple SMS Messenger"]
 VARIANTS = {"baseline", "evidence_state"}
 
 SYSTEM = """You control an Android GUI through one validated JSON action per turn.
@@ -50,6 +49,13 @@ assessment, not benchmark verification. Any indexed action must cite its target
 index in observed_element_indices. Empty indices are only for global actions."""
 
 
+# How the model rates the previous step's expected postcondition against the new observation.
+POSTCONDITIONS = ("met", "not_met", "unknown", "not_applicable")
+# Actions without a target element: only these may cite no element index as evidence.
+GLOBAL_ACTIONS = frozenset(
+    {"open_app", "scroll", "navigate_back", "navigate_home", "keyboard_enter", "wait", "status"}
+)
+
 # Finishing is one model-facing action type; the agent core keeps AndroidWorld's
 # {"action_type": "status", "goal_status": ...} form.
 TERMINAL_ACTIONS = ("complete", "infeasible")
@@ -78,7 +84,7 @@ def action_schema(*, evidence_state=False, current_observation_id=None):
         "x": _nullable({"type": "integer"}),
         "y": _nullable({"type": "integer"}),
         "text": _nullable({"type": "string"}),
-        "app_name": _nullable({"type": "string", "enum": APPS}),
+        "app_name": _nullable({"type": "string", "enum": list(APP_NAMES)}),
         "direction": _nullable({"type": "string", "enum": ["up", "down", "left", "right"]}),
     }
     if evidence_state:
@@ -91,7 +97,7 @@ def action_schema(*, evidence_state=False, current_observation_id=None):
             "expected_postcondition": {"type": "string"},
             "previous_postcondition": {
                 "type": "string",
-                "enum": ["met", "not_met", "unknown", "not_applicable"],
+                "enum": list(POSTCONDITIONS),
             },
             "previous_postcondition_reason": {"type": "string"},
         }
@@ -127,7 +133,9 @@ def normalize_action(raw, observation, *, evidence_state=False, previous_evidenc
     try:
         parsed = json.loads(raw)
     except (TypeError, json.JSONDecodeError):
-        raise ValueError("Model output is not valid JSON.") from None
+        # Prompt-mode replies are parsed as-is, so a Markdown fence is an error; name it for the reader.
+        hint = " It is wrapped in a ``` code fence." if str(raw).lstrip().startswith("```") else ""
+        raise ValueError("Model output is not valid JSON." + hint) from None
     if not isinstance(parsed, dict):
         raise ValueError("Model action must be a JSON object.")
     current_id = observation_id(observation)
@@ -157,14 +165,16 @@ def normalize_action(raw, observation, *, evidence_state=False, previous_evidenc
             type(i) is not int or i < 0 or i >= len(observation.elements) for i in indices
         ):
             raise ValueError("Evidence register references an invalid element index.")
-        if not all(
-            isinstance(evidence[field], str) and evidence[field].strip()
-            for field in ("reason", "expected_postcondition", "previous_postcondition_reason")
-        ):
-            raise ValueError("Evidence register needs a reason and postcondition.")
         assessment = evidence["previous_postcondition"]
+        # On the first step there is nothing to assess, so its reason may be empty.
+        needed = ["reason", "expected_postcondition"]
+        if assessment != "not_applicable":
+            needed.append("previous_postcondition_reason")
+        if not all(isinstance(evidence[field], str) and evidence[field].strip() for field in needed):
+            raise ValueError("Evidence register needs a reason and postcondition.")
         if (
-            assessment not in {"met", "not_met", "unknown", "not_applicable"}
+            not isinstance(assessment, str)
+            or assessment not in POSTCONDITIONS
             or (previous_evidence is None and assessment != "not_applicable")
             or (previous_evidence is not None and assessment == "not_applicable")
         ):
@@ -180,15 +190,7 @@ def normalize_action(raw, observation, *, evidence_state=False, previous_evidenc
         indices = evidence["observed_element_indices"]
         if "index" in action and action["index"] not in indices:
             raise ValueError("Indexed action must cite its own target in evidence_state.")
-        if not indices and action["action_type"] not in {
-            "open_app",
-            "scroll",
-            "navigate_back",
-            "navigate_home",
-            "keyboard_enter",
-            "wait",
-            "status",
-        }:
+        if not indices and action["action_type"] not in GLOBAL_ACTIONS:
             raise ValueError("Targeted action needs visible evidence indices.")
     return action, evidence
 

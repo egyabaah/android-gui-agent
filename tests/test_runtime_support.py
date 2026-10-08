@@ -2,8 +2,11 @@
 
 import json
 import os
+import signal
+import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -12,7 +15,14 @@ ROOT = Path(__file__).resolve().parents[1]
 TEST_TEMP = ROOT / "tests" / ".tmp"
 TEST_TEMP.mkdir(parents=True, exist_ok=True)
 sys.path.insert(0, str(ROOT / "src"))
-from gui_agent.supervisor import ExclusiveEmulatorLock, PhaseMonitor, append_event, atomic_json, supervise
+from gui_agent.supervisor import (
+    ExclusiveEmulatorLock,
+    PhaseMonitor,
+    _stop_process,
+    append_event,
+    atomic_json,
+    supervise,
+)
 
 
 class RuntimeSupportTests(unittest.TestCase):
@@ -72,6 +82,16 @@ class RuntimeSupportTests(unittest.TestCase):
             owner.release()
             self.assertFalse(owner.path.exists())
             contender.acquire().release()
+
+    def test_a_held_lock_explains_who_holds_it_and_how_to_clear_it(self):
+        with tempfile.TemporaryDirectory(dir=TEST_TEMP) as tmp:
+            owner = ExclusiveEmulatorLock("emulator-5554", tmp).acquire()
+            owner.quarantine("attempt_timeout")
+            with self.assertRaises(FileExistsError) as raised:
+                ExclusiveEmulatorLock("emulator-5554", tmp).acquire()
+        message = str(raised.exception)
+        for part in ("emulator-5554", "quarantined", str(os.getpid()), str(owner.path), "delete"):
+            self.assertIn(part, message)
 
     def test_quarantine_survives_context_exit_and_blocks_automatic_reuse(self):
         with tempfile.TemporaryDirectory(dir=TEST_TEMP) as tmp:
@@ -226,6 +246,50 @@ class RuntimeSupportTests(unittest.TestCase):
             result = supervise([sys.executable, "-c", code, phase], tmp, attempt_seconds=3, policy_seconds=2)
             self.assertEqual(result["stop_reason"], "phase_monitor_invalid")
             self.assertNotEqual(result["exitcode"], 0)
+
+
+@unittest.skipUnless(os.name == "posix", "process groups are POSIX-only")
+class StopProcessTests(unittest.TestCase):
+    def test_a_descendant_that_ignores_sigterm_is_killed_even_when_the_leader_exits(self):
+        # The leader dies on SIGTERM at once; its child ignores SIGTERM (a hung adb, for example).
+        with tempfile.TemporaryDirectory() as tmp:
+            pid_file = Path(tmp) / "child.pid"
+            child = (
+                "import os, signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN);"
+                f"open({str(pid_file)!r}, 'w').write(str(os.getpid())); time.sleep(60)"
+            )
+            leader = f"import subprocess, sys, time; subprocess.Popen([sys.executable, '-c', {child!r}]); time.sleep(60)"
+            process = subprocess.Popen([sys.executable, "-c", leader], start_new_session=True)
+            deadline = time.monotonic() + 10
+            while not (pid_file.is_file() and pid_file.read_text()) and time.monotonic() < deadline:
+                time.sleep(0.05)
+            child_pid = int(pid_file.read_text())
+            self.addCleanup(lambda: _kill_quietly(child_pid))
+            _stop_process(process)
+            deadline = time.monotonic() + 5
+            while _alive(child_pid) and time.monotonic() < deadline:
+                time.sleep(0.05)
+            self.assertFalse(_alive(child_pid), "the SIGTERM-resistant descendant survived")
+
+
+def _alive(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    # A zombie still answers kill(0); it has stopped running, which is what matters here.
+    try:
+        with open(f"/proc/{pid}/stat") as handle:
+            return handle.read().split(")")[-1].split()[0] != "Z"
+    except OSError:
+        return True
+
+
+def _kill_quietly(pid):
+    try:
+        os.kill(pid, signal.SIGKILL)
+    except OSError:
+        pass
 
 
 if __name__ == "__main__":

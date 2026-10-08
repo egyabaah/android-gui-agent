@@ -4,6 +4,7 @@ import copy
 import hashlib
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -13,9 +14,21 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-from gui_agent import cli, runner
+from gui_agent import cli, device, runner
 from gui_agent.agent import Observation
 from gui_agent.tasks import TASKS, make_plan, resolve_tasks
+
+
+def setUpModule():
+    # cli.main loads ./.env, and the parser reads GUI_AGENT_* defaults from the environment.
+    # Keep a developer's real .env (keys, provider) and shell settings out of these tests.
+    clean = {key: value for key, value in os.environ.items() if not key.startswith("GUI_AGENT_")}
+    for patcher in (
+        patch.object(cli, "load_dotenv", return_value=[]),
+        patch.dict(os.environ, clean, clear=True),
+    ):
+        patcher.start()
+        unittest.addModuleCleanup(patcher.stop)
 
 
 class RunnerTests(unittest.TestCase):
@@ -82,6 +95,16 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(rows[0]["case_id"], f"confirmation-MarkorCreateNoteAndSms-{rows[0]['seed']}")
         self.assertEqual(len(rows), 6)
 
+    def test_the_order_of_a_selection_does_not_change_the_plan(self):
+        # Otherwise "--variants evidence_state,baseline" would flip every pair's counterbalance.
+        for label, forward, backward in (
+            ("variants", "baseline,evidence_state", "evidence_state,baseline"),
+            ("tasks", f"{TASKS[0]},{TASKS[2]}", f"{TASKS[2]},{TASKS[0]}"),
+            ("trials", "1,3", "3,1"),
+        ):
+            with self.subTest(label):
+                self.assertEqual(make_plan(**{label: forward}), make_plan(**{label: backward}))
+
     def test_unknown_duplicate_empty_and_boolean_selectors_rejected(self):
         for kw in (
             {"tasks": "NotAProjectTask"},
@@ -128,6 +151,10 @@ class RunnerTests(unittest.TestCase):
         correct = SimpleNamespace(app_names=("contacts",))
         self.assertEqual(resolve_tasks({TASKS[0]: correct}, [TASKS[0]])[TASKS[0]], correct)
         with self.assertRaises(ValueError):
+            resolve_tasks({TASKS[0]: SimpleNamespace(app_names=("bank",))}, [TASKS[0]])
+
+    def test_an_app_mapping_mismatch_names_the_fix(self):
+        with self.assertRaisesRegex(ValueError, "setup_androidworld.sh"):
             resolve_tasks({TASKS[0]: SimpleNamespace(app_names=("bank",))}, [TASKS[0]])
 
     def test_materialize_generates_once_per_case_and_copies_between_variants(self):
@@ -200,6 +227,7 @@ class RunnerTests(unittest.TestCase):
         cleanup_fails=False,
         recorder_stops=True,
         settings_reset=None,
+        on_record_stop=None,
     ):
         events = []
         env = SimpleNamespace(
@@ -266,6 +294,8 @@ class RunnerTests(unittest.TestCase):
 
             def stop(self):
                 events.append("record_stop")
+                if on_record_stop:
+                    on_record_stop()
                 self.stop_acknowledged = recorder_stops
                 return {
                     "present": self.started and recorder_stops,
@@ -337,6 +367,51 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertLess(events.index("settings_reset"), events.index("initialize"))
         self.assertEqual(row["app_settings_reset"]["previous_value"], "md")
+
+    def test_score_is_on_disk_before_the_recorder_is_stopped(self):
+        # A hung recorder stop is killed by the parent watchdog; the score must already be saved.
+        seen = []
+        with self.temp() as tmp:
+            result_path = Path(tmp) / "result.json"
+            self.worker_fixture(tmp, on_record_stop=lambda: seen.append(json.loads(result_path.read_text())))
+        self.assertEqual(seen[0]["verifier_score"], 0.5)
+        self.assertEqual(seen[0]["status"], "evaluated")
+
+    def test_a_settings_write_that_fails_midway_keeps_the_emulator_locked(self):
+        def settings_reset(events, *args):
+            raise subprocess.TimeoutExpired("adb shell su 0 tee", 15)
+
+        with self.temp() as tmp:
+            code, row, events = self.worker_fixture(tmp, settings_reset=settings_reset)
+        self.assertEqual(code, 2)
+        self.assertEqual(row["cleanup_status"], "unknown_after_initialization_failure")
+        self.assertNotIn("initialize", events)
+
+    def test_a_setup_failure_keeps_our_own_error_message(self):
+        def settings_reset(events, *args):
+            raise RuntimeError("Cannot read Markor's settings. Use a google_apis image.")
+
+        with self.temp() as tmp:
+            _, row, _ = self.worker_fixture(tmp, settings_reset=settings_reset)
+        self.assertEqual(row["error_type"], "RuntimeError")
+        self.assertIn("google_apis", row["error_message"])
+
+    def test_a_foreign_exception_message_is_not_copied(self):
+        # Third-party exceptions can carry request details; only the class name is kept.
+        class ClientError(Exception):
+            pass
+
+        def settings_reset(events, *args):
+            raise ClientError("https://host/?key=SECRET")
+
+        with self.temp() as tmp:
+            _, row, _ = self.worker_fixture(tmp, settings_reset=settings_reset)
+        self.assertEqual(row["error_type"], "ClientError")
+        self.assertNotIn("error_message", row)
+
+    def test_the_settings_reset_deadline_covers_every_adb_call_it_makes(self):
+        # force-stop, cat, tee, cat and the rollback tee: five adb calls, each with its own timeout.
+        self.assertGreater(runner.PHASE_SECONDS["reset_app_settings"], 5 * device.ADB_SHELL_TIMEOUT)
 
     def test_recording_failure_prevents_observation_and_model_but_cleans_up(self):
         with self.temp() as tmp:

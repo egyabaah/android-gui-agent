@@ -34,6 +34,24 @@ PACKAGE = Path(__file__).resolve().parent
 ANDROIDWORLD_REVISION = "2dfc5ca3dc590efe9c72ce768f2b04182f2f75c7"
 
 
+# Watchdog deadline per worker phase, in seconds. A phase that overruns stops the worker and the
+# batch quarantines the emulator. These are not in the frozen configuration; the source hash pins them.
+PHASE_SECONDS = {
+    "connect_environment": 180,  # AndroidWorld's connection and accessibility setup: the slowest step
+    "reset_environment": 30,
+    # Up to five adb calls (force-stop, read, write, read back, rollback write) of ADB_SHELL_TIMEOUT
+    # each, so a slow adb fails with the reset's own error instead of a watchdog kill mid-write.
+    "reset_app_settings": 90,
+    "initialize_task": 180,  # AndroidWorld seeds the task data (contacts, files, messages) over adb
+    "recorder_start": 30,
+    "recorder_stop": 30,
+    "verify": 30,
+    "cleanup": 120,  # tear_down removes the seeded data again
+    "close_environment": 30,
+    "policy_end": 1,  # a marker: the call only stamps the time
+}
+
+
 def resolve_provider(args):
     """Freeze the preset's endpoint, key variable and structured mode into explicit options."""
     resolved = resolve(
@@ -270,8 +288,8 @@ class MonitoredEnvironment:
         return self.monitor.call("execute_action", self.execute_seconds, self.environment.execute, action)
 
     def verify(self):
-        self.monitor.call("policy_end", 1, lambda: None)
-        return self.monitor.call("verify", 30, self.environment.verify)
+        self.monitor.call("policy_end", PHASE_SECONDS["policy_end"], lambda: None)
+        return self.monitor.call("verify", PHASE_SECONDS["verify"], self.environment.verify)
 
 
 class MonitoredPolicy:
@@ -336,7 +354,7 @@ def run_worker(request_path):
         require_provider_configuration(policy)
         env = monitor.call(
             "connect_environment",
-            180,
+            PHASE_SECONDS["connect_environment"],
             env_launcher.load_and_setup_env,
             console_port=request["console_port"],
             emulator_setup=False,
@@ -345,12 +363,19 @@ def run_worker(request_path):
         random.seed(row["seed"])
         np.random.seed(row["seed"])
         task = task_types[row["task"]](copy.deepcopy(row["params"]))
-        monitor.call("reset_environment", 30, env.reset, go_home=True)
-        row["app_settings_reset"] = monitor.call(
-            "reset_app_settings", 60, reset_app_settings, request["adb"], request["serial"], row["task"]
-        )
+        monitor.call("reset_environment", PHASE_SECONDS["reset_environment"], env.reset, go_home=True)
+        # From here on the device may differ from its clean state: the settings reset writes
+        # Markor's settings file. Any failure from this point keeps the emulator lock quarantined.
         initialization_attempted = True
-        monitor.call("initialize_task", 180, task.initialize_task, env)
+        row["app_settings_reset"] = monitor.call(
+            "reset_app_settings",
+            PHASE_SECONDS["reset_app_settings"],
+            reset_app_settings,
+            request["adb"],
+            request["serial"],
+            row["task"],
+        )
+        monitor.call("initialize_task", PHASE_SECONDS["initialize_task"], task.initialize_task, env)
         row["goal"] = str(task.goal)
         recorder = Recorder(request["adb"], request["serial"], run_dir, request["avd_directory"])
         atomic_json(
@@ -362,7 +387,7 @@ def run_worker(request_path):
                 "started": False,
             },
         )
-        monitor.call("recorder_start", 30, recorder.start)
+        monitor.call("recorder_start", PHASE_SECONDS["recorder_start"], recorder.start)
         atomic_json(
             run_dir / "recording_state.json",
             {
@@ -402,6 +427,9 @@ def run_worker(request_path):
             trace="trace.jsonl",
             failure_analysis="pending_manual_review",
         )
+        # Persist the official score now: the terminal capture and recorder stop below can hang,
+        # and the parent watchdog then kills this process.
+        atomic_json(run_dir / "result.json", row)
         # Record terminal view even when the final action hit the step limit.
         try:
             terminal = wrapped.observe()
@@ -409,14 +437,19 @@ def run_worker(request_path):
         except Exception as exc:
             row["terminal_capture_error"] = type(exc).__name__
     except Exception as exc:
-        # Provider raw bodies are retained by core; don't put arbitrary secret-bearing reprs here.
         row.update(status="error_unverified", error_type=type(exc).__name__)
+        # Our own setup errors (plain RuntimeError or ValueError) name the fix, so keep their text.
+        # Other exceptions, from libraries or providers, can carry request details: class name only.
+        if type(exc) in (RuntimeError, ValueError):
+            row["error_message"] = str(exc)[:500]
     finally:
         if monitor.policy_started_monotonic is not None and monitor.policy_finished_monotonic is None:
-            monitor.call("policy_end", 1, lambda: None)
+            monitor.call("policy_end", PHASE_SECONDS["policy_end"], lambda: None)
         if recorder and recorder.start_attempted:
             try:
-                row["recording"] = monitor.call("recorder_stop", 30, recorder.stop)
+                row["recording"] = monitor.call(
+                    "recorder_stop", PHASE_SECONDS["recorder_stop"], recorder.stop
+                )
             except Exception as exc:
                 row["recording"] = {
                     "present": False,
@@ -432,7 +465,7 @@ def run_worker(request_path):
         atomic_json(run_dir / "result.json", row)
         if task is not None and getattr(task, "initialized", False):
             try:
-                monitor.call("cleanup", 120, task.tear_down, env)
+                monitor.call("cleanup", PHASE_SECONDS["cleanup"], task.tear_down, env)
                 row["cleanup_status"] = "complete"
             except Exception as exc:
                 row.update(cleanup_status="failed", cleanup_error_type=type(exc).__name__)
@@ -443,7 +476,7 @@ def run_worker(request_path):
         atomic_json(run_dir / "result.json", row)
         if env is not None:
             try:
-                monitor.call("close_environment", 30, env.close)
+                monitor.call("close_environment", PHASE_SECONDS["close_environment"], env.close)
             except Exception as exc:
                 row["close_error_type"] = type(exc).__name__
         atomic_json(run_dir / "result.json", row)

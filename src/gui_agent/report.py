@@ -11,12 +11,12 @@ import statistics
 from pathlib import Path
 
 from .supervisor import atomic_json, write_csv
-from .tasks import TASKS, VARIANTS
+from .tasks import PHASE_SEEDS, TASKS, VARIANTS
 
 FAILURE_CLASSES = ("grounding", "too_early", "lost_value", "wrong_app", "false_done")
 REVIEW_FIELDS = ("failure_class", "first_divergence_step", "video_timestamp", "reviewer", "note")
 TEMPLATE_FIELDS = ("attempt_id", "task", "variant", "trial", "outcome", *REVIEW_FIELDS)
-PHASES = ("development", "final")
+PHASES = tuple(PHASE_SEEDS)  # development, final, confirmation: the order rows sort in
 
 
 def _order(row):
@@ -29,14 +29,31 @@ def _order(row):
     )
 
 
-def _load(collection):
+def _jsonl(path, label, warnings):
+    """Records of an append-only JSONL file.
+
+    A crash during an append can leave the last line incomplete. That line is skipped with a
+    warning, so earlier evidence still reports. A bad line anywhere else means real damage: stop.
+    """
+    lines = [line for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    records = []
+    for number, line in enumerate(lines, 1):
+        try:
+            records.append(json.loads(line))
+        except json.JSONDecodeError:
+            if number < len(lines):
+                raise ValueError(f"{label} line {number} is damaged (not valid JSON).") from None
+            warnings.append(f"{label} has an incomplete last line (interrupted write); it was skipped.")
+    return records
+
+
+def _load(collection, warnings):
     collection = Path(collection)
     document = json.loads((collection / "results.json").read_text(encoding="utf-8"))
     started = {}
     events = collection / "attempts.jsonl"
     if events.is_file():
-        for line in events.read_text(encoding="utf-8").splitlines():
-            event = json.loads(line) if line.strip() else {}
+        for event in _jsonl(events, f"{collection.name}/attempts.jsonl", warnings):
             if event.get("event") == "started":
                 started[event["attempt_id"]] = event["utc"]
     return document["metadata"], document["rows"], started
@@ -51,14 +68,15 @@ def _outcome(row):
     return "PASS" if score >= 1 else "PARTIAL" if score > 0 else "FAIL"
 
 
-def _trace_facts(collection, row):
+def _trace_facts(collection, row, warnings):
     """Token totals across provider usage formats, and the first returned model ID."""
     tokens_in = tokens_out = 0
     returned = None
-    trace = collection / row["run_directory"] / (row.get("trace") or "trace.jsonl")
+    name = row.get("trace") or "trace.jsonl"
+    trace = collection / row["run_directory"] / name
     if trace.is_file():
-        for line in trace.read_text(encoding="utf-8").splitlines():
-            model = (json.loads(line).get("model") if line.strip() else None) or {}
+        for step in _jsonl(trace, f"{collection.name}/{row['run_directory']}/{name}", warnings):
+            model = step.get("model") or {}
             usage = model.get("usage") or {}
             tokens_in += (usage.get("input_tokens") or usage.get("prompt_tokens") or 0) + (
                 (usage.get("cache_read_input_tokens") or 0) + (usage.get("cache_creation_input_tokens") or 0)
@@ -68,7 +86,7 @@ def _trace_facts(collection, row):
     return tokens_in, tokens_out, returned
 
 
-def _entry(collection, metadata, row):
+def _entry(collection, metadata, row, warnings):
     config = metadata.get("configuration") or {}
     entry = {
         "phase": row["phase"],
@@ -99,7 +117,9 @@ def _entry(collection, metadata, row):
         **dict.fromkeys(REVIEW_FIELDS, ""),
     }
     if entry["attempt_id"]:
-        entry["tokens_in"], entry["tokens_out"], entry["returned_model"] = _trace_facts(collection, row)
+        entry["tokens_in"], entry["tokens_out"], entry["returned_model"] = _trace_facts(
+            collection, row, warnings
+        )
         recording = row.get("recording") or {}
         entry["recording"] = (
             (Path(collection.name) / row["run_directory"] / recording["file"]).as_posix()
@@ -176,9 +196,9 @@ def _summary(rows):
 
 
 def build(collections, *, annotations=None):
-    planned, attempts, provenance = {}, {}, []
+    planned, attempts, provenance, warnings = {}, {}, [], []
     for collection in map(Path, collections):
-        metadata, rows, started = _load(collection)
+        metadata, rows, started = _load(collection, warnings)
         provenance.append(
             {
                 "collection": collection.name,
@@ -198,14 +218,20 @@ def build(collections, *, annotations=None):
     counted, not_counted = [], []
     for key, plan in planned.items():
         ordered = sorted(attempts.get(key, []), key=lambda item: item[0])
+        # A rerun only counts as the same case if it ran the same task parameters.
+        if len({item[3].get("params_sha256") for item in ordered}) > 1:
+            warnings.append(
+                f"{key[0]} ({key[1]}) ran with different task parameters in different collections;"
+                " these are not reruns of one case."
+            )
         first = ordered[0][1:] if ordered else plan
-        counted.append(_entry(*first))
-        not_counted += [_entry(*later[1:]) for later in ordered[1:]]
+        counted.append(_entry(*first, warnings))
+        not_counted += [_entry(*later[1:], warnings) for later in ordered[1:]]
     counted.sort(key=_order)
     not_counted.sort(key=_order)
     if annotations:
         _annotations(annotations, counted)
-    warnings = [
+    warnings += [
         f"Mixed provenance: the collections ran different {label}; do not pool them as one experiment."
         for field, label in (
             ("code_sha256", "code"),

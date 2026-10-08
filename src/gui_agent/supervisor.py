@@ -99,7 +99,10 @@ class ExclusiveEmulatorLock:
             "created_at_unix": time.time(),
         }
         flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY
-        fd = os.open(self.path, flags, 0o600)
+        try:
+            fd = os.open(self.path, flags, 0o600)
+        except FileExistsError:
+            raise FileExistsError(self._held_message()) from None
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as handle:
                 json.dump(record, handle, ensure_ascii=False)
@@ -112,6 +115,19 @@ class ExclusiveEmulatorLock:
         self.token = token
         self.quarantined = False
         return self
+
+    def _held_message(self):
+        """Who holds the lock, read from the lock file, and how a human clears it."""
+        try:
+            held = json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            held = {}
+        return (
+            f"The emulator {self.serial} is locked (state {held.get('state', 'unknown')}, "
+            f"pid {held.get('pid', 'unknown')}, reason {held.get('reason', 'none')}). "
+            "If no other run is active, review the last attempt (quarantined means its teardown was "
+            f"not confirmed), then delete {self.path}"
+        )
 
     def _owned_record(self):
         if self.token is None:
@@ -209,28 +225,43 @@ class PhaseMonitor:
 
 
 def _stop_process(process):
-    """Stop once; the caller treats all timed-out device state as unknown."""
+    """Stop the worker and, on POSIX, its whole process group; never retried.
+
+    The caller treats all device state after a timeout as unknown. Windows has no process
+    groups here, so only the worker itself is stopped there.
+    """
     if process.poll() is not None:
         return
-    try:
-        if os.name == "posix":
-            os.killpg(process.pid, signal.SIGTERM)
-        else:
-            process.terminate()
-        process.wait(timeout=2)
-    except (OSError, subprocess.TimeoutExpired):
-        if process.poll() is None:
-            if os.name == "posix":
-                try:
-                    os.killpg(process.pid, signal.SIGKILL)
-                except OSError:
-                    pass
-            else:
-                process.kill()
+    if os.name != "posix":
+        process.terminate()
+        try:
+            process.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            process.kill()
             try:
                 process.wait(timeout=2)
             except subprocess.TimeoutExpired:
                 pass
+        return
+    try:
+        os.killpg(process.pid, signal.SIGTERM)
+    except OSError:
+        pass
+    try:
+        process.wait(timeout=2)
+    except subprocess.TimeoutExpired:
+        pass
+    # SIGKILL the group even when the leader exited: a descendant that ignores SIGTERM (a hung
+    # adb call, say) would otherwise keep running against the emulator after the lock is handled.
+    # The group ID stays valid while any member lives; an empty group raises ProcessLookupError.
+    try:
+        os.killpg(process.pid, signal.SIGKILL)
+    except OSError:
+        pass
+    try:
+        process.wait(timeout=2)
+    except subprocess.TimeoutExpired:
+        pass
 
 
 def supervise(

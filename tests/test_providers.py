@@ -14,7 +14,14 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from gui_agent.agent import Observation
-from gui_agent.policy import SYSTEM, action_schema, create_policy, model_identity, observation_id
+from gui_agent.policy import (
+    SYSTEM,
+    action_schema,
+    create_policy,
+    model_identity,
+    normalize_action,
+    observation_id,
+)
 from gui_agent.providers import AnthropicMessages, OpenAIChat, OpenAIResponses, ProviderResponseError
 from gui_agent.providers.http import DEFAULT_TIMEOUT, _NoRedirect, _safe_raw
 
@@ -339,6 +346,30 @@ class ProviderTests(unittest.TestCase):
         self.assertEqual(requests[0]["input"], requests[1]["input"])
         self.assertNotEqual(requests[0]["text"], requests[1]["text"])
         self.assertNotEqual(requests[0]["instructions"], requests[1]["instructions"])
+
+    def test_first_step_may_leave_the_previous_postcondition_reason_empty(self):
+        # Step 1 has nothing to assess, so an empty reason must not cost an error slot.
+        for reason in ("", None):
+            with self.subTest(reason=reason):
+                raw = action(evidence_state=evidence_for(previous_postcondition_reason=reason))
+                chosen, _ = normalize_action(raw, OBS, evidence_state=True)
+                self.assertEqual(chosen, {"action_type": "click", "index": 0})
+
+    def test_later_steps_still_need_a_previous_postcondition_reason(self):
+        raw = action(
+            evidence_state=evidence_for(previous_postcondition="met", previous_postcondition_reason="")
+        )
+        with self.assertRaisesRegex(ValueError, "reason"):
+            normalize_action(raw, OBS, evidence_state=True, previous_evidence=evidence_for())
+
+    def test_a_non_string_assessment_is_a_value_error(self):
+        raw = action(evidence_state=evidence_for(previous_postcondition=["met"]))
+        with self.assertRaisesRegex(ValueError, "Previous postcondition"):
+            normalize_action(raw, OBS, evidence_state=True)
+
+    def test_a_fenced_reply_says_why_it_is_not_json(self):
+        with self.assertRaisesRegex(ValueError, "code fence"):
+            normalize_action("```json\n" + action() + "\n```", OBS)
 
     def test_evidence_register_rejects_stale_and_out_of_range_sources(self):
         for evidence in (

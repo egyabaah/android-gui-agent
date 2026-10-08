@@ -166,6 +166,36 @@ class RuntimeTests(unittest.TestCase):
                 self.assertEqual(result["stop_reason"], reason)
                 self.assertLessEqual(len(env.actions), 1)
 
+    def test_budgets_crossed_during_the_model_call_stop_before_acting(self):
+        # The pre-step checks pass; the model call itself uses up the budget, so nothing may run.
+        clock = [0.0]
+
+        class Model:
+            real_model = True
+
+            def __init__(self, requests, seconds):
+                self.requests, self.seconds = requests, seconds
+
+            def decide(self, *args):
+                clock[0] += self.seconds
+                return {"action_type": "wait"}, {"request_count": self.requests}
+
+        fake_time = types.SimpleNamespace(monotonic=lambda: clock[0], perf_counter=time.perf_counter)
+        for model, limits, reason in (
+            (Model(2, 0), {"max_model_requests": 1}, "model_request_budget"),
+            (Model(1, 10), {"max_episode_seconds": 5}, "episode_time_budget"),
+        ):
+            clock[0] = 0.0
+            with (
+                self.subTest(reason=reason),
+                tempfile.TemporaryDirectory(dir=ROOT / "tests") as tmp,
+                patch("gui_agent.agent.time", fake_time),
+            ):
+                env = Environment()
+                result = evaluate_episode(GuiAgent(env, model, tmp, **limits), "goal")
+                self.assertEqual(result["stop_reason"], reason)
+                self.assertEqual(env.actions, [])
+
     def test_unknown_submission_stops_without_replaying(self):
         class Unknown(Environment):
             def execute(self, action):
@@ -203,6 +233,54 @@ class RuntimeTests(unittest.TestCase):
             with self.subTest(action=action), self.assertRaises(ValueError):
                 validate_action(action, observation)
 
+    def test_each_action_type_is_accepted_when_valid(self):
+        observation = Observation(
+            [{"text": "Name", "editable": True, "enabled": True, "bounds": [0, 0, 10, 10]}]
+        )
+        for action in [
+            {"action_type": "click", "index": 0},
+            {"action_type": "click", "x": 5, "y": 5},
+            {"action_type": "input_text", "index": 0, "text": "Ada"},
+            {"action_type": "open_app", "app_name": "Simple SMS Messenger"},
+            {"action_type": "scroll", "direction": "down"},
+            {"action_type": "navigate_back"},
+            {"action_type": "navigate_home"},
+            {"action_type": "keyboard_enter"},
+            {"action_type": "wait"},
+            {"action_type": "status", "goal_status": "infeasible"},
+        ]:
+            with self.subTest(action=action):
+                self.assertEqual(validate_action(action, observation), action)
+
+    def test_each_rejection_names_its_reason(self):
+        observation = Observation(
+            [
+                {"text": "Off", "enabled": False, "bounds": [0, 0, 10, 10]},
+                {"text": "Hidden", "enabled": True, "editable": True, "bounds": None},
+                {"text": "Name", "enabled": True, "editable": True, "bounds": [0, 0, 10, 10]},
+            ]
+        )
+        cases = [
+            ("not a dict", ["click"], "JSON object"),
+            ("disabled target", {"action_type": "click", "index": 0}, "disabled"),
+            ("no on-screen bounds", {"action_type": "click", "index": 1}, "no on-screen bounds"),
+            (
+                "typing into no bounds",
+                {"action_type": "input_text", "index": 1, "text": "x"},
+                "no on-screen bounds",
+            ),
+            ("text too long", {"action_type": "input_text", "index": 2, "text": "x" * 4001}, "1 to 4000"),
+            ("bad direction", {"action_type": "scroll", "direction": "sideways"}, "direction"),
+            ("bad goal status", {"action_type": "status", "goal_status": "done"}, "goal_status"),
+            ("non-string action type", {"action_type": ["click"]}, "Unknown action type"),
+            ("non-string direction", {"action_type": "scroll", "direction": ["up"]}, "direction"),
+            ("non-string goal status", {"action_type": "status", "goal_status": {"x": 1}}, "goal_status"),
+            ("app outside the project", {"action_type": "open_app", "app_name": "Chrome"}, "project's apps"),
+        ]
+        for name, action, reason in cases:
+            with self.subTest(name), self.assertRaisesRegex(ValueError, reason):
+                validate_action(action, observation)
+
     def test_claiming_done_does_not_create_success(self):
         with tempfile.TemporaryDirectory(dir=ROOT / "tests") as tmp:
             policy = SequencePolicy([{"action_type": "status", "goal_status": "complete"}])
@@ -230,6 +308,23 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(validate_action(action, Environment().observe()), action)
 
 
+def element(text):
+    """A stand-in for AndroidWorld's UIElement with the fields serialize_elements reads."""
+    box = types.SimpleNamespace(x_min=0, y_min=0, x_max=10, y_max=10)
+    return types.SimpleNamespace(
+        bbox_pixels=box,
+        text=text,
+        content_description=None,
+        hint_text=None,
+        class_name="android.widget.Button",
+        is_editable=False,
+        is_clickable=True,
+        is_enabled=True,
+        is_focused=False,
+        resource_id=text.lower(),
+    )
+
+
 class AdapterTests(unittest.TestCase):
     def test_coordinate_click_rejects_changed_pixels_or_dimensions(self):
         class Pixels:
@@ -250,10 +345,10 @@ class AdapterTests(unittest.TestCase):
 
         class Native:
             def __init__(self):
-                self.pixels, self.actions = Pixels(b"original"), []
+                self.pixels, self.actions, self.elements = Pixels(b"original"), [], []
 
             def get_state(self, **kwargs):
-                return types.SimpleNamespace(ui_elements=[], pixels=self.pixels)
+                return types.SimpleNamespace(ui_elements=self.elements, pixels=self.pixels)
 
             def execute_action(self, action):
                 self.actions.append(action)
@@ -285,6 +380,17 @@ class AdapterTests(unittest.TestCase):
             self.assertEqual(len(native.actions), 1)
             with self.assertRaisesRegex(ValueError, "No current observation"):
                 adapter.execute({"action_type": "click", "x": 1, "y": 1})
+            # An index target must still be the same element, and still exist, when the action runs.
+            for changed in ([element("Delete")], []):
+                native.elements = [element("Save")]
+                adapter.observe()
+                native.elements = changed
+                with self.subTest(changed=len(changed)), self.assertRaisesRegex(ValueError, "screen changed"):
+                    adapter.execute({"action_type": "click", "index": 0})
+            native.elements = [element("Save")]
+            adapter.observe()
+            adapter.execute({"action_type": "click", "index": 0})
+            self.assertEqual(len(native.actions), 2)
 
 
 if __name__ == "__main__":

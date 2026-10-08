@@ -60,25 +60,29 @@ class AndroidWorldEnvironment:
 
         if self.last_elements is None:
             raise ValueError("No current observation; observe before acting.")
-        if "index" in action or (action.get("action_type") == "click" and "x" in action):
+        indexed = "index" in action
+        by_coordinates = action.get("action_type") == "click" and "x" in action
+        if indexed or by_coordinates:
+            # Re-read the screen just before acting, so a target chosen on an old screen is refused
+            # (a normal, budgeted error). This narrows the window but cannot close it: AndroidWorld
+            # takes its own snapshot inside execute_action and resolves the index there.
             state = self.env.get_state(wait_to_stabilize=True)
             current = serialize_elements(state.ui_elements)
             dimensions = (int(state.pixels.shape[1]), int(state.pixels.shape[0]))
             if dimensions != self.last_dimensions:
                 raise ValueError("Screen dimensions changed since observation; observe again.")
-        if "index" in action:
-            index = action["index"]
-            if (
-                self.last_elements is None
-                or index >= len(current)
-                or current[index] != self.last_elements[index]
-            ):
+            index = action.get("index")
+            if indexed and (index >= len(current) or current[index] != self.last_elements[index]):
                 raise ValueError(
                     "The screen changed since this observation, so the action was not sent; "
                     "decide again from the new observation."
                 )
-        if action.get("action_type") == "click" and "x" in action:
-            if current != self.last_elements or self._pixels_sha256(state.pixels) != self.last_pixels_sha256:
+            # A coordinate names no element, so the whole screen must be unchanged, pixels included.
+            # A ticking clock or blinking cursor therefore also counts as a change; that rejection
+            # costs one error slot, which is accepted because a tap on a moved target costs more.
+            if by_coordinates and (
+                current != self.last_elements or self._pixels_sha256(state.pixels) != self.last_pixels_sha256
+            ):
                 raise ValueError("Coordinate target is stale; observe again before clicking.")
         kwargs = dict(action)
         if kwargs["action_type"] == "input_text":

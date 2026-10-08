@@ -327,15 +327,15 @@ def _page(row, steps, *, release_url, raw, sheet, prices, analysis=None):
     lines += ["| " + " | ".join(columns) + " |", "| " + " | ".join("---" for _ in columns) + " |"]
     for step in steps:
         cells = [
-            step["step"],
-            step["video"],
+            _cell(step["step"]),
+            _cell(step["video"]),
             _cell(step["action"], 60),
             _cell(step["target"], 40),
             _cell(step["outcome"], 90),
         ]
         if evidence:
             cells.append(_cell(step["evidence"]))  # in full: the key sentence often comes last
-        lines.append("| " + " | ".join(_cell(cell) for cell in cells) + " |")
+        lines.append("| " + " | ".join(cells) + " |")  # each cell is escaped once, above
     lines += [
         "",
         "Video times are the sum of the earlier step durations (about ±1 s). "

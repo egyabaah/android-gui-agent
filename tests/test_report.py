@@ -2,11 +2,13 @@
 
 import csv
 import json
+import os
 import shutil
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
@@ -57,6 +59,18 @@ def write_collection(path, rows, started, traces=None, code="c0de"):
             for index, usage in enumerate(steps, 1)
         ]
         (path / "attempts" / attempt / "trace.jsonl").write_text("\n".join(lines) + "\n")
+
+
+def setUpModule():
+    # cli.main loads ./.env, and the parser reads GUI_AGENT_* defaults from the environment.
+    # Keep a developer's real .env (keys, provider) and shell settings out of these tests.
+    clean = {key: value for key, value in os.environ.items() if not key.startswith("GUI_AGENT_")}
+    for patcher in (
+        patch.object(cli, "load_dotenv", return_value=[]),
+        patch.dict(os.environ, clean, clear=True),
+    ):
+        patcher.start()
+        unittest.addModuleCleanup(patcher.stop)
 
 
 class ReportTests(unittest.TestCase):
@@ -223,6 +237,36 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(len(result["warnings"]), 1)
         self.assertIn("code", result["warnings"][0])
         self.assertIn(result["warnings"][0], report.summary_markdown(result))
+
+    def test_a_rerun_with_different_task_parameters_is_flagged(self):
+        first, second = self.tmp / "params-1", self.tmp / "params-2"
+        write_collection(first, [row("MarkorCreateNote", 2, "baseline", "p1", params_sha256="1111")], [])
+        write_collection(second, [row("MarkorCreateNote", 2, "baseline", "p2", params_sha256="2222")], [])
+        warnings = report.build([first, second])["warnings"]
+        self.assertEqual(len(warnings), 1)
+        self.assertIn("different task parameters", warnings[0])
+        self.assertIn("final-MarkorCreateNote-202", warnings[0])
+
+    def test_an_interrupted_last_line_is_skipped_with_a_warning(self):
+        complete = self.build()["rows"][0]
+        with (self.first / "attempts.jsonl").open("a") as handle:
+            handle.write('{"event": "fini')
+        with (self.first / "attempts" / "a1" / "trace.jsonl").open("a") as handle:
+            handle.write('{"step": 3, "mod')
+        result = self.build()
+        self.assertEqual(result["rows"][0]["tokens_in"], complete["tokens_in"])
+        self.assertEqual(len(result["warnings"]), 2)
+        self.assertTrue(all("incomplete last line" in warning for warning in result["warnings"]))
+        self.assertIn("first/attempts.jsonl", result["warnings"][0])
+
+    def test_damage_before_the_last_line_is_an_error(self):
+        path = self.first / "attempts.jsonl"
+        path.write_text('{"broken\n' + path.read_text())
+        with self.assertRaisesRegex(ValueError, "attempts.jsonl line 1 is damaged"):
+            self.build()
+
+    def test_rows_sort_by_every_phase_the_cli_accepts(self):
+        self.assertEqual(report.PHASES, ("development", "final", "confirmation"))
 
     def test_cli_report_writes_the_results_directory(self):
         out = self.tmp / "results"

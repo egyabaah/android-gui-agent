@@ -49,6 +49,8 @@ MARKOR_LAST_EXTENSION = "pref_key__new_file_dialog_lastused_extension"
 ROOT_FIX = (
     "Markor's settings reset needs root: use a google_apis (not google_play) system image; see docs/setup.md."
 )
+# Seconds per `adb shell` call of the settings reset; runner.PHASE_SECONDS sizes its deadline from it.
+ADB_SHELL_TIMEOUT = 15
 # The emulator console's screenrecord stops after 180 s by default; an episode can run up to the
 # attempt budget, so the limit is set explicitly (the maximum, 4 h).
 MAX_RECORDING_SECONDS = 14400
@@ -72,7 +74,7 @@ def reset_app_settings(adb, serial, task):
             [adb, "-s", serial, "shell", *command],
             input=None if input is None else input.encode("utf-8"),
             capture_output=True,
-            timeout=15,
+            timeout=ADB_SHELL_TIMEOUT,
         )
         return SimpleNamespace(
             returncode=done.returncode,

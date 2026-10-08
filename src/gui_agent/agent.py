@@ -58,6 +58,10 @@ class ActionOutcomeUnknown(RuntimeError):
     """The UI transport may have submitted an action; never replay it blindly."""
 
 
+# The only apps the agent may open. The prompt and the response schema in policy.py
+# import this tuple, so the model is told exactly what the validator accepts.
+APP_NAMES = ("Contacts", "Markor", "Simple SMS Messenger")
+
 # action_type -> (allowed fields, required fields)
 ACTION_CONTRACTS = {
     "click": ({"index", "x", "y"}, set()),
@@ -77,7 +81,9 @@ def validate_action(action, observation):
     if not isinstance(action, dict):
         raise ValueError("The action must be a JSON object.")
     kind = action.get("action_type")
-    if kind not in ACTION_CONTRACTS:
+    # isinstance first: a list or dict from a prompt-mode reply is unhashable and would raise
+    # TypeError in the lookup, which loses the provider metadata that ValueError keeps.
+    if not isinstance(kind, str) or kind not in ACTION_CONTRACTS:
         raise ValueError(f"Unknown action type: {kind}.")
     allowed, required = ACTION_CONTRACTS[kind]
     keys = set(action) - {"action_type"}
@@ -94,6 +100,10 @@ def validate_action(action, observation):
         element = observation.elements[index]
         if element.get("enabled") is False:
             raise ValueError("The target element is disabled.")
+        # AndroidWorld refuses an index target without a bounding box. Rejecting it here keeps
+        # that a normal, recorded error instead of an "action outcome unknown" stop.
+        if "bounds" in element and element["bounds"] is None:
+            raise ValueError("The target element has no on-screen bounds; choose another element.")
         if kind == "input_text" and element.get("editable") is not True:
             raise ValueError("input_text needs an editable element.")
     for axis, limit in [("x", observation.width), ("y", observation.height)]:
@@ -103,13 +113,16 @@ def validate_action(action, observation):
         raise ValueError("text must be a string of 1 to 4000 characters.")
     if kind == "open_app" and (
         not isinstance(action["app_name"], str)
-        or action["app_name"].casefold()
-        not in {"contacts", "markor", "chrome", "files", "simple sms messenger"}
+        or action["app_name"].casefold() not in {name.casefold() for name in APP_NAMES}
     ):
         raise ValueError("app_name is not one of the project's apps.")
-    if kind == "scroll" and action["direction"] not in {"up", "down", "left", "right"}:
+    if kind == "scroll" and (
+        not isinstance(action["direction"], str) or action["direction"] not in {"up", "down", "left", "right"}
+    ):
         raise ValueError("direction must be up, down, left or right.")
-    if kind == "status" and action["goal_status"] not in {"complete", "infeasible"}:
+    if kind == "status" and (
+        not isinstance(action["goal_status"], str) or action["goal_status"] not in {"complete", "infeasible"}
+    ):
         raise ValueError("goal_status must be complete or infeasible.")
     return action
 
@@ -210,6 +223,8 @@ class GuiAgent:
                 raise
             self._count_model_requests(metadata)
             record.update(action=action, model=metadata)
+            # The count comes from the policy's metadata. The built-in providers send exactly one request
+            # per decision; this guard stops a policy that reports more from exceeding the budget.
             if self.max_model_requests is not None and self.model_calls > self.max_model_requests:
                 record.update(status="stopped", result={"stop_reason": "model_request_budget"})
                 return StepResult(True, {"stop_reason": "model_request_budget", "claimed_complete": False})
@@ -225,23 +240,8 @@ class GuiAgent:
                 record.update(status="stopped", result={"stop_reason": "no_progress"})
                 return StepResult(True, {"stop_reason": "no_progress", "claimed_complete": False})
             kind = action["action_type"]
-            if (
-                kind
-                in {
-                    "click",
-                    "input_text",
-                    "open_app",
-                    "scroll",
-                    "navigate_back",
-                    "navigate_home",
-                    "keyboard_enter",
-                    "wait",
-                }
-                and self.max_ui_actions is not None
-                and self.ui_actions >= self.max_ui_actions
-            ):
-                record.update(status="stopped", result={"stop_reason": "ui_action_budget"})
-                return StepResult(True, {"stop_reason": "ui_action_budget", "claimed_complete": False})
+            # The model call can take long enough to use up the episode time: check again before acting.
+            # (The UI-action budget needs no re-check: no action ran since the check at the top.)
             if (
                 self.max_episode_seconds is not None
                 and time.monotonic() - self.episode_started >= self.max_episode_seconds

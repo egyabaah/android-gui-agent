@@ -22,11 +22,20 @@ VARIANTS = ("baseline", "evidence_state")
 
 
 def parse_selection(value, allowed, label):
+    """The selected subset of `allowed`, always in `allowed`'s order.
+
+    The canonical order keeps the plan (and each pair's counterbalance) independent of how the
+    selection was typed. A bool is rejected explicitly because True == 1 would pass as trial 1.
+    """
     items = list(allowed) if value is None else (value.split(",") if isinstance(value, str) else list(value))
     items = [item.strip() if isinstance(item, str) else item for item in items]
-    if not items or len(set(items)) != len(items) or any(item not in allowed for item in items):
+    if (
+        not items
+        or len(set(items)) != len(items)
+        or any(isinstance(item, bool) or item not in allowed for item in items)
+    ):
         raise ValueError(f"Invalid {label}; choose unique values from {list(allowed)}.")
-    return items
+    return [item for item in allowed if item in items]
 
 
 # Seeds per phase: development is for debugging; final and confirmation are held out and frozen.
@@ -47,8 +56,6 @@ def make_plan(
         except ValueError:
             raise ValueError("Trials must be comma-separated integers 1,2,3.") from None
     trials = parse_selection(trials, (1, 2, 3), "trials")
-    if any(type(trial) is not int for trial in trials):
-        raise ValueError("Trials must be integers, not booleans.")
     rows = []
     for task in tasks:
         for trial in trials:
@@ -95,6 +102,9 @@ def resolve_tasks(installed_registry, names):
         if not isinstance(actual, (tuple, list)):
             raise ValueError(f"Unsupported app_names contract for {name}.")
         if set(str(app).casefold() for app in actual) != set(specs[name].apps):
-            raise ValueError(f"Installed task app mapping differs from the reviewed contract: {name}.")
+            raise ValueError(
+                f"Installed task app mapping differs from the reviewed contract: {name}. Install the pinned"
+                " AndroidWorld commit with scripts/setup_androidworld.sh."
+            )
         selected[name] = task_type
     return selected

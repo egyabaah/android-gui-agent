@@ -121,6 +121,17 @@ class EpisodePageTests(unittest.TestCase):
         [page_path] = episode_pages.build([self.row], self.runs, out, RELEASE, sheets=False)
         self.assertIn("The file name lacks the dot before txt.", page_path.read_text(encoding="utf-8"))
 
+    def test_a_pipe_in_a_step_is_escaped_once(self):
+        # A Markdown table cell needs "\\|"; escaping twice would print a stray backslash.
+        trace = [
+            step(1, {"action_type": "status", "goal_status": "complete"}, 3.0, evidence={"reason": "a | b"})
+        ]
+        (self.attempt / "trace.jsonl").write_text(json.dumps(trace[0]) + "\n", encoding="utf-8")
+        [page_path] = episode_pages.build([self.row], self.runs, self.tmp / "results", RELEASE, sheets=False)
+        page = page_path.read_text(encoding="utf-8")
+        self.assertIn("a \\| b", page)
+        self.assertNotIn("\\\\|", page)
+
     def test_a_label_keeps_two_runs_of_the_same_case_apart(self):
         # Development runs of another model repeat the same task, seed and variant.
         labelled = dict(self.row, label="qwen-run4-")
