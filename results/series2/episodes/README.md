@@ -2,7 +2,26 @@
 
 One page per counted episode: outcome, goal, video, every screen the model saw, and each step.
 
+## How to read the table
+
+- **Verifier** is AndroidWorld's official check of the task, run after the episode; the agent never sees it. PASS (1): the task is done. FAIL (0): it is not.
+- **PARTIAL (0.5)** occurs only in `MarkorCreateNoteAndSms`. AndroidWorld scores that task as the mean of its note check and its SMS check, so exactly one of the two passed.
+- **Agent claimed done** is what the agent reported at the end. `yes` next to PARTIAL or FAIL means it believed it had finished when it had not.
+- The [failure analysis](../../../docs/failure-analysis.md) explains every episode that did not pass.
+
+<!-- Added to episodes/README.md by scripts/episode_pages.py --intro; links are relative to that file. -->
+## What changed since v1.0.0
+
+The same 18 final cases as v1.0.0, with identical task parameters, after two changes: Markor's
+remembered extension is removed before every Markor episode, and the prompt asks for values typed
+exactly. Six more composite episodes ran on new seeds 301–303. Every composite episode passes. The
+one FAIL, `MarkorCreateNote` seed 201 `evidence_state`, reported done before the note was saved.
+v1.0.0 pages: [episodes](../../episodes/README.md). Details:
+[failure analysis](../../../docs/failure-analysis.md#series-2-the-fix-before-and-after).
+
 ## Final · claude-haiku-5-5 (18 episodes)
+
+17 PASS · 0 PARTIAL · 1 FAIL
 
 | Task | Seed | Variant | Verifier | Agent claimed done | Steps | Time | Page |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -26,6 +45,8 @@ One page per counted episode: outcome, goal, video, every screen the model saw, 
 | `MarkorCreateNoteAndSms` | 203 | evidence_state | PASS (1) | yes | 15 | 151 s | [open](final/MarkorCreateNoteAndSms-203-evidence_state.md) |
 
 ## Confirmation · claude-haiku-5-5 (6 episodes)
+
+6 PASS · 0 PARTIAL · 0 FAIL
 
 | Task | Seed | Variant | Verifier | Agent claimed done | Steps | Time | Page |
 | --- | --- | --- | --- | --- | --- | --- | --- |

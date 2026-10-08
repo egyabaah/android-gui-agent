@@ -6,6 +6,8 @@
 | --- | --- | --- | --- | --- | --- | --- |
 | FAIL (0) | yes | `agent_done` | 6 | 58 s | 75,041 / 3,124 | $0.0091 |
 
+**What the score means:** FAIL (0): AndroidWorld's check found the task not done. The agent still reported the task as done. Why: [failure analysis](../../../docs/failure-analysis.md).
+
 **Goal:** Create a new note in Markor named fine_monkey_edited.md with the following text: Better late than never.
 
 **Evidence:** [video](https://github.com/felixapel/agentic-ai-group-project/releases/download/v1.0.0/development-MarkorCreateNote-101-evidence_state.webm) · [screenshots (zip)](https://github.com/felixapel/agentic-ai-group-project/releases/download/v1.0.0/development-MarkorCreateNote-101-evidence_state-screens.zip) · [trace](../../raw/c9f2cad6f0544c5c9fe9a834d3753428/attempts/6205f9e4eb42465f97d6ebc265ed4e29/trace.jsonl) · [result](../../raw/c9f2cad6f0544c5c9fe9a834d3753428/attempts/6205f9e4eb42465f97d6ebc265ed4e29/result.json)

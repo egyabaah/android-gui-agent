@@ -6,6 +6,8 @@
 | --- | --- | --- | --- | --- | --- | --- |
 | FAIL (0) | yes | `agent_done` | 7 | 65 s | 93,159 / 4,481 | $0.0116 |
 
+**What the score means:** FAIL (0): AndroidWorld's check found the task not done. The agent still reported the task as done. Why: [failure analysis](../../../../docs/failure-analysis.md).
+
 **Goal:** Create a new note in Markor named kind_tiger_arUR.txt with the following text: You can't make an omelette without breaking a few eggs.
 
 **Evidence:** [video](https://github.com/felixapel/agentic-ai-group-project/releases/download/v1.1.0/series2-final-MarkorCreateNote-201-evidence_state.webm) · [screenshots (zip)](https://github.com/felixapel/agentic-ai-group-project/releases/download/v1.1.0/series2-final-MarkorCreateNote-201-evidence_state-screens.zip) · [trace](../../raw/e4eb44fe099642b7888ed59b44ebd81b/attempts/2b86d7fe5d164a8084b5d4fae666c234/trace.jsonl) · [result](../../raw/e4eb44fe099642b7888ed59b44ebd81b/attempts/2b86d7fe5d164a8084b5d4fae666c234/result.json)

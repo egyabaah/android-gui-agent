@@ -8,17 +8,29 @@ postcondition checking (`evidence_state`) raise verified task completion over `b
 Sources: the course brief D1 (pp. 6–8 and 48–50) and the block-week syllabus. Both were supplied
 privately and are not redistributed here.
 
-| Requirement | Where | Status |
+Checked against both on 8 Oct 2026. "Open" items need people, not code.
+
+| Requirement (source) | Where it is met | Status |
 | --- | --- | --- |
-| One GUI agent exposing `step()` | `src/gui_agent/agent.py` (`GuiAgent.step`) | done |
-| Three tasks covering the three difficulty rows | [tasks](#tasks) | done |
-| Three recorded, evaluated runs per task | 18 final episodes, 6 per task: [results.md](results.md), [episodes](../results/episodes/README.md), videos in the release. Series 2: 24 more ([results/series2](../results/series2/README.md)) | done |
-| The exact model is named | Claude Haiku 5.5 (`claude-haiku-5-5`, effort `high`), returned ID checked on every request: [model-card.md](model-card.md) | done |
-| Working implementation and a demo | the code; every episode recorded; demo GIF in the [README](../README.md); in the talk, one recorded episode played in full ([presentation.md](presentation.md#demo-and-clips)) | done |
-| A run-log row per run, with failure classes | [results/run-log.md](../results/run-log.md) from `gui-agent report` (series 2: [final](../results/series2/final/run-log.md), [confirmation](../results/series2/confirmation/run-log.md)); classes proposed in [failure-analysis.md](failure-analysis.md) | rows done; human review of the classes pending |
-| At least one genuine failure analysed | [failure-analysis.md](failure-analysis.md): the lost dot and the leftover extension (final), done declared before saving (development, and once in series 2) | done |
-| A documented improvement with before/after | **Series 2 on the 18 frozen final cases:** composite task 0/6 → 6/6, plus 6/6 on held-out seeds: [failure-analysis.md](failure-analysis.md#series-2-the-fix-before-and-after). During development: Qwen runs 4–5 → 6–7 on identical inputs (the action guide), Contacts runs 1 → 3: [failure-analysis.md](failure-analysis.md#development-the-input-loop-qwen38-27b-before-and-after) | done |
-| Presentation and Q&A | [presentation.md](presentation.md), [slides](slides/slides.pdf) | slides done; talk on 9 Oct |
+| Group of 3–5 (D1 p. 6); the syllabus says 2–4 | five members | **open:** ask the course which size applies |
+| One agent: a class with a single `step()` that reads the screen and the task, chooses an action and says whether it is done (D1 p. 6) | `src/gui_agent/agent.py` (`GuiAgent.step`); the `status` action declares done | done |
+| Any model, its name given when presenting (D1 p. 6) | Claude Haiku 5.5 (`claude-haiku-5-5`, effort `high`), returned ID checked on every request: [model-card.md](model-card.md); slide 6 | done |
+| Three tasks from D1's AndroidWorld list, at least one per difficulty row (D1 pp. 6–7) | `ContactsAddContact` (warm-up), `MarkorCreateNote` (real work), `MarkorCreateNoteAndSms` (multi-app and memory): [tasks](#tasks) | done |
+| Three runs per task (D1 p. 6) | 6 per task in v1.0.0 (3 cases × 2 variants), 6 more per task in series 2, plus 6 composite confirmation runs | done |
+| Screen recording during every evaluation run (D1 p. 6) | all 42 counted episodes have a recording and an official score; videos in the [v1.0.0](https://github.com/felixapel/agentic-ai-group-project/releases/tag/v1.0.0) and [v1.1.0](https://github.com/felixapel/agentic-ai-group-project/releases/tag/v1.1.0) releases | done |
+| Scores from AndroidWorld's own task checks | the runner uses AndroidWorld's registry at a pinned commit, its seeded `generate_random_params()`, `env.reset`, `initialize_task`, then `is_successful` after the episode (never shown to the agent) and `tear_down` (`src/gui_agent/runner.py`, `android_env.py`). PARTIAL 0.5 is AndroidWorld's own score for the composite task: the mean of its note and SMS checks | done |
+| A run log, one row per run: task, run, model, observation, grounding, steps and budget, verifier, failure class, recording, note (D1 p. 49) | [results/run-log.md](../results/run-log.md), series 2: [final](../results/series2/final/run-log.md), [confirmation](../results/series2/confirmation/run-log.md), all from `gui-agent report` | rows done |
+| One failure class per run, from the fixed five (D1 p. 50) | proposed for every run that did not pass in [failure-analysis.md](failure-analysis.md#proposed-annotations); the run log says "pending review" until a teammate confirms them in `annotations.csv` | **open:** human review, issue #4 |
+| Re-run the evaluation when the model or provider changes (D1 p. 48) | one model and provider for all counted runs; the Qwen development runs are reported apart and never counted | done |
+| Working implementation (syllabus) | the package, 140 offline tests on Linux, macOS and Windows, Docker | done |
+| Evaluation results (syllabus) | [results.md](results.md), [results/summary.md](../results/summary.md), [series 2](../results/series2/README.md) | done |
+| Trajectory logs (syllabus; D1 p. 8) | `trace.jsonl` per episode in [results/raw](../results/raw) and [series 2](../results/series2/raw); one page per episode in [episodes](../results/episodes/README.md) | done |
+| At least one failure analysed (syllabus; D1 p. 8) | [failure-analysis.md](failure-analysis.md): the lost dot and the leftover extension (v1.0.0), done declared before saving (development and series 2) | done |
+| One documented improvement with before/after results (syllabus) | series 2 on the 18 frozen v1.0.0 cases: composite task 0/6 → 6/6, plus 6/6 on new seeds ([failure-analysis.md](failure-analysis.md#series-2-the-fix-before-and-after)) | done |
+| Demo and selected use case (D1 p. 8) | demo GIF in the [README](../README.md); in the talk one recorded episode played in full ([presentation.md](presentation.md#demo-and-clips)) | done; ask whether it must be live |
+| Reproducibility (syllabus) | pinned AndroidWorld commit and environment, frozen manifests with SHA-256, source hash, the [offline number check](../results/README.md#check-the-numbers-yourself), CI | done |
+| Presentation of 10–30 min plus 5–10 min Q&A, covering the use case, design, implementation, results, findings and at least one failure (syllabus; D1 p. 8) | [presentation.md](presentation.md), [slides](slides/slides.pdf) | slides done; **open:** names on slide 1, rehearsal |
+| Submission (syllabus) | channel, format and deadline are not stated in D1 or the syllabus | **open:** ask the course |
 
 ## Tasks
 

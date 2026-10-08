@@ -125,7 +125,7 @@ Or, with [uv](https://docs.astral.sh/uv/) on any OS (it fetches Python 3.11 itse
 `uv sync --all-extras`, then `uv run python -B -m unittest discover -s tests` and
 `uv run gui-agent plan --phase final`.
 
-**It worked if** the tests end with `Ran 137 tests … OK` and the plan prints
+**It worked if** the tests end with `Ran … tests` and `OK` (a few skips are fine), and the plan prints
 `18 pending rows; 0 model/emulator calls.` Problems: [setup.md](docs/setup.md#troubleshooting).
 
 ### B. Check the published numbers

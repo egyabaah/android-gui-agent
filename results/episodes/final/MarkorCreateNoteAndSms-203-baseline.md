@@ -6,6 +6,8 @@
 | --- | --- | --- | --- | --- | --- | --- |
 | PARTIAL (0.5) | yes | `agent_done` | 15 | 99 s | 229,152 / 5,082 | $0.0255 |
 
+**What the score means:** PARTIAL (0.5): AndroidWorld scores this task as the mean of its note check and its SMS check, so one of the two passed. The agent still reported the task as done. Why: [failure analysis](../../../docs/failure-analysis.md).
+
 **Goal:** Create a new note in Markor named b98q_clever_cat.md with the following text: Your dentist appointment is scheduled for 2 PM on Thursday.. Share the entire content of the note with the phone number +13512118594 via SMS using Simple SMS Messenger
 
 **Evidence:** [video](https://github.com/felixapel/agentic-ai-group-project/releases/download/v1.0.0/final-MarkorCreateNoteAndSms-203-baseline.webm) · [screenshots (zip)](https://github.com/felixapel/agentic-ai-group-project/releases/download/v1.0.0/final-MarkorCreateNoteAndSms-203-baseline-screens.zip) · [trace](../../raw/d1e76b71df9d42839743a68054acd00a/attempts/44b9a9a4578b427fb8e35ea1b9e754ad/trace.jsonl) · [result](../../raw/d1e76b71df9d42839743a68054acd00a/attempts/44b9a9a4578b427fb8e35ea1b9e754ad/result.json)

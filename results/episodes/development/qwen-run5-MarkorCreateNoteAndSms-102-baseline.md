@@ -6,6 +6,8 @@
 | --- | --- | --- | --- | --- | --- |
 | FAIL (0) | no | `no_progress` | 9 | 103 s | 78,502 / 370 |
 
+**What the score means:** FAIL (0): AndroidWorld's check found the task not done. Why: [failure analysis](../../../docs/failure-analysis.md).
+
 **Goal:** Create a new note in Markor named funny_rose_copy.md with the following text: The cake is a lie.. Share the entire content of the note with the phone number +14969908898 via SMS using Simple SMS Messenger
 
 **Evidence:** [video](https://github.com/felixapel/agentic-ai-group-project/releases/download/v1.0.0/qwen-run5-development-MarkorCreateNoteAndSms-102-baseline.webm) · [screenshots (zip)](https://github.com/felixapel/agentic-ai-group-project/releases/download/v1.0.0/qwen-run5-development-MarkorCreateNoteAndSms-102-baseline-screens.zip) · [trace](../../raw/d89ae9399a6440c69b950e693d5c2ad9/attempts/911bc0a3f8074afea5119a80d6018968/trace.jsonl) · [result](../../raw/d89ae9399a6440c69b950e693d5c2ad9/attempts/911bc0a3f8074afea5119a80d6018968/result.json)

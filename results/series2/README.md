@@ -77,6 +77,7 @@ gui-agent report runs/series2-confirmation/5b32b52e28934c19936704c790aaf9cf \
 python scripts/episode_pages.py \
   --report results/series2/final/index.json results/series2/confirmation/index.json \
   --runs runs/series2-final runs/series2-confirmation --out results/series2 --series series2 \
+  --intro results/series2/episodes-intro.md \
   --release-url https://github.com/felixapel/agentic-ai-group-project/releases/download/v1.1.0 \
   --price claude-haiku-5-5 0.10 0.50 --stage-release dist/
 ```

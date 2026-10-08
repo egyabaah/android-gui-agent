@@ -2,7 +2,28 @@
 
 One page per counted episode: outcome, goal, video, every screen the model saw, and each step.
 
+## How to read the table
+
+- **Verifier** is AndroidWorld's official check of the task, run after the episode; the agent never sees it. PASS (1): the task is done. FAIL (0): it is not.
+- **PARTIAL (0.5)** occurs only in `MarkorCreateNoteAndSms`. AndroidWorld scores that task as the mean of its note check and its SMS check, so exactly one of the two passed.
+- **Agent claimed done** is what the agent reported at the end. `yes` next to PARTIAL or FAIL means it believed it had finished when it had not.
+- The [failure analysis](../../docs/failure-analysis.md) explains every episode that did not pass.
+
+<!-- Added to episodes/README.md by scripts/episode_pages.py --intro; links are relative to that file. -->
+## Why all six composite episodes are PARTIAL
+
+In every `MarkorCreateNoteAndSms` episode below, the SMS reached the right number with the right
+text, and the note got the wrong file name. The first one (seed 201, `baseline`) typed `txt`
+without its dot into Markor's extension field. Markor remembers that field, and AndroidWorld
+resets app data but not app settings, so each later episode found a dotless extension already
+there and kept it or typed another one. Details: [failure analysis](../../docs/failure-analysis.md).
+
+**Series 2** re-ran the same 18 cases after a fix. All six composite episodes pass there, and so
+do six more on new seeds: [series 2 episodes](../series2/episodes/README.md).
+
 ## Final · claude-haiku-5-5 (18 episodes)
+
+12 PASS · 6 PARTIAL · 0 FAIL
 
 | Task | Seed | Variant | Verifier | Agent claimed done | Steps | Time | Page |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -27,6 +48,8 @@ One page per counted episode: outcome, goal, video, every screen the model saw, 
 
 ## Development · claude-haiku-5-5 (6 episodes)
 
+5 PASS · 0 PARTIAL · 1 FAIL
+
 | Task | Seed | Variant | Verifier | Agent claimed done | Steps | Time | Page |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `ContactsAddContact` | 101 | baseline | PASS (1) | yes | 9 | 51 s | [open](development/ContactsAddContact-101-baseline.md) |
@@ -37,6 +60,8 @@ One page per counted episode: outcome, goal, video, every screen the model saw, 
 | `MarkorCreateNoteAndSms` | 101 | evidence_state | PASS (1) | yes | 14 | 147 s | [open](development/MarkorCreateNoteAndSms-101-evidence_state.md) |
 
 ## Development · qwen3.8-27b (4 episodes)
+
+2 PASS · 0 PARTIAL · 2 FAIL
 
 | Run | Task | Seed | Variant | Verifier | Agent claimed done | Steps | Time | Page |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |

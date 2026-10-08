@@ -25,6 +25,7 @@ import argparse
 import hashlib
 import json
 import math
+import os
 import shutil
 import statistics
 import subprocess
@@ -37,6 +38,8 @@ COLLECTION_FILES = ("inputs.json", "results.json", "results.csv", "attempts.json
 ATTEMPT_FILES = ("result.json", "trace.jsonl")
 SHEET_COLUMNS = 8
 STATUS_TEXT = {"executed": "done", "finished": "episode ends"}
+ANALYSIS = Path(__file__).resolve().parents[1] / "docs" / "failure-analysis.md"
+COMPOSITE = "MarkorCreateNoteAndSms"
 
 
 def stem(row):
@@ -256,7 +259,31 @@ def _usage_line(phase, model, task, variant, group, requests, costs):
     return "| " + " | ".join(str(cell) for cell in cells) + " |"
 
 
-def _page(row, steps, *, release_url, raw, sheet, prices):
+def _link(target, folder):
+    """Relative Markdown link from folder to target, with forward slashes on every OS."""
+    return os.path.relpath(target, Path(folder).resolve()).replace(os.sep, "/")
+
+
+def _meaning(row, analysis):
+    """One line for an episode that did not pass: what its verifier score means."""
+    outcome = row["outcome"]
+    if outcome == "PASS":
+        return None
+    if outcome == "PARTIAL" and row["task"] == COMPOSITE:
+        text = ("PARTIAL (0.5): AndroidWorld scores this task as the mean of its note check and its SMS check, "
+                "so one of the two passed.")  # fmt: skip
+    elif outcome == "PARTIAL":
+        text = "PARTIAL: AndroidWorld's check gave partial credit."
+    elif outcome == "FAIL":
+        text = "FAIL (0): AndroidWorld's check found the task not done."
+    else:
+        text = f"{outcome.replace('_', ' ')}: no verifier score."
+    if row.get("agent_claimed_complete") and outcome in ("PARTIAL", "FAIL"):
+        text += " The agent still reported the task as done."
+    return f"**What the score means:** {text} Why: [failure analysis]({analysis})."
+
+
+def _page(row, steps, *, release_url, raw, sheet, prices, analysis=None):
     score = row.get("verifier_score")
     verifier = row["outcome"].replace("_", " ") + (f" ({score:g})" if score is not None else "")
     claimed = {True: "yes", False: "no"}.get(row.get("agent_claimed_complete"), "—")
@@ -281,6 +308,7 @@ def _page(row, steps, *, release_url, raw, sheet, prices):
         "| " + " | ".join("---" for _ in header) + " |",
         "| " + " | ".join(_cell(value) for value in values) + " |",
         "",
+        *([_meaning(row, analysis), ""] if _meaning(row, analysis) else []),
         f"**Goal:** {_cell(row.get('goal'))}",
         "",
         f"**Evidence:** [video]({release_url}/{stem(row)}.webm) · "
@@ -332,13 +360,26 @@ def _copy_raw(row, attempt, out):
             shutil.copyfile(attempt / name, target / name)
 
 
-def _index(rows, out):
-    """Episode table per phase and model, final runs first."""
+def _index(rows, out, intro=None):
+    """Episode table per phase and model, final runs first, with a legend for the scores."""
+    analysis = _link(ANALYSIS, Path(out) / "episodes")
     lines = [
         f"# Episodes{_series(rows)}",
         "",
         "One page per counted episode: outcome, goal, video, every screen the model saw, and each step.",
+        "",
+        "## How to read the table",
+        "",
+        "- **Verifier** is AndroidWorld's official check of the task, run after the episode; the agent "
+        "never sees it. PASS (1): the task is done. FAIL (0): it is not.",
+        f"- **PARTIAL (0.5)** occurs only in `{COMPOSITE}`. AndroidWorld scores that task as the mean of its "
+        "note check and its SMS check, so exactly one of the two passed.",
+        "- **Agent claimed done** is what the agent reported at the end. `yes` next to PARTIAL or FAIL "
+        "means it believed it had finished when it had not.",
+        f"- The [failure analysis]({analysis}) explains every episode that did not pass.",
     ]
+    if intro:
+        lines += ["", intro.strip()]
     groups = {}
     for row in rows:
         groups.setdefault((row["phase"], row.get("requested_model") or "unknown model"), []).append(row)
@@ -351,6 +392,8 @@ def _index(rows, out):
         lines += [
             "",
             f"## {phase.capitalize()} · {model} ({len(group)} episodes)",
+            "",
+            _counts(group),
             "",
             "| " + " | ".join(columns) + " |",
             "| " + " | ".join("---" for _ in columns) + " |",
@@ -369,7 +412,15 @@ def _index(rows, out):
     (Path(out) / "episodes" / "README.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def build(rows, runs, out, release_url, *, sheets=True, prices=None):
+def _counts(group):
+    """'12 PASS · 6 PARTIAL · 0 FAIL', plus any other outcome that occurs."""
+    counts = {"PASS": 0, "PARTIAL": 0, "FAIL": 0}
+    for row in group:
+        counts[row["outcome"]] = counts.get(row["outcome"], 0) + 1
+    return " · ".join(f"{count} {outcome.replace('_', ' ')}" for outcome, count in counts.items())
+
+
+def build(rows, runs, out, release_url, *, sheets=True, prices=None, intro=None):
     """Write one page per row, the episode index and the raw logs; return the page paths."""
     written = []
     for row in rows:
@@ -391,11 +442,12 @@ def build(rows, runs, out, release_url, *, sheets=True, prices=None):
                 raw=raw,
                 sheet=sheet,
                 prices=prices,
+                analysis=_link(ANALYSIS, folder),
             ),
             encoding="utf-8",
         )
         written.append(page)
-    _index(rows, out)
+    _index(rows, out, intro)
     priced = ", ".join(
         f"`{model}` ${price[0]:.2f} / ${price[1]:.2f}" for model, price in (prices or {}).items()
     )
@@ -450,6 +502,7 @@ def main(argv=None):
     )
     parser.add_argument("--no-sheets", action="store_true", help="skip the screenshot sheets (no ffmpeg)")
     parser.add_argument("--series", help="name of a later series of runs, e.g. series2")
+    parser.add_argument("--intro", help="Markdown file added to the episode index, below the legend")
     parser.add_argument(
         "--stage-release", metavar="DIR", help="also copy videos and screenshots for a release"
     )
@@ -460,7 +513,10 @@ def main(argv=None):
         for row in rows:
             row["series"] = args.series
     prices = {model: (float(price_in), float(price_out)) for model, price_in, price_out in args.price}
-    pages = build(rows, args.runs, args.out, args.release_url, sheets=not args.no_sheets, prices=prices)
+    intro = Path(args.intro).read_text(encoding="utf-8") if args.intro else None
+    pages = build(
+        rows, args.runs, args.out, args.release_url, sheets=not args.no_sheets, prices=prices, intro=intro
+    )
     print(f"{len(pages)} episode pages written to {Path(args.out) / 'episodes'}")
     if args.stage_release:
         stage_release(rows, args.runs, args.stage_release)

@@ -6,6 +6,8 @@
 | --- | --- | --- | --- | --- | --- |
 | FAIL (0) | no | `no_progress` | 14 | 188 s | 167,010 / 528 |
 
+**What the score means:** FAIL (0): AndroidWorld's check found the task not done. Why: [failure analysis](../../../docs/failure-analysis.md).
+
 **Goal:** Create a new note in Markor named fine_monkey_edited.md with the following text: Better late than never.
 
 **Evidence:** [video](https://github.com/felixapel/agentic-ai-group-project/releases/download/v1.0.0/qwen-run4-development-MarkorCreateNote-101-baseline.webm) · [screenshots (zip)](https://github.com/felixapel/agentic-ai-group-project/releases/download/v1.0.0/qwen-run4-development-MarkorCreateNote-101-baseline-screens.zip) · [trace](../../raw/8e2c7b64fdfc48a5ac9061223e87ffd1/attempts/7f1401c54fe84976ae2a7185c9967d60/trace.jsonl) · [result](../../raw/8e2c7b64fdfc48a5ac9061223e87ffd1/attempts/7f1401c54fe84976ae2a7185c9967d60/result.json)

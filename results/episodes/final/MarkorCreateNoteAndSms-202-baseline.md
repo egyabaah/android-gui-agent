@@ -6,6 +6,8 @@
 | --- | --- | --- | --- | --- | --- | --- |
 | PARTIAL (0.5) | yes | `agent_done` | 13 | 94 s | 198,628 / 4,639 | $0.0222 |
 
+**What the score means:** PARTIAL (0.5): AndroidWorld scores this task as the mean of its note check and its SMS check, so one of the two passed. The agent still reported the task as done. Why: [failure analysis](../../../docs/failure-analysis.md).
+
 **Goal:** Create a new note in Markor named sure_yacht_edited.md with the following text: Dry cleaning is ready for pick-up.. Share the entire content of the note with the phone number +16067708533 via SMS using Simple SMS Messenger
 
 **Evidence:** [video](https://github.com/felixapel/agentic-ai-group-project/releases/download/v1.0.0/final-MarkorCreateNoteAndSms-202-baseline.webm) · [screenshots (zip)](https://github.com/felixapel/agentic-ai-group-project/releases/download/v1.0.0/final-MarkorCreateNoteAndSms-202-baseline-screens.zip) · [trace](../../raw/d1e76b71df9d42839743a68054acd00a/attempts/769b2b2a392345228b16e47a2d89da2b/trace.jsonl) · [result](../../raw/d1e76b71df9d42839743a68054acd00a/attempts/769b2b2a392345228b16e47a2d89da2b/result.json)

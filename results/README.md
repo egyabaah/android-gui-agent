@@ -63,7 +63,7 @@ apart: `PASS` (1.0), `PARTIAL` (0.5, the composite task's note or SMS half), `FA
 ## Check the numbers yourself
 
 Anyone can rebuild the reports from the raw run files in this folder, on any OS, without an
-emulator, a key or a network. After the [offline quickstart](../README.md#quickstart):
+emulator, a key or a network. After the [offline quickstart](../README.md#a-run-the-tests-any-os):
 
 ```bash
 gui-agent report results/raw/d1e76b71df9d42839743a68054acd00a --output-dir runs/check
@@ -90,7 +90,7 @@ gui-agent report runs/dev-haiku/81c388b1f52e4f9fb063af3557d3e8b8 \
   --output-dir results/development
 python scripts/episode_pages.py \
   --report results/index.json results/development/index.json results/development-qwen/index.json \
-  --runs runs/final runs/dev-haiku runs/dev-pilots --out results \
+  --runs runs/final runs/dev-haiku runs/dev-pilots --out results --intro results/episodes-intro.md \
   --release-url https://github.com/felixapel/agentic-ai-group-project/releases/download/v1.0.0 \
   --price claude-haiku-5-5 0.10 0.50 --stage-release dist/
 ```

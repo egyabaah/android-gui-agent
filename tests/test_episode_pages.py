@@ -175,6 +175,39 @@ class EpisodePageTests(unittest.TestCase):
         self.assertIn("(development/qwen-run4-MarkorCreateNote-101-evidence_state.md)", index)
         self.assertIn("| qwen-run4 |", index)
 
+    def test_index_explains_the_scores_and_counts_each_group(self):
+        passed = dict(self.row, attempt_id="a1", outcome="PASS", verifier_score=1.0, requested_model="m")
+        partial = dict(self.row, task="MarkorCreateNoteAndSms", outcome="PARTIAL", verifier_score=0.5,
+                       requested_model="m")  # fmt: skip
+        out = self.tmp / "results"
+        episode_pages.build([passed, partial], self.runs, out, RELEASE, sheets=False)
+        index = (out / "episodes" / "README.md").read_text(encoding="utf-8")
+        self.assertIn("## How to read the table", index)
+        self.assertIn("note check and its SMS check", index)
+        self.assertIn("1 PASS · 1 PARTIAL · 0 FAIL", index)
+
+    def test_an_intro_file_goes_into_the_index(self):
+        report = self.tmp / "index.json"
+        report.write_text(json.dumps({"rows": [self.row]}), encoding="utf-8")
+        intro = self.tmp / "intro.md"
+        intro.write_text("Why these scores: see the failure analysis.\n", encoding="utf-8")
+        out = self.tmp / "results"
+        argv = ["--report", str(report), "--runs", str(self.runs), "--out", str(out), "--release-url", RELEASE,
+                "--no-sheets", "--intro", str(intro)]  # fmt: skip
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(episode_pages.main(argv), 0)
+        index = (out / "episodes" / "README.md").read_text(encoding="utf-8")
+        self.assertIn("Why these scores: see the failure analysis.", index)
+
+    def test_a_page_that_did_not_pass_says_what_its_score_means(self):
+        out = self.tmp / "results"
+        [failed] = episode_pages.build([self.row], self.runs, out, RELEASE, sheets=False)
+        self.assertIn("**What the score means:**", failed.read_text(encoding="utf-8"))
+        self.assertIn("failure-analysis.md", failed.read_text(encoding="utf-8"))
+        [passed] = episode_pages.build([dict(self.row, outcome="PASS", verifier_score=1.0)], self.runs, out,
+                                       RELEASE, sheets=False)  # fmt: skip
+        self.assertNotIn("**What the score means:**", passed.read_text(encoding="utf-8"))
+
     def test_usage_prices_only_known_models_and_reports_request_latency(self):
         haiku = dict(self.row, requested_model="claude-haiku-5-5", tokens_in=100_000, tokens_out=2_000)
         qwen = dict(self.row, phase="development", requested_model="qwen3.8-27b", label="qwen-run4-")
