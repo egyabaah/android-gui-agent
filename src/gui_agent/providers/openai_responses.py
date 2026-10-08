@@ -2,7 +2,15 @@
 
 import os
 
-from .http import ACTION_NAME, DEFAULT_TIMEOUT, ProviderResponseError, _endpoint, _post_json, _safe_raw
+from .http import (
+    ACTION_NAME,
+    DEFAULT_TIMEOUT,
+    ProviderResponseError,
+    _endpoint,
+    _post_json,
+    _safe_raw,
+    refuse_echoed_key,
+)
 
 
 def _openai_content(messages, image_data_url):
@@ -107,4 +115,5 @@ class OpenAIResponses:
             raise ProviderResponseError("Provider refused the action request.", metadata)
         if not raw:
             raise ProviderResponseError("Provider response contained no action text.", metadata)
+        refuse_echoed_key(raw, key, metadata)
         return raw

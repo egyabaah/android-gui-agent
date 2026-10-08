@@ -134,6 +134,24 @@ class DoctorTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 doctor._packages("/sdk/adb", "emulator-5554")
 
+    def test_options_run_would_refuse_fail_the_provider_check_and_send_no_probe(self):
+        # The same validation as plan, freeze and run, so a probe never uses settings a run would refuse.
+        for option, fragment in (
+            (("--max-steps", "0"), "max_steps"),
+            (("--max-output-tokens", "0"), "max_output_tokens"),
+            (("--attempt-seconds", "100"), "Attempt deadline"),
+        ):
+            with (
+                self.subTest(option=option),
+                patch("gui_agent.providers.http._open_no_redirect", side_effect=AssertionError) as sent,
+            ):
+                rows, code = self.run_doctor("--probe", *option)
+                self.assertEqual(
+                    (code, rows["provider"]["status"], rows["probe"]["status"]), (1, "fail", "skip")
+                )
+                self.assertIn(fragment, rows["provider"]["fix"])
+                sent.assert_not_called()
+
     def test_probe_sends_one_request_and_keeps_the_evidence(self):
         action = {key: None for key in action_schema()["properties"]} | {"action_type": "click", "index": 0}
         reply = {

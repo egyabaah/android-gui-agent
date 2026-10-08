@@ -121,7 +121,9 @@ Both variants get the same inputs and budgets.
   - a reason;
   - the expected next screen;
   - a verdict on its own previous expectation: `met`, `not_met`, `unknown` or
-    `not_applicable`.
+    `not_applicable`. The first step has no previous expectation, so its verdict is
+    `not_applicable` and its reason may be empty (from v1.2.0; earlier tags rejected the
+    empty reason as an error).
 
 The register is the model's own assessment. It is recorded under that label and never counts as
 verification, and it does not gate `complete`: the model may declare success while its own
@@ -162,7 +164,9 @@ The parent process does the following before and during a run:
 | whole policy loop / whole attempt | 900 s / 1500 s |
 
 If a phase misses its deadline, the parent stops the worker's process group and keeps every
-artifact. It then quarantines the lock and stops the batch for human review. A device action
+artifact. It then quarantines the lock and stops the batch for human review. On Linux and macOS
+the group is also killed after a worker that ended by itself, so nothing it started keeps
+running against the emulator. A device action
 that might have gone through is never replayed blindly.
 
 ## Evidence and provenance

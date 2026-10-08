@@ -111,6 +111,22 @@ class AnthropicTests(unittest.TestCase):
         self.assertNotIn("output_config", sent)
         self.assertEqual(make.call_args.args[1], "https://opencode.ai/zen/go")
 
+    def test_tool_mode_needs_exactly_one_call_of_the_action_tool(self):
+        call = SimpleNamespace(type="tool_use", name="gui_action", input=ACTION)
+        other = SimpleNamespace(type="tool_use", name="other_tool", input=ACTION)
+        for name, blocks in (
+            ("other tool", [other]),
+            ("two calls", [call, call]),
+            ("other first", [other, call]),
+        ):
+            reply = response(*blocks, stop_reason="tool_use", model="kimi-k3")
+            with self.subTest(name):
+                with self.assertRaisesRegex(ProviderResponseError, "action tool") as caught:
+                    self.decide(FakeClient(reply), provider="opencode", model="kimi-k3")
+                metadata = caught.exception.metadata
+                self.assertEqual(metadata["request_count"], 1)
+                self.assertEqual(metadata["tool_call_names"], [block.name for block in blocks])
+
     def test_prompt_mode_carries_the_schema_in_the_system_prompt(self):
         client = FakeClient(response(text("Sure:\n```json\n" + json.dumps(ACTION) + "\n```")))
         (decision, _), _ = self.decide(client, structured_mode="prompt")

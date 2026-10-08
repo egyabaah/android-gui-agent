@@ -162,6 +162,32 @@ class RuntimeTests(unittest.TestCase):
             self.assertEqual(result["real_model_calls"], 1)
             self.assertEqual(result["stop_reason"], "error_budget")
 
+    def test_an_exception_the_step_does_not_record_still_leaves_its_trace_line(self):
+        # Only ValueError, OSError, RuntimeError, KeyError and TypeError become recorded errors. Anything
+        # else (a bug, say) leaves step() unchanged, but the step's trace line and checkpoint are written
+        # first, so the in-flight state survives.
+        class Bug(Exception):
+            pass
+
+        class BrokenPolicy:
+            real_model = False
+
+            def decide(self, *args):
+                raise Bug("unexpected")
+
+        with tempfile.TemporaryDirectory(dir=TEST_TMP) as tmp:
+            agent = GuiAgent(Environment(), BrokenPolicy(), tmp)
+            with self.assertRaises(Bug):
+                agent.step("goal")
+            lines = (Path(tmp) / "trace.jsonl").read_text(encoding="utf-8").splitlines()
+            checkpoint = json.loads((Path(tmp) / "step_in_progress.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(lines), 1)
+        record = json.loads(lines[0])
+        self.assertEqual(record["status"], "deciding")
+        self.assertIn("wall_seconds", record)
+        self.assertEqual(checkpoint, record)
+        self.assertEqual(agent.errors, 0)
+
     def test_verifier_is_independent_of_claim_and_preserves_partial_or_unknown(self):
         complete = [{"action_type": "status", "goal_status": "complete"}]
         for score, expected in (

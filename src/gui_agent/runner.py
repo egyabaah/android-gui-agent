@@ -402,7 +402,7 @@ def run_worker(request_path):
     row, config = request["row"], request["configuration"]
     monitor = PhaseMonitor(run_dir)
     env, task, recorder = None, None, None
-    initialization_attempted = False
+    device_may_have_changed = False
     row.update(attempt_id=request["attempt_id"], status="initializing", cleanup_status="pending")
     atomic_json(run_dir / "result.json", row)
     try:
@@ -416,6 +416,10 @@ def run_worker(request_path):
         task_types = installed_tasks([row["task"]], request["androidworld_revision"])
         policy = policy_for(config, row["variant"])
         require_provider_configuration(policy)
+        # From here on the device may differ from its clean state: connecting already changes settings
+        # (AndroidWorld freezes the date), then come the environment reset, Markor's settings file and the
+        # task itself. Any failure from this point keeps the emulator lock quarantined.
+        device_may_have_changed = True
         env = monitor.call(
             "connect_environment",
             PHASE_SECONDS["connect_environment"],
@@ -428,9 +432,6 @@ def run_worker(request_path):
         np.random.seed(row["seed"])
         task = task_types[row["task"]](copy.deepcopy(row["params"]))
         monitor.call("reset_environment", PHASE_SECONDS["reset_environment"], env.reset, go_home=True)
-        # From here on the device may differ from its clean state: the settings reset writes
-        # Markor's settings file. Any failure from this point keeps the emulator lock quarantined.
-        initialization_attempted = True
         row["app_settings_reset"] = monitor.call(
             "reset_app_settings",
             PHASE_SECONDS["reset_app_settings"],
@@ -502,10 +503,13 @@ def run_worker(request_path):
             row["terminal_capture_error"] = type(exc).__name__
     except Exception as exc:
         row.update(status="error_unverified", error_type=type(exc).__name__)
-        # Our own setup errors (plain RuntimeError or ValueError) name the fix, so keep their text.
-        # Other exceptions, from libraries or providers, can carry request details: class name only.
+        # Our own setup errors (plain RuntimeError or ValueError) name the fix, so keep their text. A
+        # library can raise these types too, so every credential value is redacted first. Other
+        # exception types, from libraries or providers, keep only their class name.
         if type(exc) in (RuntimeError, ValueError):
-            row["error_message"] = str(exc)[:500]
+            message = _redact_credentials(str(exc), config)
+            if message is not None:
+                row["error_message"] = message[:500]
     finally:
         if monitor.policy_started_monotonic is not None and monitor.policy_finished_monotonic is None:
             monitor.call("policy_end", PHASE_SECONDS["policy_end"], lambda: None)
@@ -533,7 +537,7 @@ def run_worker(request_path):
                 row["cleanup_status"] = "complete"
             except Exception as exc:
                 row.update(cleanup_status="failed", cleanup_error_type=type(exc).__name__)
-        elif initialization_attempted:
+        elif device_may_have_changed:
             row["cleanup_status"] = "unknown_after_initialization_failure"
         else:
             row["cleanup_status"] = "not_needed"
@@ -545,6 +549,29 @@ def run_worker(request_path):
                 row["close_error_type"] = type(exc).__name__
         atomic_json(run_dir / "result.json", row)
     return 0 if row["cleanup_status"] in {"complete", "not_needed"} and row["recorder_stop_confirmed"] else 2
+
+
+# Environment variables whose values are credentials: every provider preset's key ends in _API_KEY.
+CREDENTIAL_SUFFIXES = ("_API_KEY", "_TOKEN", "_SECRET")
+
+
+def _redact_credentials(text, config):
+    """`text` with credential values replaced by [REDACTED], or None when it must not be kept at all.
+
+    The configured key is protected at any length: a value shorter than 8 characters cannot be
+    replaced without garbling the text, so a message that holds one returns None. Other
+    credential-like variables are replaced from 8 characters on; shorter values there are flags
+    (such as =1), and replacing them would garble every message.
+    """
+    configured = os.environ.get(config.get("api_key_env") or "") or ""
+    if configured and len(configured) < 8 and configured in text:
+        return None
+    names = {name for name in os.environ if name.endswith(CREDENTIAL_SUFFIXES)}
+    values = {os.environ.get(name) or "" for name in names} | {configured}
+    for value in sorted(values, key=len, reverse=True):  # longest first: one key may contain another
+        if len(value) >= 8:
+            text = text.replace(value, "[REDACTED]")
+    return text
 
 
 def worker_environment():

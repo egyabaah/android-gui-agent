@@ -102,8 +102,12 @@ def offline_checks():
 
 def provider_checks(args):
     """Resolve the provider into args; yields rows and reports whether a probe could run."""
+    from .cli import validate_options  # imported here: cli imports this module
+
     try:
         runner.resolve_provider(args)
+        # The same checks as plan, freeze and run, so a probe never uses settings a run would refuse.
+        validate_options(args)
         runner.policy_for(runner.execution_config(args), "baseline")
     except ValueError as exc:
         yield _row("provider", "provider", "fail", f"{args.provider} {args.model}", str(exc))

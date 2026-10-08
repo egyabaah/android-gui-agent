@@ -17,7 +17,7 @@ run's configuration, together with the exact model ID.
 | `opencode` | Anthropic Messages (SDK) | `https://opencode.ai/zen/go` | `OPENCODE_API_KEY` | `tool` |
 | `vllm` | OpenAI-compatible chat | `http://localhost:8000/v1` | none | `json_schema` |
 | `lmstudio` | OpenAI-compatible chat | `http://localhost:1234/v1` | none | `json_schema` |
-| `ollama` | Ollama native `/api/chat` | `http://localhost:11434` | none | `json_schema` |
+| `ollama` | Ollama native `/api/chat` | `http://localhost:11434` | none (`--api-key-env` is refused) | `json_schema` |
 | `openai-compatible` | OpenAI-compatible chat | required | `--api-key-env` if any | `json_schema` |
 | `anthropic-compatible` | Anthropic Messages (SDK) | required (no `/v1`) | `--api-key-env` if any | `tool` |
 
@@ -78,6 +78,13 @@ next mode to try.
   Anthropic client is built then and reused) and redacted from every recorded field. For Anthropic-compatible endpoints the SDK is given an explicit
   key, or none, so it never picks up `ANTHROPIC_*` credentials from the environment or profile
   files.
+- **A reply that contains the key is refused.** Redaction protects the stored copy, but the action
+  is built from the reply itself. So a reply that holds the key (also as JSON escapes) becomes an
+  agent error before it is parsed: it is never typed into the device or quoted in a message.
+  This applies to keys of 8 characters or more; shorter values are placeholders for local
+  servers and would match ordinary text (they are still redacted from stored fields). A stored
+  field that holds the key only in JSON escapes is withheld as a whole, and an error body cut
+  inside a key keeps no part of it.
 - **The model identity is checked on every response.** The returned model must be one of:
   - exactly the requested ID;
   - a dated snapshot of it, e.g. `gpt-5-mini` → `gpt-5-mini-2025-08-07`;

@@ -132,6 +132,8 @@ class ProviderResolutionTests(unittest.TestCase):
             ("openai", ("--temperature", "0.2")),
             ("vllm", ("--reasoning-effort", "low")),
             ("ollama", ("--reasoning-effort", "low")),
+            # Ollama's native API takes no key: a configured one would be frozen but never sent.
+            ("ollama", ("--api-key-env", "OLLAMA_API_KEY")),
         ):
             with (
                 self.subTest(provider=provider, option=option),

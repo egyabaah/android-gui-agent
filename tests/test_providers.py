@@ -4,6 +4,7 @@ import io
 import json
 import re
 import sys
+import tempfile
 import unittest
 import urllib.error
 import urllib.request
@@ -14,10 +15,10 @@ from unittest.mock import patch
 sys.path.insert(
     0, str(Path(__file__).resolve().parent)
 )  # so "python -m unittest tests.<module>" finds support
-from support import ROOT, FakeResponse
+from support import ROOT, TEST_TMP, FakeResponse
 
 sys.path.insert(0, str(ROOT / "src"))
-from gui_agent.agent import Observation
+from gui_agent.agent import GuiAgent, Observation
 from gui_agent.policy import (
     SYSTEM,
     action_schema,
@@ -918,6 +919,172 @@ class ProviderErrorPathTests(unittest.TestCase):
                 transport.complete(MESSAGES, {}, None, {})
         make.assert_called_once()
         self.assertEqual(make.call_args.args[0], SECRET)
+
+
+def _decoded(value):
+    """Every string in `value`, JSON \\uXXXX escapes decoded, as a reader of the stored evidence could."""
+    if isinstance(value, dict):
+        return " ".join(_decoded(item) for pair in value.items() for item in pair)
+    if isinstance(value, list):
+        return " ".join(_decoded(item) for item in value)
+    return re.sub(r"\\u([0-9a-fA-F]{4})", lambda match: chr(int(match.group(1), 16)), str(value))
+
+
+def _unicode_escaped(text):
+    """`text` with every character as a JSON \\uXXXX escape: json.loads reads it back as `text`."""
+    return "".join(f"\\u{ord(char):04x}" for char in text)
+
+
+class EchoedCredentialTests(unittest.TestCase):
+    """A reply that holds the configured key is refused before any action, register or message is built."""
+
+    def refused(self, transport, payload, *, client=None):
+        metadata = {}
+        with (
+            patch.dict("os.environ", {"TEST_GUI_API_KEY": SECRET}),
+            patch("gui_agent.providers.http._open_no_redirect", return_value=FakeResponse(payload)),
+            patch("gui_agent.providers.anthropic_messages._make_client", return_value=client),
+        ):
+            with self.assertRaisesRegex(ProviderResponseError, "credential") as raised:
+                transport.complete(MESSAGES, action_schema(), None, metadata)
+        self.assertNotIn(SECRET, _decoded([str(raised.exception), raised.exception.metadata]))
+        self.assertEqual(raised.exception.metadata["request_count"], 1)
+
+    def test_an_accepted_or_rejected_action_that_echoes_the_key_is_refused(self):
+        chat = OpenAIChat("m", base_url="https://api.example/v1", api_key_env="TEST_GUI_API_KEY")
+        typed = action(action_type="input_text", index=0, text=f"key {SECRET}")  # valid: would be typed
+        unknown = action(action_type=SECRET)  # invalid: its error message would quote it
+        escaped = typed.replace(SECRET, _unicode_escaped(SECRET))  # the same key, JSON-escaped
+        mixed = typed.replace(SECRET, SECRET[:3] + _unicode_escaped(SECRET[3:]))  # partly escaped
+        for name, content in (("valid", typed), ("invalid", unknown), ("escaped", escaped), ("mixed", mixed)):
+            with self.subTest(name):
+                self.refused(chat, chat_reply(content))
+        responses = OpenAIResponses("gpt-6.1-sol", api_key_env="TEST_GUI_API_KEY")
+        reply = {
+            "id": "r",
+            "model": "gpt-6.1-sol",
+            "status": "completed",
+            "output": [{"content": [{"type": "output_text", "text": typed}]}],
+        }
+        self.refused(responses, reply)
+
+    def test_a_short_placeholder_key_does_not_refuse_ordinary_replies(self):
+        # Local servers accept any key; "k" occurs in "click", so matching it would refuse every reply.
+        chat = OpenAIChat("m", base_url="https://api.example/v1", api_key_env="TEST_GUI_API_KEY")
+        with (
+            patch.dict("os.environ", {"TEST_GUI_API_KEY": "k"}),
+            patch(
+                "gui_agent.providers.http._open_no_redirect", return_value=FakeResponse(chat_reply(action()))
+            ),
+        ):
+            self.assertEqual(chat.complete(MESSAGES, action_schema(), None, {}), action())
+
+    def test_an_anthropic_tool_call_that_echoes_the_key_is_refused(self):
+        call = SimpleNamespace(type="tool_use", name="gui_action", input=json.loads(action(text=SECRET)))
+        reply = SimpleNamespace(content=[call], stop_reason="tool_use", id="i", model="m", usage=None)
+        client = SimpleNamespace(messages=SimpleNamespace(create=lambda **_: reply))
+        transport = AnthropicMessages(
+            "m", base_url="https://api.example", api_key_env="TEST_GUI_API_KEY", structured_mode="tool"
+        )
+        self.refused(transport, None, client=client)
+
+    def test_an_echoed_key_never_reaches_the_device_or_the_trace(self):
+        class Device:
+            def __init__(self):
+                self.actions = []
+
+            def observe(self):
+                # An editable field, so the echoed key would be a valid input_text action.
+                return Observation([{"text": "Name", "editable": True, "enabled": True}])
+
+            def execute(self, chosen):
+                self.actions.append(chosen)
+                return {"submitted_to_environment": True}
+
+        reply = {
+            "id": "r",
+            "model": "gpt-6.1-sol",
+            "status": "completed",
+            "output": [
+                {"content": [{"type": "output_text", "text": action(action_type="input_text", text=SECRET)}]}
+            ],
+        }
+        device = Device()
+        policy = create_policy("openai", "gpt-6.1-sol", api_key_env="TEST_GUI_API_KEY", images=False)
+        with (
+            tempfile.TemporaryDirectory(dir=TEST_TMP) as tmp,
+            patch.dict("os.environ", {"TEST_GUI_API_KEY": SECRET}),
+            patch("gui_agent.providers.http._open_no_redirect", return_value=FakeResponse(reply)),
+        ):
+            result = GuiAgent(device, policy, tmp, max_errors=1).step("Goal")
+            written = "".join(path.read_text(encoding="utf-8") for path in Path(tmp).glob("*.json*"))
+        self.assertEqual(device.actions, [])
+        self.assertEqual(result.data["stop_reason"], "error_budget")
+        self.assertIn("credential", written)
+        self.assertNotIn(SECRET, written)
+
+    def test_an_error_body_that_holds_the_key_in_escapes_is_not_kept(self):
+        for name, key_text, size in (
+            ("whole, escaped", _unicode_escaped(SECRET), 10),
+            ("cut inside the escapes", _unicode_escaped(SECRET), 4096 - 16),
+        ):
+            body = ('{"error": "bad key ' + "x" * (size - 19) + key_text + '"}').encode()
+            error = urllib.error.HTTPError(
+                "https://api.example/v1/chat/completions", 401, "x", None, io.BytesIO(body)
+            )
+            metadata = {}
+            with (
+                self.subTest(name),
+                patch.dict("os.environ", {"TEST_GUI_API_KEY": SECRET}),
+                patch("gui_agent.providers.http._open_no_redirect", side_effect=error),
+                self.assertRaises(ProviderResponseError),
+            ):
+                OpenAIChat("m", base_url="https://api.example/v1", api_key_env="TEST_GUI_API_KEY").complete(
+                    MESSAGES, {}, None, metadata
+                )
+            kept = _decoded(metadata["raw_output"])
+            self.assertNotIn(SECRET, kept)
+            # Nothing after the padding may start the key, not even before a cut escape.
+            self.assertNotIn(SECRET[:2], kept[kept.rfind("x") + 1 :])
+
+    def test_an_error_body_cut_inside_the_key_keeps_no_part_of_it(self):
+        # The body is read up to 4096 bytes; here the key starts 6 bytes before that cut.
+        body = ("x" * 4090 + SECRET + "y" * 100).encode()
+        error = urllib.error.HTTPError(
+            "https://api.example/v1/chat/completions", 500, "x", None, io.BytesIO(body)
+        )
+        metadata = {}
+        with (
+            patch.dict("os.environ", {"TEST_GUI_API_KEY": SECRET}),
+            patch("gui_agent.providers.http._open_no_redirect", side_effect=error),
+            self.assertRaises(ProviderResponseError),
+        ):
+            OpenAIChat("m", base_url="https://api.example/v1", api_key_env="TEST_GUI_API_KEY").complete(
+                MESSAGES, {}, None, metadata
+            )
+        kept = metadata["raw_output"]
+        self.assertTrue(metadata["raw_output_truncated"])
+        self.assertFalse([k for k in range(1, len(SECRET)) if kept.endswith(SECRET[:k])], kept[-12:])
+
+    def test_an_sdk_error_body_cut_inside_the_key_keeps_no_part_of_it(self):
+        class ServerError(Exception):
+            status_code, request_id, body = 500, None, "x" * 4090 + SECRET + "y" * 100
+
+        def fail(**_):
+            raise ServerError()
+
+        client = SimpleNamespace(messages=SimpleNamespace(create=fail))
+        transport = AnthropicMessages("m", base_url="https://api.example", api_key_env="TEST_GUI_API_KEY")
+        metadata = {}
+        with (
+            patch.dict("os.environ", {"TEST_GUI_API_KEY": SECRET}),
+            patch("gui_agent.providers.anthropic_messages._make_client", return_value=client),
+            self.assertRaises(ProviderResponseError),
+        ):
+            transport.complete(MESSAGES, {}, None, metadata)
+        kept = metadata["raw_output"]
+        self.assertTrue(metadata["raw_output_truncated"])
+        self.assertFalse([k for k in range(1, len(SECRET)) if kept.endswith(SECRET[:k])], kept[-12:])
 
 
 if __name__ == "__main__":

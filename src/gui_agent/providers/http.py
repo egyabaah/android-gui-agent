@@ -2,6 +2,7 @@
 
 import ipaddress
 import json
+import re
 import time
 import urllib.error
 import urllib.parse
@@ -27,15 +28,72 @@ class ProviderResponseError(ValueError):
 RAW_OUTPUT_LIMIT = 4096
 
 
+# Stands in for a whole stored string that still held the key once its JSON escapes were decoded.
+WITHHELD = "[WITHHELD: held the configured credential in escaped form]"
+_JSON_ESCAPE = re.compile(r"\\u([0-9a-fA-F]{4})")
+
+
+def _unescaped(text):
+    """`text` with JSON \\uXXXX and \\/ escapes decoded: a key written that way is readable to anyone."""
+    return _JSON_ESCAPE.sub(lambda match: chr(int(match.group(1), 16)), text).replace("\\/", "/")
+
+
 def _safe_raw(value, api_key):
-    """Retain response evidence without reproducing a configured credential."""
+    """Retain response evidence without reproducing a configured credential.
+
+    The key is replaced where it appears as is. A string that still holds it once JSON escapes are
+    decoded is withheld as a whole: escaped text cannot be redacted in place reliably.
+    """
     if isinstance(value, str):
-        return value.replace(api_key, "[REDACTED]") if api_key else value
+        if not api_key:
+            return value
+        value = value.replace(api_key, "[REDACTED]")
+        return WITHHELD if api_key in _unescaped(value) else value
     if isinstance(value, list):
         return [_safe_raw(item, api_key) for item in value]
     if isinstance(value, dict):
         return {key: _safe_raw(item, api_key) for key, item in value.items()}
     return value
+
+
+# Real provider keys are far longer; a shorter value is a placeholder such as "EMPTY".
+ECHO_CHECK_MIN_LENGTH = 8
+
+
+def _contains(value, needle):
+    """True if `needle` occurs in any string of a decoded JSON value, keys included."""
+    if isinstance(value, str):
+        return needle in value
+    if isinstance(value, dict):
+        return any(_contains(key, needle) or _contains(item, needle) for key, item in value.items())
+    if isinstance(value, list):
+        return any(_contains(item, needle) for item in value)
+    return False
+
+
+def refuse_echoed_key(raw, api_key, metadata):
+    """Refuse a reply that holds the configured key, before anything is built from it.
+
+    The stored evidence is redacted, but the action, the evidence register and their error messages
+    are built from the reply itself: an echoed key could be typed into the device or quoted in a
+    message. So the whole reply becomes a ProviderResponseError (an error step; nothing runs) and is
+    never rewritten into a different action. JSON escapes are decoded first, so a key written as
+    \\uXXXX escapes is found too. Keys shorter than ECHO_CHECK_MIN_LENGTH are placeholders for local
+    servers (which accept any value); matching one would refuse ordinary replies. Stored evidence is
+    still redacted at any length (_safe_raw).
+    """
+    if not api_key or len(api_key) < ECHO_CHECK_MIN_LENGTH or not isinstance(raw, str):
+        return
+    found = api_key in raw
+    if not found:
+        try:
+            found = _contains(json.loads(extract_json_object(raw)), api_key)
+        except ValueError:  # no JSON in the reply: the parser will reject it without quoting it
+            pass
+    if found:
+        raise ProviderResponseError(
+            "Provider reply contains the configured credential; it was refused, not executed.", metadata
+        )
 
 
 def failure_message(host, key_env, timeout, *, status=None, error=None):
@@ -132,10 +190,10 @@ def _post_json(url, body, *, api_key, timeout, metadata, key_env=None):
             metadata["request_id"] = _safe_raw(str(request_id)[:200], api_key)
         try:
             raw = exc.read(RAW_OUTPUT_LIMIT + 1)  # one byte past the cap, to tell whether the body was cut
-            metadata["raw_output"] = _safe_raw(
-                raw[:RAW_OUTPUT_LIMIT].decode("utf-8", errors="replace"), api_key
-            )
-            metadata["raw_output_truncated"] = len(raw) > RAW_OUTPUT_LIMIT
+            truncated = len(raw) > RAW_OUTPUT_LIMIT
+            text = _safe_raw(raw[:RAW_OUTPUT_LIMIT].decode("utf-8", errors="replace"), api_key)
+            metadata["raw_output"] = _drop_cut_key(text, api_key) if truncated else text
+            metadata["raw_output_truncated"] = truncated
         except (OSError, ValueError):
             metadata["raw_output"] = None
         exc.close()
@@ -156,6 +214,22 @@ def _post_json(url, body, *, api_key, timeout, metadata, key_env=None):
         _keep_rejected_body(metadata, payload, api_key)
         raise ProviderResponseError("Provider returned a non-object HTTP response.", metadata)
     return data
+
+
+def _drop_cut_key(text, api_key):
+    """Drop the start of a key that the cap cut off at the end of `text`: redaction finds whole keys only.
+
+    The start may be written as JSON escapes (up to 6 characters per key character), and a cut escape
+    can hide the character after it, so the tail is checked decoded and dropped generously.
+    """
+    if not api_key:
+        return text
+    text = re.sub(r"\\(u[0-9a-fA-F]{0,3})?$", "", text)  # an escape the cap cut in half
+    plain = _unescaped(text)
+    for size in range(min(len(api_key) - 1, len(plain)), 0, -1):
+        if plain.endswith(api_key[:size]):
+            return text[: max(0, len(text) - 6 * size)]
+    return text
 
 
 def _keep_rejected_body(metadata, payload, api_key):

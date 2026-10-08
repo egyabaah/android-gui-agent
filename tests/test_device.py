@@ -1,6 +1,7 @@
 """Device helpers (adb identity, console recorder) with faked subprocess calls only."""
 
 import json
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -150,8 +151,27 @@ class DeviceTests(unittest.TestCase):
 
     def test_a_reset_that_does_not_stick_also_restores_the_original(self):
         before = self.KEPT.replace("<map>\n", "<map>\n" + self.REMEMBERED)
-        with self.assertRaises(RuntimeError):
-            self.reset_markor(before, "<map>\n", extra=[self.done()])
+        outcomes = [self.done(), self.done(before), self.done(), self.done("<map>\n"), self.done()]
+        error, run = self.reset_with(*outcomes)
+        self.assertIsInstance(error, RuntimeError)
+        restore = run.call_args_list[4]
+        self.assertEqual(restore.args[0][-3:], ["0", "tee", self.SETTINGS])
+        self.assertEqual(restore.kwargs["input"], before.encode())
+
+    def test_a_write_or_read_back_that_times_out_still_restores_the_original(self):
+        # A hung adb raises instead of returning an exit code; the original file must still go back.
+        before = self.KEPT.replace("<map>\n", "<map>\n" + self.REMEMBERED)
+        timeout = subprocess.TimeoutExpired("adb shell su 0 tee", 15)
+        for name, outcomes in [
+            ("write", [self.done(), self.done(before), timeout, self.done()]),
+            ("read back", [self.done(), self.done(before), self.done(), timeout, self.done()]),
+        ]:
+            with self.subTest(name), patch.object(device.subprocess, "run", side_effect=outcomes) as run:
+                with self.assertRaises(subprocess.TimeoutExpired):
+                    device.reset_app_settings("adb", "emulator-5554", "MarkorCreateNote")
+                restore = run.call_args_list[-1]
+                self.assertEqual(restore.args[0][-3:], ["0", "tee", self.SETTINGS])
+                self.assertEqual(restore.kwargs["input"], before.encode())
 
     def test_the_tee_input_is_utf8_bytes(self):
         before = self.KEPT.replace(

@@ -257,8 +257,9 @@ Videos and screenshots never go into git. They are published with a release inst
 - **"Accessibility Forwarder keeps stopping".** This only happens while no AndroidWorld
   environment is connected. Each run resets to the home screen before the task starts, so check
   the first frame of the video.
-- **The batch stopped with a quarantined lock.** A worker hung or teardown was not confirmed,
-  and the runner stops on purpose. Do not just delete the lock and rerun. First check that no
+- **The batch stopped with a quarantined lock.** A worker hung, teardown was not confirmed, or
+  a step that can change the device failed (from connecting to AndroidWorld on, since connecting
+  already freezes the date), and the runner stops on purpose. Do not just delete the lock and rerun. First check that no
   worker is still running. Then look at the last attempt's video and trace (a Save or Send may
   have gone through), and restore the AVD with official setup if in doubt. Only then remove the
   lock file named in `results.json`. Every started attempt stays in the record.
