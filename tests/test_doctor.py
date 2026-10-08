@@ -14,26 +14,16 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(
+    0, str(Path(__file__).resolve().parent)
+)  # so "python -m unittest tests.<module>" finds support
+from support import ROOT, TEST_TMP, FakeResponse
+
 sys.path.insert(0, str(ROOT / "src"))
 from gui_agent import cli, device, doctor, runner
 from gui_agent.policy import action_schema
 
 PACKAGES = {"com.google.android.contacts", "net.gsantner.markor", "com.simplemobiletools.smsmessenger"}
-
-
-class FakeResponse:
-    def __init__(self, payload):
-        self.payload = json.dumps(payload).encode("utf-8")
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *_):
-        return False
-
-    def read(self, *_):
-        return self.payload
 
 
 ROOT_OK = ("ok", "uid=0(root)", "")
@@ -153,8 +143,7 @@ class DoctorTests(unittest.TestCase):
             "output": [{"content": [{"type": "output_text", "text": json.dumps(action)}]}],
             "usage": {"input_tokens": 900, "output_tokens": 30},
         }
-        (ROOT / "tests" / ".tmp").mkdir(exist_ok=True)
-        out = Path(tempfile.mkdtemp(dir=ROOT / "tests" / ".tmp"))
+        out = Path(tempfile.mkdtemp(dir=TEST_TMP))
         self.addCleanup(shutil.rmtree, out)
         with patch("gui_agent.providers.http._open_no_redirect", return_value=FakeResponse(reply)) as sent:
             rows, code = self.run_doctor("--probe", "--output-dir", str(out))

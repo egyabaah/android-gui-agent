@@ -10,7 +10,11 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(
+    0, str(Path(__file__).resolve().parent)
+)  # so "python -m unittest tests.<module>" finds support
+from support import ROOT, TEST_TMP
+
 sys.path.insert(0, str(ROOT / "src"))
 from gui_agent import cli, report
 
@@ -75,8 +79,7 @@ def setUpModule():
 
 class ReportTests(unittest.TestCase):
     def setUp(self):
-        (ROOT / "tests" / ".tmp").mkdir(exist_ok=True)
-        self.tmp = Path(tempfile.mkdtemp(dir=ROOT / "tests" / ".tmp"))
+        self.tmp = Path(tempfile.mkdtemp(dir=TEST_TMP))
         self.addCleanup(shutil.rmtree, self.tmp)
         self.first, self.rerun = self.tmp / "first", self.tmp / "rerun"
         usage = [{"prompt_tokens": 100, "completion_tokens": 10}, {"input_tokens": 50, "output_tokens": 5}]

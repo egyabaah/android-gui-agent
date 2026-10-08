@@ -7,7 +7,11 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(
+    0, str(Path(__file__).resolve().parent)
+)  # so "python -m unittest tests.<module>" finds support
+from support import ROOT, TEST_TMP
+
 sys.path.insert(0, str(ROOT / "src"))
 from gui_agent import cli, runner
 from gui_agent.dotenv import load_dotenv
@@ -42,7 +46,7 @@ class PresetTests(unittest.TestCase):
 
 class DotenvTests(unittest.TestCase):
     def test_loads_values_without_overriding_the_real_environment(self):
-        with tempfile.TemporaryDirectory(dir=ROOT / "tests" / ".tmp") as tmp:
+        with tempfile.TemporaryDirectory(dir=TEST_TMP) as tmp:
             path = Path(tmp) / ".env"
             path.write_text(
                 "# comment\n\nexport A_KEY=one\nB_KEY=\"two words\"\nC_KEY='three'\n"
@@ -59,7 +63,7 @@ class DotenvTests(unittest.TestCase):
 
     def test_bom_and_quoted_value_with_comment(self):
         # Windows Notepad writes a UTF-8 BOM; it must not hide the first key.
-        with tempfile.TemporaryDirectory(dir=ROOT / "tests" / ".tmp") as tmp:
+        with tempfile.TemporaryDirectory(dir=TEST_TMP) as tmp:
             path = Path(tmp) / ".env"
             path.write_bytes(b"\xef\xbb\xbfFIRST=1\nQ=\"a b\" # c\nS='x y'  # d\n")
             environ = {}
@@ -69,7 +73,7 @@ class DotenvTests(unittest.TestCase):
 
     def test_missing_file_is_not_an_error(self):
         environ = {}
-        self.assertEqual(load_dotenv(ROOT / "tests" / ".tmp" / "absent.env", environ), [])
+        self.assertEqual(load_dotenv(TEST_TMP / "absent.env", environ), [])
         self.assertEqual(environ, {})
 
 

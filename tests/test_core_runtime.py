@@ -9,9 +9,20 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(
+    0, str(Path(__file__).resolve().parent)
+)  # so "python -m unittest tests.<module>" finds support
+from support import ROOT, TEST_TMP
+
 sys.path.insert(0, str(ROOT / "src"))
-from gui_agent.agent import ActionOutcomeUnknown, GuiAgent, Observation, evaluate_episode, validate_action
+from gui_agent.agent import (
+    ActionOutcomeUnknown,
+    GuiAgent,
+    Observation,
+    evaluate_episode,
+    observation_id,
+    validate_action,
+)
 from gui_agent.android_env import AndroidWorldEnvironment
 from gui_agent.policy import ModelPolicy
 from gui_agent.providers import ProviderResponseError
@@ -36,6 +47,26 @@ class Environment:
         if isinstance(self.score, Exception):
             raise self.score
         return self.score
+
+
+class UnknownOutcome(Environment):
+    """A UI action whose outcome is unknown. The screen after it shows other pixels, or cannot be read."""
+
+    def __init__(self, after_error=None):
+        super().__init__()
+        self.after_error, self.last = after_error, None
+
+    def observe(self):
+        if self.actions and self.after_error:
+            raise self.after_error
+        observation = super().observe()
+        observation.image_bytes = b"after" if self.actions else b"before"
+        self.last = observation
+        return observation
+
+    def execute(self, action):
+        self.actions.append(action)
+        raise ActionOutcomeUnknown("unknown")
 
 
 class SequencePolicy:
@@ -79,7 +110,7 @@ class RuntimeTests(unittest.TestCase):
                     metadata["actual_model"] = self.model
                     return json.dumps(action)
 
-            with tempfile.TemporaryDirectory(dir=ROOT / "tests") as tmp:
+            with tempfile.TemporaryDirectory(dir=TEST_TMP) as tmp:
                 env = Environment()
                 result = evaluate_episode(
                     GuiAgent(env, ModelPolicy(Backend(), variant=variant, images=False), tmp, max_steps=2),
@@ -92,7 +123,7 @@ class RuntimeTests(unittest.TestCase):
 
     def test_history_retains_bounded_prior_observation_and_identity(self):
         for variant in ("baseline", "evidence_state"):
-            with self.subTest(variant=variant), tempfile.TemporaryDirectory(dir=ROOT / "tests") as tmp:
+            with self.subTest(variant=variant), tempfile.TemporaryDirectory(dir=TEST_TMP) as tmp:
                 env = Environment()
                 policy = SequencePolicy(
                     [
@@ -123,7 +154,7 @@ class RuntimeTests(unittest.TestCase):
                     },
                 )
 
-        with tempfile.TemporaryDirectory(dir=ROOT / "tests") as tmp:
+        with tempfile.TemporaryDirectory(dir=TEST_TMP) as tmp:
             env = Environment()
             result = evaluate_episode(GuiAgent(env, BadPolicy(), tmp, max_errors=1), "goal")
             trace = json.loads((Path(tmp) / "trace.jsonl").read_text(encoding="utf-8"))
@@ -139,7 +170,7 @@ class RuntimeTests(unittest.TestCase):
             (float("nan"), None),
             (RuntimeError("unavailable"), None),
         ):
-            with self.subTest(score=score), tempfile.TemporaryDirectory(dir=ROOT / "tests") as tmp:
+            with self.subTest(score=score), tempfile.TemporaryDirectory(dir=TEST_TMP) as tmp:
                 env = Environment(score)
                 result = evaluate_episode(GuiAgent(env, SequencePolicy(complete), tmp), "goal")
                 self.assertEqual(result["verifier_success"], expected)
@@ -160,7 +191,7 @@ class RuntimeTests(unittest.TestCase):
             ({"max_ui_actions": 1}, "ui_action_budget"),
             ({"max_episode_seconds": 0.000001}, "episode_time_budget"),
         ):
-            with self.subTest(reason=reason), tempfile.TemporaryDirectory(dir=ROOT / "tests") as tmp:
+            with self.subTest(reason=reason), tempfile.TemporaryDirectory(dir=TEST_TMP) as tmp:
                 env = Environment()
                 result = evaluate_episode(GuiAgent(env, Model(), tmp, **limits), "goal")
                 self.assertEqual(result["stop_reason"], reason)
@@ -188,7 +219,7 @@ class RuntimeTests(unittest.TestCase):
             clock[0] = 0.0
             with (
                 self.subTest(reason=reason),
-                tempfile.TemporaryDirectory(dir=ROOT / "tests") as tmp,
+                tempfile.TemporaryDirectory(dir=TEST_TMP) as tmp,
                 patch("gui_agent.agent.time", fake_time),
             ):
                 env = Environment()
@@ -197,20 +228,65 @@ class RuntimeTests(unittest.TestCase):
                 self.assertEqual(env.actions, [])
 
     def test_unknown_submission_stops_without_replaying(self):
-        class Unknown(Environment):
-            def execute(self, action):
-                self.actions.append(action)
-                raise ActionOutcomeUnknown("unknown")
-
-        with tempfile.TemporaryDirectory(dir=ROOT / "tests") as tmp:
-            env = Unknown()
+        with tempfile.TemporaryDirectory(dir=TEST_TMP) as tmp:
+            env = UnknownOutcome()
             policy = SequencePolicy([{"action_type": "wait"}, {"action_type": "wait"}])
             result = evaluate_episode(GuiAgent(env, policy, tmp), "goal")
             self.assertEqual(result["stop_reason"], "action_outcome_unknown")
             self.assertEqual(len(env.actions), 1)
             self.assertEqual(result["ui_actions"], 1)
             trace = json.loads((Path(tmp) / "trace.jsonl").read_text(encoding="utf-8"))
-            self.assertEqual(len(trace["post_unknown_observation_id"]), 64)
+            # The screen after the possibly submitted action is kept as evidence, apart from the one before.
+            self.assertEqual(trace["post_unknown_observation_id"], observation_id(env.last))
+            self.assertNotEqual(trace["post_unknown_observation_id"], trace["observation_id"])
+            self.assertEqual(trace["post_unknown_screenshot"], "screen_001_after_unknown.png")
+            self.assertEqual((Path(tmp) / "screen_001_after_unknown.png").read_bytes(), b"after")
+            self.assertEqual((Path(tmp) / "screen_001.png").read_bytes(), b"before")
+
+    def test_a_failed_observation_after_an_unknown_submission_is_recorded_by_class_name(self):
+        # The unknown outcome is the finding. Failing to look at the screen afterwards must not hide it.
+        with tempfile.TemporaryDirectory(dir=TEST_TMP) as tmp:
+            env = UnknownOutcome(after_error=OSError("adb offline"))
+            policy = SequencePolicy([{"action_type": "wait"}, {"action_type": "wait"}])
+            result = evaluate_episode(GuiAgent(env, policy, tmp), "goal")
+            self.assertEqual(result["stop_reason"], "action_outcome_unknown")
+            self.assertEqual(len(env.actions), 1)
+            trace = json.loads((Path(tmp) / "trace.jsonl").read_text(encoding="utf-8"))
+            self.assertEqual(trace["post_unknown_observation_error"], "OSError")
+            for key in ("post_unknown_observation", "post_unknown_observation_id", "post_unknown_screenshot"):
+                self.assertNotIn(key, trace)
+            self.assertFalse(list(Path(tmp).glob("*_after_unknown.*")))
+
+    def test_count_limits_must_be_positive_integers(self):
+        # bool is a subclass of int and 2.0 == 2: a looser check would take either for a budget.
+        required = ("max_steps", "max_errors", "max_no_progress")
+        optional = ("max_model_requests", "max_ui_actions")  # None means "no limit"
+        with tempfile.TemporaryDirectory(dir=TEST_TMP) as tmp:
+            for name in required + optional:
+                for bad in (0, -1, True, 2.0, "3", *([None] if name in required else [])):
+                    with (
+                        self.subTest(name=name, value=bad),
+                        self.assertRaisesRegex(ValueError, "positive integers"),
+                    ):
+                        GuiAgent(Environment(), SequencePolicy([]), tmp, **{name: bad})
+            smallest = dict.fromkeys(required + optional, 1)
+            agent = GuiAgent(Environment(), SequencePolicy([]), tmp, **smallest)
+            self.assertEqual({name: getattr(agent, name) for name in smallest}, smallest)
+            unlimited = GuiAgent(
+                Environment(), SequencePolicy([]), tmp, max_model_requests=None, max_ui_actions=None
+            )
+            self.assertEqual((unlimited.max_model_requests, unlimited.max_ui_actions), (None, None))
+
+    def test_episode_time_limit_must_be_finite_and_positive(self):
+        nan, inf = float("nan"), float("inf")
+        with tempfile.TemporaryDirectory(dir=TEST_TMP) as tmp:
+            for bad in (0, -1, True, nan, inf, -inf, "5"):
+                with self.subTest(value=bad), self.assertRaisesRegex(ValueError, "finite and positive"):
+                    GuiAgent(Environment(), SequencePolicy([]), tmp, max_episode_seconds=bad)
+            for good in (None, 0.5, 5):
+                with self.subTest(value=good):
+                    agent = GuiAgent(Environment(), SequencePolicy([]), tmp, max_episode_seconds=good)
+                    self.assertEqual(agent.max_episode_seconds, good)
 
     def test_action_bounds_and_types(self):
         observation = Observation(
@@ -282,7 +358,7 @@ class RuntimeTests(unittest.TestCase):
                 validate_action(action, observation)
 
     def test_claiming_done_does_not_create_success(self):
-        with tempfile.TemporaryDirectory(dir=ROOT / "tests") as tmp:
+        with tempfile.TemporaryDirectory(dir=TEST_TMP) as tmp:
             policy = SequencePolicy([{"action_type": "status", "goal_status": "complete"}])
             result = evaluate_episode(GuiAgent(Environment(score=0), policy, tmp), "goal")
             self.assertTrue(result["agent_claimed_complete"])
@@ -290,14 +366,14 @@ class RuntimeTests(unittest.TestCase):
             self.assertFalse(result["success"])
 
     def test_no_progress_stops_repeated_identical_action(self):
-        with tempfile.TemporaryDirectory(dir=ROOT / "tests") as tmp:
+        with tempfile.TemporaryDirectory(dir=TEST_TMP) as tmp:
             policy = SequencePolicy([{"action_type": "wait"}] * 5)
             result = evaluate_episode(GuiAgent(Environment(), policy, tmp), "goal")
             self.assertEqual(result["stop_reason"], "no_progress")
             self.assertEqual(result["steps"], 3)
 
     def test_step_budget_is_a_failure_when_task_remains_unfinished(self):
-        with tempfile.TemporaryDirectory(dir=ROOT / "tests") as tmp:
+        with tempfile.TemporaryDirectory(dir=TEST_TMP) as tmp:
             policy = SequencePolicy([{"action_type": "wait"}])
             result = evaluate_episode(GuiAgent(Environment(), policy, tmp, max_steps=1), "goal")
             self.assertEqual(result["stop_reason"], "step_budget")

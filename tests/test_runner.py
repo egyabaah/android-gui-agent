@@ -1,7 +1,9 @@
-"""Runner contracts using disposable files and fake Android classes only."""
+"""Runner and CLI contracts using disposable files, fake Android classes and a faked git only."""
 
+import contextlib
 import copy
 import hashlib
+import io
 import json
 import os
 import subprocess
@@ -9,10 +11,14 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
 from unittest.mock import patch
 
-ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(
+    0, str(Path(__file__).resolve().parent)
+)  # so "python -m unittest tests.<module>" finds support
+from support import ROOT, TEST_TMP
+
 sys.path.insert(0, str(ROOT / "src"))
 from gui_agent import cli, device, runner
 from gui_agent.agent import Observation
@@ -33,10 +39,18 @@ def setUpModule():
 
 class RunnerTests(unittest.TestCase):
     def temp(self):
-        return tempfile.TemporaryDirectory(dir=ROOT / "tests" / ".tmp")
+        return tempfile.TemporaryDirectory(dir=TEST_TMP)
 
     def args(self, *argv):
         return cli.build_parser().parse_args(list(argv))
+
+    def assert_in_order(self, events, *names):
+        """Each named event happened, in the order given. A failure shows the whole event list."""
+        order = " before ".join(names)
+        for name in names:
+            self.assertIn(name, events, msg=f"expected {order}")
+        positions = [events.index(name) for name in names]
+        self.assertEqual(positions, sorted(positions), msg=f"expected {order} in {events}")
 
     def test_final_plan_is_18_pending_paired_trials(self):
         rows = make_plan()
@@ -350,8 +364,8 @@ class RunnerTests(unittest.TestCase):
         with self.temp() as tmp:
             code, row, events = self.worker_fixture(tmp)
         self.assertEqual(code, 0)
-        self.assertLess(events.index("record_start"), events.index("observe"))
-        self.assertLess(events.index("verify"), events.index("record_stop"))
+        self.assert_in_order(events, "record_start", "observe")
+        self.assert_in_order(events, "verify", "record_stop")
         self.assertEqual(row["verifier_score"], 0.5)
         self.assertFalse(row["verifier_success"])
         self.assertTrue(row["agent_claimed_complete"])
@@ -365,7 +379,7 @@ class RunnerTests(unittest.TestCase):
         with self.temp() as tmp:
             code, row, events = self.worker_fixture(tmp, settings_reset=settings_reset)
         self.assertEqual(code, 0)
-        self.assertLess(events.index("settings_reset"), events.index("initialize"))
+        self.assert_in_order(events, "settings_reset", "initialize")
         self.assertEqual(row["app_settings_reset"]["previous_value"], "md")
 
     def test_score_is_on_disk_before_the_recorder_is_stopped(self):
@@ -430,7 +444,9 @@ class RunnerTests(unittest.TestCase):
             self.assertNotIn(row["cleanup_status"], {"complete", "not_needed"})
             self.assertIn("close", events)
 
-    def parent_fixture(self, tmp, *, interrupted=False, missing_video=False, scored=True):
+    def parent_fixture(
+        self, tmp, *, interrupted=False, missing_video=False, scored=True, supervise_error=None
+    ):
         args = self.args(
             "run",
             "--emulator-only",
@@ -450,6 +466,8 @@ class RunnerTests(unittest.TestCase):
         calls = []
 
         def fake_supervisor(command, run_dir, **kwargs):
+            if supervise_error is not None:  # for example Ctrl-C while the parent waits for the worker
+                raise supervise_error
             request = json.loads((run_dir / "request.json").read_text())
             calls.append(dict(request, _command=command, _env=kwargs.get("env")))
             if scored:
@@ -536,6 +554,28 @@ class RunnerTests(unittest.TestCase):
             self.assertEqual(result["rows"][0]["status"], "aborted")
             self.assertTrue(result["rows"][0]["aborted"])
             self.assertIsNone(result["rows"][0].get("verifier_score"))
+
+    def test_an_exception_in_the_parent_quarantines_the_lock_and_propagates(self):
+        # Ctrl-C is a BaseException, not an Exception. Ctrl-C or a crash while a worker runs leaves the
+        # device in an unknown state: the lock must stay, quarantined, and the error must reach the caller.
+        for error in (KeyboardInterrupt(), RuntimeError("fixture crash")):
+            with self.subTest(error=type(error).__name__), self.temp() as tmp:
+                with self.assertRaises(type(error)) as caught:
+                    self.parent_fixture(tmp, supervise_error=error)
+                self.assertIs(caught.exception, error)
+                locks = list((Path(tmp) / "locks").glob("*.lock"))
+                self.assertEqual(len(locks), 1, "the lock must stay, quarantined, not be released")
+                lock = json.loads(locks[0].read_text())
+                self.assertEqual((lock["state"], lock["reason"]), ("quarantined", type(error).__name__))
+                # docs/setup.md sends the reader to the lock named in results.json and to the attempt record.
+                (collection,) = (Path(tmp) / "results").iterdir()
+                saved = json.loads((collection / "results.json").read_text())
+                self.assertEqual(saved["metadata"]["quarantined_lock"], str(locks[0]))
+                ledger = [
+                    json.loads(line) for line in (collection / "attempts.jsonl").read_text().splitlines()
+                ]
+                self.assertEqual([event["event"] for event in ledger], ["started"])
+                self.assertEqual(ledger[0]["attempt_id"], saved["rows"][0]["attempt_id"])
 
     def test_cli_rejects_policy_budget_shorter_than_one_worst_case_step(self):
         with self.temp() as tmp:
@@ -657,13 +697,220 @@ class RunnerTests(unittest.TestCase):
                 runner.verify_worker_authority(request)
 
 
+class InstalledTasksTests(unittest.TestCase):
+    """installed_tasks refuses any AndroidWorld that is not the reviewed, unmodified checkout.
+
+    git and the android_world package are faked, so no emulator and no real checkout is touched.
+    """
+
+    SHA = "a" * 40
+    LOCATION = TEST_TMP / "checkout" / "android_world"  # never created, only its path matters
+    TASK = SimpleNamespace(app_names=("contacts",))
+
+    def modules(self):
+        """A fake android_world package with a registry that holds one task."""
+        registry = ModuleType("android_world.registry")
+        registry.TaskRegistry = lambda: SimpleNamespace(
+            ANDROID_WORLD_FAMILY="android_world",
+            get_registry=lambda family: {TASKS[0]: self.TASK} if family == "android_world" else {},
+        )
+        package = ModuleType("android_world")
+        package.__file__ = str(self.LOCATION / "__init__.py")
+        package.registry = registry
+        return {"android_world": package, "android_world.registry": registry}
+
+    def call(self, revision=SHA, *, head=SHA, head_code=0, status="", status_code=0, modules=None):
+        """Run installed_tasks against the fakes; self.git keeps every git command it issued."""
+        self.git = []
+
+        def fake_git(command, **kwargs):
+            self.git.append(command)
+            if "rev-parse" in command:
+                return SimpleNamespace(returncode=head_code, stdout=head + "\n")
+            # Like real git, list untracked files unless told not to: only tracked changes count.
+            untracked = "" if "--untracked-files=no" in command else "?? android_world.egg-info/\n"
+            return SimpleNamespace(returncode=status_code, stdout=status + untracked)
+
+        fakes = self.modules() if modules is None else modules
+        with patch.dict(sys.modules, fakes), patch.object(runner.subprocess, "run", side_effect=fake_git):
+            return runner.installed_tasks([TASKS[0]], revision)
+
+    def test_a_clean_checkout_at_the_requested_commit_passes_even_with_untracked_files(self):
+        self.assertEqual(self.call(), {TASKS[0]: self.TASK})
+        # The checkout of the imported package is inspected, not the repository the command runs in.
+        location = str(self.LOCATION.resolve())
+        self.assertTrue(all(command[:3] == ["git", "-C", location] for command in self.git), self.git)
+        self.assertGreaterEqual({command[3] for command in self.git}, {"rev-parse", "status"})
+
+    def test_a_wrong_or_modified_checkout_is_refused(self):
+        bad_sha = "exact --androidworld-revision SHA"
+        cases = [
+            # name, arguments of call(), expected exception, text its message must contain
+            ("a branch name", {"revision": "main"}, ValueError, bad_sha),
+            ("empty", {"revision": ""}, ValueError, bad_sha),
+            ("missing", {"revision": None}, ValueError, bad_sha),
+            ("39 digits", {"revision": "a" * 39}, ValueError, bad_sha),
+            ("41 digits", {"revision": "a" * 41}, ValueError, bad_sha),
+            ("upper case", {"revision": "A" * 40}, ValueError, bad_sha),
+            ("not hexadecimal", {"revision": "g" * 40}, ValueError, bad_sha),
+            ("trailing newline", {"revision": self.SHA + "\n"}, ValueError, bad_sha),
+            ("another commit checked out", {"head": "b" * 40}, ValueError, "does not match"),
+            ("git cannot read the checkout", {"head": "", "head_code": 128}, ValueError, "does not match"),
+            (
+                "tracked file modified",
+                {"status": " M android_world/registry.py\n"},
+                ValueError,
+                "tracked changes",
+            ),
+            ("git status fails", {"status_code": 128}, ValueError, "tracked changes"),
+            ("not installed", {"modules": {"android_world": None}}, RuntimeError, "prepared AndroidWorld"),
+            (
+                "installed without its registry",
+                {"modules": {"android_world": ModuleType("android_world")}},
+                RuntimeError,
+                "prepared AndroidWorld",
+            ),
+        ]
+        for name, kwargs, error, message in cases:
+            with self.subTest(name), self.assertRaisesRegex(error, message):
+                self.call(**kwargs)
+
+
+class CliTests(unittest.TestCase):
+    """The command line around the runner: option limits, freeze and the module entry point."""
+
+    SHA = "a" * 40
+    OPTIONS = ["--phase", "final", "--tasks", TASKS[0], "--trials", "1", "--androidworld-revision", SHA]
+
+    def temp(self):
+        return tempfile.TemporaryDirectory(dir=TEST_TMP)
+
+    def options(self, **overrides):
+        """The parsed defaults of `gui-agent plan`, with some values replaced afterwards."""
+        args = cli.build_parser().parse_args(["plan"])
+        vars(args).update(overrides)
+        return args
+
+    def test_validate_options_rejects_values_outside_their_range(self):
+        nan, inf = float("nan"), float("inf")
+        counts = ("max_steps", "max_model_requests", "max_ui_actions")
+        seconds = (
+            "policy_seconds",
+            "attempt_seconds",
+            "request_timeout",
+            "request_margin_seconds",
+            "observe_seconds",
+            "execute_seconds",
+        )
+        cases = [
+            *[({name: bad}, f"{name} must be 1..200") for name in counts for bad in (0, -1, 201)],
+            *[
+                ({name: bad}, f"{name} must be finite, positive and at most 3600")
+                for name in seconds
+                for bad in (0, -1, 3601, nan, inf, -inf)
+            ],
+            *[({"max_output_tokens": bad}, "max_output_tokens must be 1..65536") for bad in (0, -1, 65537)],
+            *[({"temperature": bad}, "temperature must be between 0 and 2") for bad in (-0.1, 2.1, nan, inf)],
+            # The attempt needs time for setup and teardown beyond the policy loop.
+            ({"policy_seconds": 900, "attempt_seconds": 900}, "Attempt deadline"),
+            ({"policy_seconds": 900, "attempt_seconds": 899}, "Attempt deadline"),
+            # observe 10 + request 60 + margin 15 + execute 15 = 100 s: no budget left for the agent.
+            ({"policy_seconds": 100, "attempt_seconds": 200, "request_timeout": 60}, "worst-case step"),
+        ]
+        for overrides, message in cases:
+            with self.subTest(overrides=overrides), self.assertRaisesRegex(ValueError, message):
+                cli.validate_options(self.options(**overrides))
+
+    def test_validate_options_accepts_the_edges_of_every_range(self):
+        for overrides in (
+            {},
+            {"max_steps": 1, "max_model_requests": 1, "max_ui_actions": 1},
+            {"max_steps": 200, "max_model_requests": 200, "max_ui_actions": 200},
+            {"max_output_tokens": 1},
+            {"max_output_tokens": 65536},
+            {"temperature": 0.0},  # greedy decoding must stay possible
+            {"temperature": 2.0},
+            {"attempt_seconds": 3600.0},
+            {"policy_seconds": 101, "attempt_seconds": 200, "request_timeout": 60},
+        ):
+            with self.subTest(overrides=overrides):
+                cli.validate_options(self.options(**overrides))
+
+    def test_freeze_writes_a_manifest_and_sidecar_that_a_later_run_accepts(self):
+        task = SimpleNamespace(generate_random_params=lambda: {"name": "Ada"})
+        numpy = SimpleNamespace(random=SimpleNamespace(seed=lambda seed: None))
+        with self.temp() as tmp:
+            target = Path(tmp) / "frozen.json"
+            printed = io.StringIO()
+            with (
+                patch.object(runner, "installed_tasks", return_value={TASKS[0]: task}) as installed,
+                patch.dict(sys.modules, {"numpy": numpy}),
+                contextlib.redirect_stdout(printed),
+            ):
+                code = cli.main(["freeze", str(target), *self.OPTIONS])
+            self.assertEqual(code, 0)
+            installed.assert_called_once_with([TASKS[0]], self.SHA)
+            digest = hashlib.sha256(target.read_bytes()).hexdigest()
+            self.assertEqual(Path(str(target) + ".sha256").read_text(encoding="utf-8"), digest + "\n")
+            self.assertIn(digest, printed.getvalue())
+            # `run --manifest` accepts the pair: sidecar digest, frozen code and settings, materialized rows.
+            args = cli.build_parser().parse_args(["plan", *self.OPTIONS])
+            runner.resolve_provider(args)
+            selected = make_plan(
+                args.model,
+                tasks=args.tasks,
+                trials=args.trials,
+                variants=args.variants,
+                phase=args.phase,
+                provider=args.provider,
+            )
+            accepted = runner.read_manifest(target, args, selected)
+            self.assertEqual([row["params"] for row in accepted], [{"name": "Ada"}] * 2)
+
+    def test_freeze_refuses_to_overwrite_a_frozen_manifest_or_its_sidecar(self):
+        for suffix in ("", ".sha256"):
+            with self.subTest(existing=suffix or "manifest"), self.temp() as tmp:
+                target = Path(tmp) / "frozen.json"
+                kept = Path(str(target) + suffix)
+                kept.write_text("keep\n", encoding="utf-8")
+                errors = io.StringIO()
+                with (
+                    patch.object(runner, "installed_tasks", side_effect=AssertionError("refuse first")),
+                    contextlib.redirect_stderr(errors),
+                ):
+                    code = cli.main(["freeze", str(target), *self.OPTIONS])
+                self.assertEqual(code, 1)
+                self.assertIn("overwrite", errors.getvalue())
+                self.assertEqual(kept.read_text(encoding="utf-8"), "keep\n")
+                self.assertEqual([path.name for path in Path(tmp).iterdir()], [kept.name])
+
+    def test_the_module_entry_point_prints_the_command_overview(self):
+        # `run` starts every worker as `python -m gui_agent`, yet no other test launches that entry point.
+        # Python 3.14 colours argparse help under FORCE_COLOR even into a pipe, so colour is switched off.
+        env = dict(os.environ, PYTHONPATH=str(ROOT / "src"), PYTHON_COLORS="0", NO_COLOR="1")
+        with self.temp() as tmp:
+            done = subprocess.run(
+                [sys.executable, "-B", "-m", "gui_agent", "--help"],
+                capture_output=True,
+                text=True,
+                timeout=60,
+                cwd=tmp,  # a developer's ./.env is not there to be read
+                env=env,
+            )
+        self.assertEqual(done.returncode, 0, msg=done.stderr)
+        self.assertIn("usage: gui-agent", done.stdout)
+        for command in ("plan", "freeze", "run", "report", "doctor"):
+            self.assertIn(command, done.stdout)
+        self.assertNotIn("_worker", done.stdout)  # the internal command is not advertised
+
+
 class WatchdogIntegrationTests(unittest.TestCase):
     """Real run_worker in a child process under the real supervise() watchdog."""
 
     CHILD = ROOT / "tests" / "worker_child_fixture.py"
 
     def run_child(self, overrides, behavior, step_seconds, attempt_seconds):
-        with tempfile.TemporaryDirectory(dir=ROOT / "tests" / ".tmp") as tmp:
+        with tempfile.TemporaryDirectory(dir=TEST_TMP) as tmp:
             run_dir = Path(tmp)
             config = runner.execution_config(cli.build_parser().parse_args(["plan"]))
             config.update(overrides)

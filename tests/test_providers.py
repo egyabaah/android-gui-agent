@@ -11,7 +11,11 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(
+    0, str(Path(__file__).resolve().parent)
+)  # so "python -m unittest tests.<module>" finds support
+from support import ROOT, FakeResponse
+
 sys.path.insert(0, str(ROOT / "src"))
 from gui_agent.agent import Observation
 from gui_agent.policy import (
@@ -24,20 +28,6 @@ from gui_agent.policy import (
 )
 from gui_agent.providers import AnthropicMessages, OpenAIChat, OpenAIResponses, ProviderResponseError
 from gui_agent.providers.http import DEFAULT_TIMEOUT, _NoRedirect, _safe_raw
-
-
-class FakeResponse:
-    def __init__(self, payload):
-        self.payload = payload if isinstance(payload, bytes) else json.dumps(payload).encode("utf-8")
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *_):
-        return False
-
-    def read(self):
-        return self.payload
 
 
 def action(**overrides):

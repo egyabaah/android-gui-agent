@@ -11,9 +11,11 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-ROOT = Path(__file__).resolve().parents[1]
-TEST_TEMP = ROOT / "tests" / ".tmp"
-TEST_TEMP.mkdir(parents=True, exist_ok=True)
+sys.path.insert(
+    0, str(Path(__file__).resolve().parent)
+)  # so "python -m unittest tests.<module>" finds support
+from support import ROOT, TEST_TMP
+
 sys.path.insert(0, str(ROOT / "src"))
 from gui_agent.supervisor import (
     ExclusiveEmulatorLock,
@@ -27,7 +29,7 @@ from gui_agent.supervisor import (
 
 class RuntimeSupportTests(unittest.TestCase):
     def test_atomic_json_and_durable_events(self):
-        with tempfile.TemporaryDirectory(dir=TEST_TEMP) as tmp:
+        with tempfile.TemporaryDirectory(dir=TEST_TMP) as tmp:
             target = Path(tmp) / "state.json"
             atomic_json(target, {"state": "one"})
             atomic_json(target, {"state": "two"})
@@ -42,7 +44,7 @@ class RuntimeSupportTests(unittest.TestCase):
 
     def test_atomic_json_retries_a_replace_that_a_reader_briefly_blocks(self):
         # Windows refuses os.replace while another process has the target open (issue #14).
-        with tempfile.TemporaryDirectory(dir=TEST_TEMP) as tmp:
+        with tempfile.TemporaryDirectory(dir=TEST_TMP) as tmp:
             target = Path(tmp) / "current_phase.json"
             atomic_json(target, {"phase": "one"})
             real_replace, calls = os.replace, []
@@ -60,7 +62,7 @@ class RuntimeSupportTests(unittest.TestCase):
             self.assertEqual(list(Path(tmp).glob("*.tmp")), [])
 
     def test_atomic_json_gives_up_when_the_target_stays_locked(self):
-        with tempfile.TemporaryDirectory(dir=TEST_TEMP) as tmp:
+        with tempfile.TemporaryDirectory(dir=TEST_TMP) as tmp:
             target = Path(tmp) / "state.json"
             with mock.patch("gui_agent.supervisor.os.replace", side_effect=PermissionError(13, "locked")):
                 with self.assertRaises(PermissionError):
@@ -69,7 +71,7 @@ class RuntimeSupportTests(unittest.TestCase):
             self.assertEqual(list(Path(tmp).glob("*.tmp")), [])
 
     def test_exclusive_lock_release_only_by_owner(self):
-        with tempfile.TemporaryDirectory(dir=TEST_TEMP) as tmp:
+        with tempfile.TemporaryDirectory(dir=TEST_TMP) as tmp:
             owner = ExclusiveEmulatorLock("emulator-5554", tmp).acquire()
             contender = ExclusiveEmulatorLock("emulator-5554", tmp)
             with self.assertRaises(FileExistsError):
@@ -84,7 +86,7 @@ class RuntimeSupportTests(unittest.TestCase):
             contender.acquire().release()
 
     def test_a_held_lock_explains_who_holds_it_and_how_to_clear_it(self):
-        with tempfile.TemporaryDirectory(dir=TEST_TEMP) as tmp:
+        with tempfile.TemporaryDirectory(dir=TEST_TMP) as tmp:
             owner = ExclusiveEmulatorLock("emulator-5554", tmp).acquire()
             owner.quarantine("attempt_timeout")
             with self.assertRaises(FileExistsError) as raised:
@@ -94,7 +96,7 @@ class RuntimeSupportTests(unittest.TestCase):
             self.assertIn(part, message)
 
     def test_quarantine_survives_context_exit_and_blocks_automatic_reuse(self):
-        with tempfile.TemporaryDirectory(dir=TEST_TEMP) as tmp:
+        with tempfile.TemporaryDirectory(dir=TEST_TMP) as tmp:
             lock = ExclusiveEmulatorLock("emulator-5556", tmp)
             with self.assertRaises(ValueError):
                 with lock:
@@ -109,7 +111,7 @@ class RuntimeSupportTests(unittest.TestCase):
                 ExclusiveEmulatorLock("emulator-5556", tmp).acquire()
 
     def test_phase_monitor_reports_idle_and_safe_exception_type(self):
-        with tempfile.TemporaryDirectory(dir=TEST_TEMP) as tmp:
+        with tempfile.TemporaryDirectory(dir=TEST_TMP) as tmp:
             monitor = PhaseMonitor(tmp)
             self.assertEqual(monitor.call("observe", 3, lambda: 42), 42)
             state = json.loads(monitor.path.read_text(encoding="utf-8"))
@@ -127,7 +129,7 @@ class RuntimeSupportTests(unittest.TestCase):
             self.assertGreaterEqual(state["policy_finished_monotonic"], state["policy_started_monotonic"])
 
     def test_supervise_normal_exit_and_log(self):
-        with tempfile.TemporaryDirectory(dir=TEST_TEMP) as tmp:
+        with tempfile.TemporaryDirectory(dir=TEST_TMP) as tmp:
             result = supervise(
                 [sys.executable, "-c", "print('worker-ok')"], tmp, attempt_seconds=3, policy_seconds=2
             )
@@ -137,7 +139,7 @@ class RuntimeSupportTests(unittest.TestCase):
             self.assertIn("worker-ok", (Path(tmp) / "worker.log").read_text())
 
     def test_supervise_hard_stops_attempt_timeout_without_retry(self):
-        with tempfile.TemporaryDirectory(dir=TEST_TEMP) as tmp:
+        with tempfile.TemporaryDirectory(dir=TEST_TMP) as tmp:
             result = supervise(
                 [sys.executable, "-c", "import time; time.sleep(10)"],
                 tmp,
@@ -150,7 +152,7 @@ class RuntimeSupportTests(unittest.TestCase):
             self.assertLess(result["elapsed_seconds"], 3)
 
     def test_policy_deadline_starts_at_policy_phase(self):
-        with tempfile.TemporaryDirectory(dir=TEST_TEMP) as tmp:
+        with tempfile.TemporaryDirectory(dir=TEST_TMP) as tmp:
             code = (
                 "import sys,time; sys.path.insert(0,sys.argv[1]); "
                 "from gui_agent.supervisor import PhaseMonitor; "
@@ -168,7 +170,7 @@ class RuntimeSupportTests(unittest.TestCase):
             self.assertLess(result["elapsed_seconds"], 3)
 
     def test_active_phase_deadline_is_lower_than_attempt_budget(self):
-        with tempfile.TemporaryDirectory(dir=TEST_TEMP) as tmp:
+        with tempfile.TemporaryDirectory(dir=TEST_TMP) as tmp:
             code = (
                 "import sys,time; sys.path.insert(0,sys.argv[1]); "
                 "from gui_agent.supervisor import PhaseMonitor; "
@@ -182,7 +184,7 @@ class RuntimeSupportTests(unittest.TestCase):
             self.assertEqual(result["phase"], "observe")
 
     def test_policy_end_excludes_bounded_cleanup_from_policy_budget(self):
-        with tempfile.TemporaryDirectory(dir=TEST_TEMP) as tmp:
+        with tempfile.TemporaryDirectory(dir=TEST_TMP) as tmp:
             code = (
                 "import sys,time; sys.path.insert(0,sys.argv[1]); "
                 "from gui_agent.supervisor import PhaseMonitor; "
@@ -201,7 +203,7 @@ class RuntimeSupportTests(unittest.TestCase):
 
     def test_a_briefly_unreadable_phase_file_is_read_again(self):
         # On Windows a read can collide with the worker's os.replace of the phase file (issue #14).
-        with tempfile.TemporaryDirectory(dir=TEST_TEMP) as tmp:
+        with tempfile.TemporaryDirectory(dir=TEST_TMP) as tmp:
             real_read, failures = Path.read_text, []
 
             def unreadable_once(path, *args, **kwargs):
@@ -221,7 +223,7 @@ class RuntimeSupportTests(unittest.TestCase):
             self.assertEqual(result["stop_reason"], "completed", result)
 
     def test_a_phase_file_that_stays_unreadable_stops_the_worker(self):
-        with tempfile.TemporaryDirectory(dir=TEST_TEMP) as tmp:
+        with tempfile.TemporaryDirectory(dir=TEST_TMP) as tmp:
             real_read = Path.read_text
 
             def unreadable(path, *args, **kwargs):
@@ -240,7 +242,7 @@ class RuntimeSupportTests(unittest.TestCase):
             self.assertFalse(result["timed_out"])
 
     def test_corrupt_phase_file_stops_worker_without_retry(self):
-        with tempfile.TemporaryDirectory(dir=TEST_TEMP) as tmp:
+        with tempfile.TemporaryDirectory(dir=TEST_TMP) as tmp:
             code = "import pathlib,sys,time; pathlib.Path(sys.argv[1]).write_text('bad-json'); time.sleep(10)"
             phase = str(Path(tmp) / "current_phase.json")
             result = supervise([sys.executable, "-c", code, phase], tmp, attempt_seconds=3, policy_seconds=2)

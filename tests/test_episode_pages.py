@@ -10,7 +10,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(
+    0, str(Path(__file__).resolve().parent)
+)  # so "python -m unittest tests.<module>" finds support
+from support import ROOT, TEST_TMP
+
 sys.path.insert(0, str(ROOT / "scripts"))
 import episode_pages  # noqa: E402
 
@@ -36,8 +40,7 @@ def step(number, action, seconds, *, elements=(), error=None, evidence=None, lat
 
 class EpisodePageTests(unittest.TestCase):
     def setUp(self):
-        (ROOT / "tests" / ".tmp").mkdir(exist_ok=True)
-        self.tmp = Path(tempfile.mkdtemp(dir=ROOT / "tests" / ".tmp"))
+        self.tmp = Path(tempfile.mkdtemp(dir=TEST_TMP))
         self.addCleanup(shutil.rmtree, self.tmp)
         self.runs = self.tmp / "runs"
         self.attempt = self.runs / "col1" / "attempts" / "a1"

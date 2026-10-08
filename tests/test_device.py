@@ -8,14 +8,18 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(
+    0, str(Path(__file__).resolve().parent)
+)  # so "python -m unittest tests.<module>" finds support
+from support import ROOT, TEST_TMP
+
 sys.path.insert(0, str(ROOT / "src"))
 from gui_agent import device  # noqa: E402
 
 
 class DeviceTests(unittest.TestCase):
     def temp(self):
-        return tempfile.TemporaryDirectory(dir=ROOT / "tests" / ".tmp")
+        return tempfile.TemporaryDirectory(dir=TEST_TMP)
 
     def test_emulator_identity_must_match_selected_avd(self):
         outcomes = [
@@ -162,24 +166,28 @@ class DeviceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             device.Recorder("unused", "physical-device", ".")
 
-    def test_recorder_bookkeeping_accepts_mocked_400_seconds_not_real_playback(self):
+    def test_a_console_out_video_is_copied_and_timed_but_not_marked_as_reviewed(self):
         with self.temp() as tmp:
             avd = Path(tmp) / "test.avd"
             (avd / "console_out").mkdir(parents=True)
             recorder = device.Recorder("unused", "emulator-5554", tmp, avd)
             command_ok = (True, SimpleNamespace(stdout="OK\n", stderr=""))
+            now = [100.0]  # a fake clock that only this test moves, however often it is read
             with (
                 patch.object(recorder, "command", return_value=command_ok),
-                patch.object(device.time, "monotonic", side_effect=[100.0, 500.0]),
+                patch.object(device.time, "monotonic", lambda: now[0]),
             ):
                 recorder.start()
+                now[0] = 500.0  # the episode took 400 s
                 (avd / "console_out" / recorder.file_name).write_bytes(b"fixture-not-real-video")
                 result = recorder.stop()
             self.assertEqual(result["run_seconds"], 400)
             self.assertTrue(result["present"])
+            self.assertEqual((Path(tmp) / "recording.webm").read_bytes(), b"fixture-not-real-video")
             # Outside the run (older emulators): copied, and the emulator's own file is left alone.
             self.assertTrue((avd / "console_out" / recorder.file_name).is_file())
             self.assertIsNone(result["full_episode_visually_verified"])
+            self.assertEqual(result["visual_review"], "pending")
             self.assertEqual(result["backend"], "emulator_console_webm")
 
     def test_recorder_uses_absolute_host_path_and_explicit_limit(self):
