@@ -113,7 +113,8 @@ Both variants get the same inputs and budgets.
     `not_applicable`.
 
 The register is the model's own assessment. It is recorded under that label and never counts as
-verification. Whatever difference we measure can only be credited to this bundle as a whole:
+verification, and it does not gate `complete`: the model may declare success while its own
+register reports an unmet postcondition (gating is future work). Whatever difference we measure can only be credited to this bundle as a whole:
 prompt structure, evidence citation and the carried expectation.
 
 ## Providers (`providers/`)

@@ -255,8 +255,9 @@ Visible evidence is necessary, not sufficient.
 
 ## Development: the input loop (Qwen3.8-27B), before and after
 
-This is the documented improvement. Both cases ran with identical task parameters before and
-after one change.
+A development-phase improvement, made before the model choice: both cases ran with identical
+task parameters before and after one change. The project's documented before/after improvement
+on the frozen cases is series 2 ([above](#series-2-the-fix-before-and-after)).
 
 | Run | Case | Result | What happened |
 | --- | --- | --- | --- |
@@ -267,8 +268,8 @@ after one change.
 
 **First divergence: run 4, step 5 (video 00:29).** The model tapped the name field
 instead of typing into it, then tapped it eight more times (steps 6–13). The no-progress guard
-blocked the next tap (step 14) and stopped the episode. **Proposed class: `grounding`**: the intent (enter the name) was right,
-but the model did not map it to the action that does it. The prompt named the action types but
+blocked the next tap (step 14) and stopped the episode. **Proposed class: `grounding`**: the
+intent (enter the name) was right, but the model did not map it to the action that does it. The prompt named the action types but
 never said what they do. AndroidWorld's `input_text` taps the field, clears it, types and
 presses Enter.
 
