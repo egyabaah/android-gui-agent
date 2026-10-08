@@ -51,6 +51,11 @@ def host(prepared, packages=PACKAGES, root=ROOT_OK):
     return stack
 
 
+# Synthetic, never a real credential. Any configured key is refused when a reply echoes it, so a
+# one-letter key would match ordinary words in the probe reply.
+KEY = "synthetic-doctor-key"
+
+
 class DoctorTests(unittest.TestCase):
     def run_doctor(self, *argv, prepared=False, env=None, packages=PACKAGES, root=ROOT_OK):
         # Doctor mechanics run on the stdlib OpenAI transport, whatever the project default is.
@@ -58,7 +63,7 @@ class DoctorTests(unittest.TestCase):
             argv = ("--provider", "openai", "--model", "gpt-6.1-sol", *argv)
         with (
             host(prepared, packages, root),
-            patch.dict(os.environ, env if env is not None else {"OPENAI_API_KEY": "k"}, clear=True),
+            patch.dict(os.environ, env if env is not None else {"OPENAI_API_KEY": KEY}, clear=True),
         ):
             rows, code = doctor.run(cli.build_parser().parse_args(["doctor", *argv]))
         return {row["name"]: row for row in rows}, code
@@ -79,7 +84,7 @@ class DoctorTests(unittest.TestCase):
         self.assertIn(".env", rows["api key"]["fix"])
         with patch.dict(sys.modules, {"anthropic": None}):
             rows, code = self.run_doctor(
-                "--provider", "anthropic", "--model", "m", env={"ANTHROPIC_API_KEY": "k"}
+                "--provider", "anthropic", "--model", "m", env={"ANTHROPIC_API_KEY": KEY}
             )
         self.assertEqual((code, rows["sdk"]["status"]), (1, "fail"))
         self.assertIn("gui-agent[anthropic]", rows["sdk"]["fix"])
@@ -134,6 +139,24 @@ class DoctorTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 doctor._packages("/sdk/adb", "emulator-5554")
 
+    def test_options_run_would_refuse_fail_the_provider_check_and_send_no_probe(self):
+        # The same validation as plan, freeze and run, so a probe never uses settings a run would refuse.
+        for option, fragment in (
+            (("--max-steps", "0"), "max_steps"),
+            (("--max-output-tokens", "0"), "max_output_tokens"),
+            (("--attempt-seconds", "100"), "Attempt deadline"),
+        ):
+            with (
+                self.subTest(option=option),
+                patch("gui_agent.providers.http._open_no_redirect", side_effect=AssertionError) as sent,
+            ):
+                rows, code = self.run_doctor("--probe", *option)
+                self.assertEqual(
+                    (code, rows["provider"]["status"], rows["probe"]["status"]), (1, "fail", "skip")
+                )
+                self.assertIn(fragment, rows["provider"]["fix"])
+                sent.assert_not_called()
+
     def test_probe_sends_one_request_and_keeps_the_evidence(self):
         action = {key: None for key in action_schema()["properties"]} | {"action_type": "click", "index": 0}
         reply = {
@@ -152,7 +175,7 @@ class DoctorTests(unittest.TestCase):
         (evidence,) = (out / "doctor").glob("probe-openai-*.json")
         saved = json.loads(evidence.read_text(encoding="utf-8"))
         self.assertEqual((saved["passed"], saved["action"]["action_type"]), (True, "click"))
-        self.assertNotIn('"k"', evidence.read_text(encoding="utf-8"))
+        self.assertNotIn(KEY, evidence.read_text(encoding="utf-8"))
         rejected = urllib.error.HTTPError("u", 400, "Bad Request", {}, io.BytesIO(b'{"error": "schema"}'))
         with patch("gui_agent.providers.http._open_no_redirect", side_effect=rejected):
             rows, code = self.run_doctor("--probe", "--output-dir", str(out))

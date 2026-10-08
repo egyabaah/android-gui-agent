@@ -81,8 +81,16 @@ Every action is validated against the current observation:
 - the element index must exist, be enabled and (from v1.2.0) have on-screen bounds;
 - `input_text` needs an editable element;
 - coordinates must lie on the screen;
-- only the three task apps can be opened. The response schema has always listed only these;
-  up to v1.1.0 the validator also accepted Chrome and Files, which the schema never offered.
+- `open_app` accepts only Contacts, Markor and Simple SMS Messenger. The response schema has
+  always listed only these; up to v1.1.0 the validator also accepted Chrome and Files, which the
+  schema never offered.
+
+This list is not an application sandbox. It limits only `open_app`. The agent can still reach
+other apps by tapping, for example through the launcher after `navigate_home`, a share sheet or a
+notification. The traces show the share sheet: in composite 201 `evidence_state` the agent chose
+Simple SMS Messenger in Android's share chooser and never called `open_app` for it
+([step 10](../results/episodes/final/MarkorCreateNoteAndSms-201-evidence_state.md)). Nothing
+isolates the apps from each other; what contains a run is the disposable emulator, not this list.
 
 Before an action with an element index or coordinates is sent, the screen is read again. If the
 target has changed, the action is not sent, and the model is told so on its next turn. This
@@ -138,7 +146,9 @@ Both variants get the same observations, history, progress list and budgets.
   - a reason;
   - the expected next screen;
   - a verdict on its own previous expectation: `met`, `not_met`, `unknown` or
-    `not_applicable`;
+    `not_applicable`. The first step has no previous expectation, so its verdict is
+    `not_applicable` and its reason may be empty (from v1.2.0; earlier tags rejected the
+    empty reason as an error);
   - `resolved_issues`: open issues the current screen shows fixed, each with the element indices
     that show it;
   - `completion_checklist`, with `complete` only: one item per requirement of the goal, with
@@ -186,10 +196,12 @@ value is checked only for a valid citation.
 Up to v1.1.0 the register did not gate `complete`: the model could declare success while its own
 register reported an unmet postcondition. A gate on that last verdict alone would not have
 helped: all 5 failed `evidence_state` episodes with Claude Haiku 5.5 (3 in v1.0.0, 1 in series
-2, 1 in the development round) ended with `previous_postcondition: met`. With the gate, `evidence_state` also gets harness feedback and up
+2, 1 in the development round) ended with `previous_postcondition: met`
+([failure-analysis.md](failure-analysis.md#would-a-completion-gate-have-stopped-these-failures)). With the gate, `evidence_state` also gets harness feedback and up
 to 2 extra claims that `baseline` never gets, so a difference measured from here on is credited
 to the register and the gate together: prompt structure, evidence citation, the carried
-expectation, the open issues and the enforced check.
+expectation, the open issues and the enforced check. The same holds for latency: the variants differ in prompt length,
+output length and number of steps.
 
 ## Providers (`providers/`)
 
@@ -220,7 +232,9 @@ The parent process does the following before and during a run:
 | whole policy loop / whole attempt | 900 s / 1500 s |
 
 If a phase misses its deadline, the parent stops the worker's process group and keeps every
-artifact. It then quarantines the lock and stops the batch for human review. A device action
+artifact. It then quarantines the lock and stops the batch for human review. On Linux and macOS
+the group is also killed after a worker that ended by itself, so nothing it started keeps
+running against the emulator. A device action
 that might have gone through is never replayed blindly.
 
 ## Evidence and provenance

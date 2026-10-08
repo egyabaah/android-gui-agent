@@ -17,7 +17,7 @@ run's configuration, together with the exact model ID.
 | `opencode` | Anthropic Messages (SDK) | `https://opencode.ai/zen/go` | `OPENCODE_API_KEY` | `tool` |
 | `vllm` | OpenAI-compatible chat | `http://localhost:8000/v1` | none | `json_schema` |
 | `lmstudio` | OpenAI-compatible chat | `http://localhost:1234/v1` | none | `json_schema` |
-| `ollama` | Ollama native `/api/chat` | `http://localhost:11434` | none | `json_schema` |
+| `ollama` | Ollama native `/api/chat` | `http://localhost:11434` | none (`--api-key-env` is refused) | `json_schema` |
 | `openai-compatible` | OpenAI-compatible chat | required | `--api-key-env` if any | `json_schema` |
 | `anthropic-compatible` | Anthropic Messages (SDK) | required (no `/v1`) | `--api-key-env` if any | `tool` |
 
@@ -102,6 +102,29 @@ charges 1.25 times the list price for the tokens it writes to the cache.
   Anthropic client is built then and reused) and redacted from every recorded field. For Anthropic-compatible endpoints the SDK is given an explicit
   key, or none, so it never picks up `ANTHROPIC_*` credentials from the environment or profile
   files.
+- **A reply that contains the key is refused.** Redaction protects the stored copy, but the action
+  is built from the reply itself. So a reply that holds the key (also as JSON escapes) becomes an
+  agent error before it is parsed: it is never typed into the device or quoted in a message.
+  This applies to every configured value, whatever its length. The only exceptions are the
+  placeholders that local servers document as "any key will do", matched exactly: `EMPTY`
+  (vLLM), `lm-studio` (LM Studio), `ollama` (Ollama's OpenAI-compatible endpoint) and
+  `sk-no-key-required` (llama.cpp). They are not secret: an action that contains one is run and
+  stored as it is, and only the provider metadata fields replace it. Any other dummy value, such
+  as `x`, counts as a credential, so a reply that happens to contain it is refused. A server that
+  needs no key needs no `--api-key-env` at all.
+- **Provider metadata keeps no copy of the key**, neither as written nor in JSON escapes (`\u0041`,
+  `\"` and the like). Property names are redacted as well as values. A field that holds the key
+  only in escapes is withheld as a whole, and a body or request ID cut inside a key keeps no part
+  of it. A key encoded further (escaped twice, base64) is not detected: only an endpoint that
+  hides the key on purpose writes it so, and that endpoint already holds it.
+- **A key with a line break or another control character is refused before any request.** HTTP
+  libraries reject such a header with an error that quotes it, key included. A key file often
+  ends with a newline.
+- Release v1.2.0 lacked five of these protections. Its refusal skipped keys under 8 characters;
+  property names were not redacted; only `\uXXXX` and `\/` escapes were decoded, so a key with a
+  quote or backslash was kept in its escaped form; a request ID was cut before redaction; and on
+  the OpenAI transports a key with a line break reached the trace through urllib's error
+  ([release notes](https://github.com/felixapel/agentic-ai-group-project/releases/tag/v1.2.0)).
 - **The model identity is checked on every response.** The returned model must be one of:
   - exactly the requested ID;
   - a dated snapshot of it, e.g. `gpt-5-mini` → `gpt-5-mini-2025-08-07`;

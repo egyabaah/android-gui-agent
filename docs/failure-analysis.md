@@ -5,11 +5,18 @@ episode left every path to success. Step numbers and video times link to the epi
 [results/episodes](../results/episodes/README.md), which show every screen and every step.
 
 Failure classes are the course's five: `grounding`, `too_early`, `lost_value`, `wrong_app` and
-`false_done`. The classes below are **proposed** from the traces. A teammate confirms or changes
-each one after watching the full video and records it in
-[results/annotations.csv](../results/annotations.csv) (see
-[CONTRIBUTING.md](../CONTRIBUTING.md#reviewing-a-run-video)); until then the report shows
-`pending review`.
+`false_done`. They were first proposed from the traces. For all eight Claude Haiku 5.5 episodes
+that did not pass (six v1.0.0 composite episodes, one series-2 episode, one development
+episode), a teammate, Fiorella Medina, checked them against the videos and recorded the class,
+the first divergence step, a video time and a note in the annotations CSVs
+([results/annotations.csv](../results/annotations.csv), PR #40); the run logs show them.
+
+What that review covered: she watched one episode in full (v1.0.0 composite 201, baseline) and
+the key steps of the other seven, with the videos checked against `SHA256SUMS`. The project's
+own protocol ([CONTRIBUTING.md](../CONTRIBUTING.md#reviewing-a-run-video)) asks for full
+playback of every video; the course asks for a recording of every run and one class per run.
+Full playback of the remaining videos, including the passing and the confirmation episodes, has
+not been recorded. The Qwen development class further down is still only proposed.
 
 ## Final runs: one lost dot, six partial scores
 
@@ -40,20 +47,23 @@ extension field makes the file `kind_tiger_arURtxt` instead of `kind_tiger_arUR.
 The development seeds all asked for `.md`, which is Markor's default, so this never came up
 before the freeze. Seed 201 was the first case that needed `.txt`.
 
-### Proposed annotations
+### Recorded annotations
 
-For the reviewers who fill [results/annotations.csv](../results/annotations.csv): the first
-divergence of every episode that did not pass, with its video time and a proposed class. The
-reviewer decides after watching the whole video.
+The reviewer's record in [results/annotations.csv](../results/annotations.csv) (Fiorella
+Medina, PR #40). The steps match the ones proposed from the traces. "Step start" is the step's
+time on its episode page; the reviewer's video time is where the divergence was marked in the
+video, a few seconds later in every case. Composite 201 baseline was watched in full, the other
+seven at their key steps. Issue #4 was closed with this record, but full playback of every
+video, which #4 asked for, is not complete ([evaluation.md](evaluation.md#requirements-checklist)).
 
-| Episode | First divergence | Video | What happened | Proposed class |
-| --- | --- | --- | --- | --- |
-| Composite 201, baseline | step 4 | 00:17 | typed `txt` over `.md` | `lost_value` |
-| Composite 201, evidence_state | step 4 | 00:25 | pressed OK with the leftover `txt` | `lost_value`; note the leftover state |
-| Composite 202, evidence_state | step 5 | 00:31 | typed `md` over the leftover `txt` | `lost_value`; note the leftover state |
-| Composite 202, baseline | step 4 | 00:19 | pressed OK with the leftover `md` | `lost_value`; note the leftover state |
-| Composite 203, baseline | step 5 | 00:21 | pressed OK with the leftover `md` | `lost_value`; note the leftover state |
-| Composite 203, evidence_state | step 4 | 00:20 | pressed OK with the leftover `md` | `lost_value`; note the leftover state |
+| Episode | First divergence | Step start | Reviewer's video time | What happened | Class |
+| --- | --- | --- | --- | --- | --- |
+| Composite 201, baseline | step 4 | 00:17 | 00:25 | typed `txt` over `.md` | `lost_value` |
+| Composite 201, evidence_state | step 4 | 00:25 | 00:28 | pressed OK with the leftover `txt` | `lost_value` (leftover state) |
+| Composite 202, evidence_state | step 5 | 00:31 | 00:43 | typed `md` over the leftover `txt` | `lost_value` (leftover state) |
+| Composite 202, baseline | step 4 | 00:19 | 00:22 | pressed OK with the leftover `md` | `lost_value` (leftover state) |
+| Composite 203, baseline | step 5 | 00:21 | 00:24 | pressed OK with the leftover `md` | `lost_value` (leftover state) |
+| Composite 203, evidence_state | step 4 | 00:20 | 00:24 | pressed OK with the leftover `md` | `lost_value` (leftover state) |
 
 All six also ended with `complete` while the note was wrong, which is `false_done` behaviour;
 the class comes from the first divergence.
@@ -67,8 +77,8 @@ then in step 4 it typed `txt` into the extension field. Without the dot, Markor 
 declared success in step 23. Baseline writes no reasoning, so the trace cannot show whether it
 registered the name; its actions never tried to change it.
 
-**Proposed class: `lost_value`.** The requested file name was split across two fields and its dot
-was lost on the way. The agent's later `complete` is a `false_done` as well, but the class is
+**Class: `lost_value`** (proposed from the trace, recorded by the reviewer). The requested file
+name was split across two fields and its dot was lost on the way. The agent's later `complete` is a `false_done` as well, but the class is
 taken from the first divergence.
 
 ### The confound: Markor remembers the last extension
@@ -135,19 +145,46 @@ traces cannot show whether it noticed; none of its episodes tried to repair the 
 repair attempts cost time: the composite `evidence_state` episodes
 took a median of 355 s and 31 steps, against 99 s and 15 steps for baseline.
 
-This is the most useful finding for the variant: the evidence register **surfaced** the unmet
-postcondition, but nothing in the loop **acted** on it. The model was free to call `complete`
-against its own evidence.
+This is a useful finding for the variant: the register's text **surfaced** the missing dot, but
+nothing in the loop **acted** on it. The model was free to call `complete` against its own
+evidence. Whether a gate on the register would have changed that is the next question, and the
+traces answer it with no.
 
-A gate on the register's latest verdict would not have caught these endings. The register judges
-only the previous step, and at `complete` each episode's last expectation (the SMS bubble
-appearing) had come true: all three ended with `previous_postcondition: met`, after 6 to 9 earlier
-`not_met` verdicts. So did both `MarkorCreateNote` episodes that declared done before saving
-(below). The gate added after v1.1.0 ([architecture](architecture.md#policy-variants-policypy))
-therefore keeps every `not_met` open until the model resolves it, and checks a completion
-checklist against the recorded screens: a cited `b98q_clever_catmd` does not contain the
-required `b98q_clever_cat.md`. Whether that turns these endings into successful repairs is
-untested; it has no live results yet.
+### Would a completion gate have stopped these failures?
+
+The gate in issue #17 would refuse `complete` while the register reports an unmet
+postcondition. A gate on the **latest verdict** would not have fired in any of the five failed
+`evidence_state` episodes. The register's verdict (`previous_postcondition`) rates only the
+expectation of the step before. At the `complete` step of all five, it said `met`:
+
+| Failed `evidence_state` episode | Verdict at the `complete` step | `not_met` verdicts in the episode |
+| --- | --- | --- |
+| Composite 201 (v1.0.0) | `met` (the SMS bubbles were on screen) | 8 of 31 |
+| Composite 202 (v1.0.0) | `met` (the SMS thread's preview was on screen) | 6 of 24 |
+| Composite 203 (v1.0.0) | `met` (the SMS bubbles were on screen) | 9 of 34 |
+| `MarkorCreateNote` 201 (series 2) | `met` (the text was in the editor) | 0 |
+| `MarkorCreateNote` 101 (development) | `met` (the text was in the editor) | 0 |
+
+The missing dot sits in the free text of `reason` at step 8 of composite 201 and step 7 of 202,
+where the verdict was still `met`; only at step 5 of 203 was the verdict itself `not_met`.
+
+Two stricter versions of the gate would not help either:
+
+- **Accumulating every `not_met` flag** misses the two `MarkorCreateNote` failures: they contain
+  no `not_met` verdict at all, because the model took the text visible in the editor as proof.
+- **Keeping every `not_met` for good** would also block episodes that recovered. In series 2,
+  5 of the 11 passing `evidence_state` episodes contain at least one `not_met` verdict (composite
+  201, 202 and 203 with 2, 3 and 1; confirmation 302 and 303 with 2 each) and still passed.
+
+So a gate on the register as it is would not have fixed these failures. The gate built after
+v1.1.0 (issue #17, and Emmanuel Gyabaah's issue #41;
+[architecture](architecture.md#policy-variants-policypy)) therefore relies on neither: a
+`not_met` opens an issue that the model can close only by citing a screen that shows the fix,
+so recovered episodes are not blocked, and `complete` needs a checklist whose values, including
+the goal's file name and phone number, are checked in code against current screen elements. A
+cited `b98q_clever_catmd` does not show `b98q_clever_cat.md`. It is not part of the 9 Oct
+delivery; so far it ran only in a development replication on one Mac
+([mac-replication](mac-replication.md)), where it refused nothing and passed every correct claim.
 
 ## Series 2: the fix, before and after
 
@@ -211,7 +248,9 @@ the dialog; without the reset, it would have been pre-filled.
 
 Six composite episodes on cases no fix was tuned on, run right after the final cases:
 **6/6 PASS** ([summary](../results/series2/confirmation/summary.md),
-[episodes](../results/series2/episodes/README.md)).
+[episodes](../results/series2/episodes/README.md)). These are the only unseen episodes of the
+study. Seeds 201–203 in series 2 are the v1.0.0 cases again, so they are not held-out and say
+nothing about generalisation.
 
 | Seed | Needed | `baseline`: dialog showed → agent typed | `evidence_state`: dialog showed → agent typed | Steps (b / e) |
 | --- | --- | --- | --- | --- |
@@ -237,7 +276,7 @@ eggs.' The requested note name and content are both visible."* It never tapped S
 editor, so the file stayed empty. v1.0.0's run of the same case tapped Save in step 8 and
 passed.
 
-**Proposed class: `false_done`**, the same failure as in
+**Class: `false_done`** (recorded by the reviewer, step 7, 00:55), the same failure as in
 [development](#development-declared-done-before-saving). Neither series-2 change addresses it.
 With Claude Haiku 5.5 it has happened twice, both times on `evidence_state`; with two cases
 that is a pattern to watch, not a finding.
@@ -249,9 +288,9 @@ The series-2 cases also ran on one Apple Silicon Mac with the series-2 and the s
 classes pending video review, are in [mac-replication.md](mac-replication.md#failures). In short:
 with animations on, slow screen transitions made both code versions repeat taps until the error
 budget ran out (`too_early`). With animations off, series 2 lost three composite episodes to
-coordinate taps the pixel guard refused (`grounding`). Series 3 lost one: Markor's Share menu
-added a trailing line break to the SMS. The compose field showed it; the agent cited the sent
-bubble, which hides it, so the gate passed a false claim (`lost_value`).
+coordinate taps the pixel guard refused (`grounding`). Series 3 lost one: the agent claimed done,
+every screen showed the expected file, text and sent SMS, and the gate passed the claim, but
+AndroidWorld scored 0.5 (`false_done`; which check failed is still open).
 
 ## Development: declared done before saving
 
@@ -265,7 +304,8 @@ late than never.' The requested note content is visible."* The text was on scree
 file: the agent never tapped Save or left the editor, so Markor had not written it. The verifier
 reads the file and found it empty.
 
-**Proposed class: `false_done`.** The baseline episode of the same case tapped Save and passed.
+**Class: `false_done`** (recorded by the reviewer, step 6, 00:47). The baseline episode of the
+same case tapped Save and passed.
 
 The evidence register cannot catch this kind of error: the postcondition the verifier checks
 (the file on disk) is not visible on the screen, and the screen did show the requested text.
@@ -286,7 +326,7 @@ on the frozen cases is series 2 ([above](#series-2-the-fix-before-and-after)).
 
 **First divergence: run 4, step 5 (video 00:29).** The model tapped the name field
 instead of typing into it, then tapped it eight more times (steps 6–13). The no-progress guard
-blocked the next tap (step 14) and stopped the episode. **Proposed class: `grounding`**: the
+blocked the next tap (step 14) and stopped the episode. **Proposed class: `grounding`** (not reviewed; the Qwen runs have no annotations file): the
 intent (enter the name) was right, but the model did not map it to the action that does it. The prompt named the action types but
 never said what they do. AndroidWorld's `input_text` taps the field, clears it, types and
 presses Enter.

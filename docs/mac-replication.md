@@ -55,9 +55,9 @@ same configuration.
   likely cause. `evidence_state` moved both ways and nets zero: composite 203 went from FAIL to
   PASS, composite 201 from PASS to PARTIAL.
 - **The gate changed no outcome.** It checked all 12 `evidence_state` claims, passed every
-  correct one and refused nothing. It also passed the one false claim: the agent cited the sent SMS
-  bubble, which shows the text without the extra line break, while the compose field had shown it.
-  Its benefit is not shown by this run.
+  correct one and refused nothing. It also passed the one claim the verifier scored 0.5, for
+  which every screen showed the expected outcome (see failures). Its benefit is not shown by this
+  run.
 - **Repeated SMS:** none in either series. Every composite episode that sent its SMS sent it once.
 - **Cost.** Series 3 sends more tokens, the replayed transcript, and 42% of its input tokens are
   cache reads (1.8M of 4.3M). The rest is 2.5M tokens (2.2M fresh, 0.3M written to the cache),
@@ -94,7 +94,7 @@ as for the published series ([CONTRIBUTING](../CONTRIBUTING.md#reviewing-a-run-v
 | 2 | composite 203, `baseline` | FAIL | Two waits, then the same coordinate tap three times. The pixel guard refused it at steps 4 and 5, because a coordinate tap needs an unchanged screen, pixels included; the no-progress check stopped the third at step 6 | step 4 | `grounding` |
 | 2 | composite 202, `baseline` | PARTIAL | The note was saved. On the way to the SMS, two coordinate taps were refused as stale and one answer named an element that did not exist. Error budget | step 9 | `grounding` |
 | 2 | composite 203, `evidence_state` | FAIL | An answer without its evidence indices, then two coordinate taps refused as stale. Error budget at step 7 | step 2 | `grounding` |
-| 3 | composite 201, `evidence_state` | PARTIAL, claimed done | Sent the note with Markor's Share menu. The share chooser (step 11) and the SMS compose field (step 14) held the text with a trailing line break (`…few eggs..\n`); the sent bubble does not show it. The gate passed the claim, and AndroidWorld's exact SMS check failed | step 11 | `lost_value` |
+| 3 | composite 201, `evidence_state` | PARTIAL, claimed done | Created `kind_tiger_arUR.txt` (the extension field showed `.txt`), typed the exact text, saved, shared the note to Simple SMS Messenger through Markor's Share menu and sent it. Every screen shows the expected outcome, and the gate passed the claim. AndroidWorld failed one of its two checks; its logs do not say which | unknown | `false_done` (the agent claimed done, the verifier disagreed); cause open |
 
 The three series-2 failures share one mechanism: taps by coordinate, not by element index. The
 harness refuses a coordinate tap when any pixel has changed since the observation (a blinking
@@ -102,11 +102,13 @@ cursor counts), so on this emulator those taps fail where index taps do not. Ser
 coordinate 7 times in this run, series 3 once. The Day 1 course slides recommend tapping by index
 for the same reason.
 
-The series-3 failure is a gap in what the gate looks at. The line break was in the screen text of
-the share chooser and the compose field; the agent's checklist cited the sent bubble (step 15),
-which hides it, so the gate saw an exact match. Two ways to close it, neither built yet: have the
-gate check the text that was actually sent, for example the compose field just before the send
-tap, compared exactly; or have the prompt ask for the text to be typed, not shared.
+The series-3 failure is not explained yet. The text that Share put into the compose field ended
+in a line break (`…few eggs..\n`), but AndroidWorld compares SMS and note texts approximately
+(case-insensitive, similarity of at least 0.9), so that alone should not fail a check, and in
+v1.0.0 composite 203 the same Share route passed the SMS check. AndroidWorld logs which check failed only
+at INFO level, which the runs did not record. Watching the video, and checking the sent message
+and the saved file, is the next step; until then the gate cannot be said to have missed a
+visible error.
 
 ### First run (animations on)
 

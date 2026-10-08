@@ -11,9 +11,9 @@ eaf96332406c4ae2a9605165d61af142,MarkorCreateNote,baseline,1,PASS,,,,,
 219cb0fc3243457eac36a66fc26cdc59,MarkorCreateNote,evidence_state,2,PASS,,,,,
 7718a4ec1cdc4258b842261ea3dec7f6,MarkorCreateNote,baseline,3,PASS,,,,,
 63c42ef2b71e4753a130ac3140b1d759,MarkorCreateNote,evidence_state,3,PASS,,,,,
-9f9489a4527440cd91cc796d265b9b7c,MarkorCreateNoteAndSms,baseline,1,PARTIAL,,,,,
-9293caaea8144ca8b480f0dec5bcc90f,MarkorCreateNoteAndSms,evidence_state,1,PARTIAL,,,,,
-769b2b2a392345228b16e47a2d89da2b,MarkorCreateNoteAndSms,baseline,2,PARTIAL,,,,,
-d2eb520fbfd64a9f8728b8c7f651c731,MarkorCreateNoteAndSms,evidence_state,2,PARTIAL,,,,,
-44b9a9a4578b427fb8e35ea1b9e754ad,MarkorCreateNoteAndSms,baseline,3,PARTIAL,,,,,
-88af27bb2e09452f9fa88561501998f0,MarkorCreateNoteAndSms,evidence_state,3,PARTIAL,,,,,
+9f9489a4527440cd91cc796d265b9b7c,MarkorCreateNoteAndSms,baseline,1,PARTIAL,lost_value,4,00:25,Fiorella Medina,"Typed ""txt"" without the dot over "".md"" in the extension field -> kind_tiger_arURtxt. SMS sent ~02:52, then complete with the wrong note name (also false_done behaviour)."
+9293caaea8144ca8b480f0dec5bcc90f,MarkorCreateNoteAndSms,evidence_state,1,PARTIAL,lost_value,4,00:28,Fiorella Medina,"Dialog opened with leftover ""txt"" (no dot) from the previous episode; agent kept it -> kind_tiger_arURtxt. Leftover Markor setting, not reset between episodes."
+769b2b2a392345228b16e47a2d89da2b,MarkorCreateNoteAndSms,baseline,2,PARTIAL,lost_value,4,00:22,Fiorella Medina,"Dialog opened with leftover ""md"" (no dot); agent kept it -> sure_yacht_editedmd. Leftover Markor setting."
+d2eb520fbfd64a9f8728b8c7f651c731,MarkorCreateNoteAndSms,evidence_state,2,PARTIAL,lost_value,5,00:43,Fiorella Medina,"Dialog opened with leftover ""txt""; agent replaced it with ""md"" without the dot -> sure_yacht_editedmd. Copied the dotless form it saw."
+44b9a9a4578b427fb8e35ea1b9e754ad,MarkorCreateNoteAndSms,baseline,3,PARTIAL,lost_value,5,00:24,Fiorella Medina,"Dialog opened with leftover ""md"" (no dot) at 00:20; agent kept it -> b98q_clever_catmd. Leftover Markor setting."
+88af27bb2e09452f9fa88561501998f0,MarkorCreateNoteAndSms,evidence_state,3,PARTIAL,lost_value,4,00:24,Fiorella Medina,"Dialog opened with leftover ""md"" (no dot) at 00:20; agent kept it -> b98q_clever_catmd. Leftover Markor setting."

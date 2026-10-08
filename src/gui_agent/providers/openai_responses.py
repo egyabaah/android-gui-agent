@@ -11,6 +11,7 @@ from .http import (
     _safe_raw,
     cached_input_tokens,
     conversation,
+    refuse_echoed_key,
 )
 
 
@@ -127,5 +128,6 @@ class OpenAIResponses:
             raise ProviderResponseError("Provider refused the action request.", metadata)
         if not raw:
             raise ProviderResponseError("Provider response contained no action text.", metadata)
+        refuse_echoed_key(raw, key, metadata)
         metadata["answer_text"] = _safe_raw(raw, key)
         return raw

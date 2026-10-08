@@ -252,6 +252,30 @@ class RuntimeSupportTests(unittest.TestCase):
 
 @unittest.skipUnless(os.name == "posix", "process groups are POSIX-only")
 class StopProcessTests(unittest.TestCase):
+    def test_a_descendant_of_a_worker_that_exits_by_itself_is_stopped(self):
+        # The worker ends on its own (exit 7) and leaves a child running, as a stuck adb call would.
+        with tempfile.TemporaryDirectory() as tmp:
+            pid_file = Path(tmp) / "child.pid"
+            child = f"import os, time; open({str(pid_file)!r}, 'w').write(str(os.getpid())); time.sleep(60)"
+            worker = (
+                "import os, subprocess, sys, time\n"
+                f"subprocess.Popen([sys.executable, '-c', {child!r}])\n"
+                f"path = {str(pid_file)!r}\n"
+                "while not (os.path.exists(path) and os.path.getsize(path)):\n"
+                "    time.sleep(0.02)\n"
+                "sys.exit(7)\n"
+            )
+            result = supervise(
+                [sys.executable, "-c", worker], Path(tmp) / "run", attempt_seconds=20, policy_seconds=10
+            )
+            child_pid = int(pid_file.read_text())
+            self.addCleanup(lambda: _kill_quietly(child_pid))
+            self.assertEqual((result["stop_reason"], result["exitcode"]), ("worker_exit", 7))
+            deadline = time.monotonic() + 5
+            while _alive(child_pid) and time.monotonic() < deadline:
+                time.sleep(0.05)
+            self.assertFalse(_alive(child_pid), "a descendant outlived the worker that started it")
+
     def test_a_descendant_that_ignores_sigterm_is_killed_even_when_the_leader_exits(self):
         # The leader dies on SIGTERM at once; its child ignores SIGTERM (a hung adb, for example).
         with tempfile.TemporaryDirectory() as tmp:

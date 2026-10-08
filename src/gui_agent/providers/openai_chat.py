@@ -12,6 +12,7 @@ from .http import (
     cached_input_tokens,
     conversation,
     extract_json_object,
+    refuse_echoed_key,
     schema_instruction,
 )
 
@@ -113,6 +114,7 @@ class OpenAIChat:
             raise ProviderResponseError("Provider response was incomplete or failed.", metadata)
         if not isinstance(raw, str) or not raw:
             raise ProviderResponseError("Provider response contained no action text.", metadata)
+        refuse_echoed_key(raw, key, metadata)
         answer = raw if self.structured_mode == "json_schema" else extract_json_object(raw)
         metadata["answer_text"] = _safe_raw(answer, key)
         return answer

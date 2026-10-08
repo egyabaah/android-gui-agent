@@ -30,9 +30,9 @@ action: the screen elements it relies on, the screen it expects next (its *postc
 whether its previous expectation came true. The final study ran 3 tasks × 3 frozen cases ×
 2 variants = 18 recorded episodes on the final seeds 201–203 (not used during development), with
 Claude Haiku 5.5 (`claude-haiku-5-5`, effort `high`). Series 2 ran the same 18 cases again after
-a fix, plus 6 composite episodes on the confirmation seeds 301–303, which no fix had seen. Terms
-are defined in the [vocabulary](docs/evaluation.md#vocabulary); the protocol is in
-[evaluation](docs/evaluation.md).
+two changes, plus 6 composite episodes on the confirmation seeds 301–303, the only unseen
+seeds: no change had seen them. Terms are defined in the
+[vocabulary](docs/evaluation.md#vocabulary); the protocol is in [evaluation](docs/evaluation.md).
 
 **Read in 20 minutes:** this page; [results](docs/results.md) for what happened;
 [failure analysis](docs/failure-analysis.md) for why; one episode page, e.g. the demo above;
@@ -64,14 +64,30 @@ its SMS check, so one of the two passed. It counts as not passed.
   app settings.
 - **Composite task, series 2: 12 of 12.** Before every Markor episode the worker now removes
   the extension Markor remembers, and the prompt asks for values typed exactly, including
-  punctuation. Every note got its exact name, `.txt` on a held-out seed included, and every
-  SMS went out once.
+  punctuation. Every note got its exact name and every SMS went out once. The two changes were
+  applied together, so the improvement cannot be attributed to either one alone. Only the 6
+  episodes on seeds 301–303 are unseen; seeds 201–203 are the v1.0.0 cases again.
+- **No `evidence_state` advantage is shown, and no disadvantage.** v1.0.0: each variant 6 PASS
+  and 3 PARTIAL of 9. Series 2: `baseline` 9 of 9, `evidence_state` 8 of 9 (one `false_done`,
+  `MarkorCreateNote` 201). Confirmation: 3 of 3 each. Three cases per cell cannot show a
+  difference either way.
 - **`evidence_state` noticed, but did not fix.** In v1.0.0 its evidence register flagged the
   wrong file name in all three of its composite episodes; it still declared success. The
-  register was advice to the model, not a gate on `complete`. The code after v1.1.0 adds a
-  gate ([architecture](docs/architecture.md#policy-variants-policypy)); it has no live results
-  yet.
-  Neither series shows a difference between the variants.
+  register is advice to the model, not a gate on `complete`.
+- **A completion gate would not have stopped the recorded failures.** All five failed
+  `evidence_state` episodes (v1.0.0 composite 201, 202, 203; series-2 `MarkorCreateNote` 201;
+  development `MarkorCreateNote` 101) ended with the register's verdict on its previous step
+  `"met"`. The two `MarkorCreateNote` failures contain no `not_met` verdict at all
+  ([why](docs/failure-analysis.md#would-a-completion-gate-have-stopped-these-failures)). The code after
+  v1.1.0 builds the gate (issue #17) and Emmanuel Gyabaah's changes to agent context and
+  completion (issue #41) differently: open issues stay open until resolved, and a checklist is
+  checked against current screen elements ([architecture](docs/architecture.md#policy-variants-policypy)).
+  So far it is measured only in a development replication on one Mac
+  ([mac-replication](docs/mac-replication.md)), not in the published results.
+- **A PASS is the official verifier's check, not literal text equality.** AndroidWorld compares
+  note and SMS texts approximately (case-insensitive, similarity of at least 0.9); the file name
+  must match exactly, and so must the phone number apart from dashes and spaces
+  ([details](docs/evaluation.md#vocabulary)).
 - **Cost:** $0.44 for the 18 v1.0.0 episodes and $0.46 for the 24 of series 2, at list price.
 
 Details: [results](docs/results.md), [failure analysis](docs/failure-analysis.md),
@@ -89,7 +105,8 @@ Details: [results](docs/results.md), [failure analysis](docs/failure-analysis.md
 | Failure analysis and the before/after improvement | [docs/failure-analysis.md](docs/failure-analysis.md) |
 | Series 2 against series 3 on one Mac, with its failures (development, not a published series) | [docs/mac-replication.md](docs/mac-replication.md) |
 | Model, configuration, cost, latency | [docs/model-card.md](docs/model-card.md) |
-| Where each course requirement is met | [docs/evaluation.md](docs/evaluation.md#course-requirements-and-where-they-are-met) |
+| The requirements checklist: course deliverables, our extra protocol, open items | [docs/evaluation.md](docs/evaluation.md#requirements-checklist) |
+| The course submission (Moodle): what each uploaded file holds | [SUBMISSION.md](SUBMISSION.md) |
 | Protocol: tasks, seeds, freeze, counting | [docs/evaluation.md](docs/evaluation.md) |
 | How the agent works | [docs/architecture.md](docs/architecture.md) |
 | Slides | [docs/slides/slides.pdf](docs/slides/slides.pdf) (source: [slides.md](docs/slides/slides.md)) |
@@ -234,16 +251,18 @@ docs/              results, failure analysis, model card, evaluation, architectu
 
 ## Team
 
-Five students. Felix Apel built the agent, the harness and the runs. The other roles are task
-walkthroughs, video review and failure annotation, failure analysis, slides and rehearsal
-(defined in [presentation.md](docs/presentation.md); people are assigned in the repository
-issues). See [CONTRIBUTING.md](CONTRIBUTING.md) for how we
-work.
+Five students: Felix Apel, Fiorella Medina, Emmanuel Gyabaah, Yihan Xue and Gary Onofre. Felix
+Apel built the agent, the harness and the runs. Fiorella Medina recorded the failure classes of
+the episodes that did not pass, after checking the videos (PR #40). The other roles are
+task walkthroughs, video review and failure annotation, failure analysis, slides and
+rehearsal (defined in [presentation.md](docs/presentation.md); people are assigned in the
+repository issues). See [CONTRIBUTING.md](CONTRIBUTING.md) for how we work.
 
 **AI assistance.** The code and docs were written with AI coding assistants (Claude Code,
 Codex), directed and reviewed by the team. Every reported result comes from a recorded
-AndroidWorld episode scored by the official verifier. Failure classes are proposed from the
-traces and confirmed by human review of the videos (pending for the final study).
+AndroidWorld episode scored by the official verifier. Failure classes were proposed from the
+traces; a teammate recorded the class of every episode that did not pass after checking the
+videos (one watched in full, the key steps of the others).
 
 ## Citation
 

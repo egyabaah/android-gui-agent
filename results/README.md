@@ -16,7 +16,7 @@ source hash, and the runner refuses the frozen manifest.
 | [run-log.md](run-log.md) | One course run-log row per counted episode (course brief D1 format) |
 | [episodes/](episodes/README.md) | **One page per episode:** goal, outcome, video, every screen the model saw, every step |
 | [usage.md](usage.md) | Model requests, tokens, cost and request latency |
-| [annotations.csv](annotations.csv) | Human review: failure class, first divergence step, video time, reviewer (empty until the review) |
+| [annotations.csv](annotations.csv) | Human review: failure class, first divergence step, video time, reviewer, note (filled for the six PARTIAL episodes, PR #40; empty for passing episodes) |
 | [index.csv](index.csv), [index.json](index.json) | All counted rows, machine-readable |
 | [raw/](raw/) | The original run files, unchanged: per collection `inputs.json`, `attempts.jsonl`, `results.json`, `results.csv`; per attempt `result.json` and `trace.jsonl` |
 | [series2/](series2/README.md) | **Series 2:** the 18 final cases again after the v1.0.0 fixes, plus the composite task on held-out seeds 301–303. Same layout as this folder; videos in the [v1.1.0 release](https://github.com/felixapel/agentic-ai-group-project/releases/tag/v1.1.0) |
@@ -54,7 +54,9 @@ The repository is private. Ask Felix for access if a link does not open.
    | `action`, `status`, `result` | the validated action, and whether it was executed or rejected (with the reason) |
 
 5. The score comes from AndroidWorld's official task verifier, run after the episode ended. It
-   is `verifier_score` in the attempt's `result.json`. The agent never sees it.
+   is `verifier_score` in the attempt's `result.json`. The agent never sees it. A PASS does not
+   need literal text equality: the verifier compares note and SMS texts approximately (see the
+   [vocabulary](../docs/evaluation.md#vocabulary)).
 
 ## How runs are counted
 
@@ -70,17 +72,21 @@ Anyone can rebuild the reports from the raw run files in this folder, on any OS,
 emulator, a key or a network. After the [offline quickstart](../README.md#a-run-the-tests-any-os):
 
 ```bash
+mkdir -p runs/check && cp results/annotations.csv runs/check/   # the recorded failure classes
 gui-agent report results/raw/d1e76b71df9d42839743a68054acd00a --output-dir runs/check
 git diff --no-index results/summary.md runs/check/summary.md   # no output: identical
 git diff --no-index results/run-log.md runs/check/run-log.md
 ```
 
-`summary.md`, `run-log.md` and `index.json` come out byte for byte the same. `index.csv`
-differs only in its line endings: the report writes CRLF, and git checks the file out with LF.
-The same check works for series 2 (`results/series2/raw/<collection>` against
+`summary.md`, `run-log.md` and `index.json` come out byte for byte the same. The report reads
+the human failure classes from `annotations.csv` in its output folder, so that copy comes first;
+without it, `summary.md` still matches but `run-log.md` and `index.json` lack the recorded
+classes. `index.csv` differs only in its line endings: the report writes CRLF, and git checks the
+file out with LF. The same check works for series 2 (`results/series2/raw/<collection>` against
 [series2/final/](series2/final/summary.md) or
 [series2/confirmation/](series2/confirmation/summary.md)) and for the development round (its
-three collections together against [development/](development/)).
+three collections together against [development/](development/)), each with that folder's
+`annotations.csv` copied first.
 
 ## Regenerate these files
 

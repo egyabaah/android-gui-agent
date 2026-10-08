@@ -258,15 +258,32 @@ class PhaseMonitor:
             )
 
 
-def _stop_process(process):
-    """Stop the worker and, on POSIX, its whole process group; never retried.
+def _exited(process):
+    """True once the worker has ended, without reaping it where the OS allows (os.waitid, Linux).
 
-    The caller treats all device state after a timeout as unknown. Windows has no process
-    groups here, so only the worker itself is stopped there.
+    A process-group ID is its leader's PID, and an unreaped leader keeps that PID reserved, so the
+    group can then be signalled without any chance of hitting a group that reused the ID. Without
+    os.waitid (macOS, Windows) this falls back to poll(), which reaps.
     """
-    if process.poll() is not None:
-        return
+    if hasattr(os, "waitid"):
+        try:
+            return os.waitid(os.P_PID, process.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT) is not None
+        except ChildProcessError:  # already reaped
+            pass
+    return process.poll() is not None
+
+
+def _stop_process(process):
+    """Stop the worker and, on POSIX, everything left in its process group; reap it. Never retried.
+
+    Called once per worker, also after a normal exit: a descendant the worker left behind (a stuck
+    adb call, say) must not keep running against the emulator after the lock is handled. The caller
+    treats all device state after a timeout as unknown. Windows has no process groups here, so only
+    the worker itself is stopped there.
+    """
     if os.name != "posix":
+        if process.poll() is not None:
+            return
         process.terminate()
         try:
             process.wait(timeout=2)
@@ -277,17 +294,20 @@ def _stop_process(process):
             except subprocess.TimeoutExpired:
                 pass
         return
-    try:
-        os.killpg(process.pid, signal.SIGTERM)
-    except OSError:
-        pass
-    try:
-        process.wait(timeout=2)
-    except subprocess.TimeoutExpired:
-        pass
-    # SIGKILL the group even when the leader exited: a descendant that ignores SIGTERM (a hung
-    # adb call, say) would otherwise keep running against the emulator after the lock is handled.
-    # The group ID stays valid while any member lives; an empty group raises ProcessLookupError.
+    if not _exited(process):
+        try:
+            os.killpg(process.pid, signal.SIGTERM)
+        except OSError:
+            pass
+        deadline = time.monotonic() + 2
+        while not _exited(process) and time.monotonic() < deadline:
+            time.sleep(0.02)
+    # SIGKILL the group even when the leader exited: a descendant that ignores SIGTERM, or one left
+    # behind by a worker that ended by itself, would otherwise keep running. On Linux the leader is
+    # still unreaped here (see _exited), so the group ID is this worker's; an empty group raises
+    # ProcessLookupError. On macOS (no os.waitid) the leader is already reaped: if its group were
+    # empty, the ID could in principle be reused in between, which takes a wrap of the whole PID
+    # space within that moment. Live runs are supported on Linux only.
     try:
         os.killpg(process.pid, signal.SIGKILL)
     except OSError:
@@ -375,7 +395,6 @@ def supervise(
                         time.sleep(0.02)
                         continue
                     phase, stop_reason = "monitor_invalid", "phase_monitor_invalid"
-                    _stop_process(process)
                     break
                 unreadable_since = None
                 try:
@@ -384,7 +403,6 @@ def supervise(
                         raise ValueError("Invalid phase monitor state.")
                 except (json.JSONDecodeError, ValueError):  # malformed content is never retried
                     phase, stop_reason = "monitor_invalid", "phase_monitor_invalid"
-                    _stop_process(process)
                     break
                 phase = state.get("phase", phase)
                 now = time.monotonic()
@@ -413,12 +431,9 @@ def supervise(
                     and policy_finished_held > policy_started_held + policy_seconds
                 ):
                     timed_out, stop_reason = True, "policy_timeout"
-                    _stop_process(process)
                     break
-                exitcode = process.poll()
-                if exitcode is not None:
-                    stop_reason = "completed" if exitcode == 0 else "worker_exit"
-                    break
+                if _exited(process):
+                    break  # completed or worker_exit, decided below once the worker is reaped
                 limits = [(started + attempt_seconds, "attempt_timeout")]
                 if state.get("phase") == "bootstrap":
                     limits.append((started + bootstrap_seconds, "bootstrap_timeout"))
@@ -430,14 +445,16 @@ def supervise(
                 deadline, reason = min(limits, key=lambda item: item[0])
                 if now >= deadline:
                     timed_out, stop_reason = True, reason
-                    _stop_process(process)
                     break
                 time.sleep(min(0.1, max(0.01, deadline - now)))
         finally:
-            if process.poll() is None:
-                _stop_process(process)
+            # Every way out, a normal exit and an exception included, stops the worker's whole group.
+            _stop_process(process)
+    exitcode = process.poll()
+    if stop_reason is None:
+        stop_reason = "completed" if exitcode == 0 else "worker_exit"
     return {
-        "exitcode": process.poll(),
+        "exitcode": exitcode,
         "timed_out": timed_out,
         "phase": phase,
         "stop_reason": stop_reason,

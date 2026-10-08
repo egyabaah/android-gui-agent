@@ -110,7 +110,9 @@ class TranscriptTransportTests(unittest.TestCase):
         # Ollama's default 4096-token window is smaller than one step's prompt; every request asks for more.
         self.assertEqual(body["options"]["num_ctx"], 32768)
 
-    def test_the_answer_to_replay_is_redacted_like_raw_output(self):
+    def test_an_answer_that_echoes_the_key_is_refused_and_never_kept_for_replay(self):
+        from gui_agent.providers import ProviderResponseError
+
         echoed = ACTION[:-1] + ', "note": "secret"}'
         reply = {
             "id": "x",
@@ -118,9 +120,10 @@ class TranscriptTransportTests(unittest.TestCase):
             "status": "completed",
             "output": [{"content": [{"type": "output_text", "text": echoed}]}],
         }
-        _, metadata = send("openai", "gpt-6.1-sol", reply, api_key_env="TEST_GUI_API_KEY")
-        self.assertNotIn("secret", metadata["answer_text"])
-        self.assertIn("[REDACTED]", metadata["answer_text"])
+        with self.assertRaises(ProviderResponseError) as raised:
+            send("openai", "gpt-6.1-sol", reply, api_key_env="TEST_GUI_API_KEY")
+        self.assertNotIn("answer_text", raised.exception.metadata)
+        self.assertNotIn("secret", json.dumps(raised.exception.metadata))
 
 
 class ReplayTests(unittest.TestCase):

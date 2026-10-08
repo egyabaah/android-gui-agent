@@ -13,13 +13,16 @@ import urllib.parse
 from .http import (
     ACTION_NAME,
     DEFAULT_TIMEOUT,
+    RAW_OUTPUT_LIMIT,
     ProviderResponseError,
     _endpoint,
     _safe_raw,
     cached_input_tokens,
+    check_sendable_key,
     conversation,
     extract_json_object,
     failure_message,
+    refuse_echoed_key,
     schema_instruction,
 )
 
@@ -165,6 +168,7 @@ class AnthropicMessages:
                     f"Provider API key is not configured: set {self.api_key_env} (in .env or the environment).",
                     metadata,
                 )
+            check_sendable_key(key, self.api_key_env, metadata)
             try:
                 client = _make_client(key, self.base_url, self.timeout)
             except ProviderResponseError as exc:
@@ -188,13 +192,15 @@ class AnthropicMessages:
                 metadata["redirect_blocked"] = 300 <= status < 400
             request_id = getattr(exc, "request_id", None)
             if request_id:
-                metadata["request_id"] = _safe_raw(str(request_id)[:200], key)
+                metadata["request_id"] = _safe_raw(str(request_id), key)[:200]  # redacted before the cut
             body_text = getattr(exc, "body", None)
             if body_text is not None:
                 if not isinstance(body_text, str):
                     body_text = json.dumps(body_text, ensure_ascii=False, default=str)
-                metadata["raw_output"] = _safe_raw(body_text[:4096], key)
-                metadata["raw_output_truncated"] = len(body_text) > 4096
+                # Redact the whole body before the cut, so a key that straddles it leaves no prefix.
+                body_text = _safe_raw(body_text, key)
+                metadata["raw_output"] = body_text[:RAW_OUTPUT_LIMIT]
+                metadata["raw_output_truncated"] = len(body_text) > RAW_OUTPUT_LIMIT
             message = failure_message(
                 urllib.parse.urlsplit(self.base_url).hostname,
                 self.api_key_env,
@@ -214,10 +220,11 @@ class AnthropicMessages:
         )
         metadata["cached_input_tokens"] = cached_input_tokens(metadata["usage"])
         blocks = list(getattr(response, "content", None) or [])
+        calls = [block for block in blocks if getattr(block, "type", None) == "tool_use"]
         if self.structured_mode == "tool":
-            # tool_choice forces the action tool, so the first tool_use block holds the action as its input.
-            call = next((block for block in blocks if getattr(block, "type", None) == "tool_use"), None)
-            raw = json.dumps(call.input, ensure_ascii=False) if call is not None else None
+            # tool_choice forces the action tool, so its one tool_use block holds the action as its input.
+            # Anything else (another tool, or more than one call) is refused below, never guessed at.
+            raw = json.dumps(calls[0].input, ensure_ascii=False) if calls else None
         else:
             # The action is the first text block. Thinking blocks come before it and are skipped, and
             # any later text is ignored.
@@ -231,6 +238,12 @@ class AnthropicMessages:
             raise ProviderResponseError("Provider response was incomplete or failed.", metadata)
         if not raw:
             raise ProviderResponseError("Provider response contained no action text.", metadata)
+        if self.structured_mode == "tool" and [getattr(call, "name", None) for call in calls] != [
+            ACTION_NAME
+        ]:
+            metadata["tool_call_names"] = _safe_raw([getattr(call, "name", None) for call in calls], key)
+            raise ProviderResponseError("Provider response must call the action tool exactly once.", metadata)
+        refuse_echoed_key(raw, key, metadata)
         answer = extract_json_object(raw) if self.structured_mode == "prompt" else raw
         metadata["answer_text"] = _safe_raw(answer, key)
         return answer

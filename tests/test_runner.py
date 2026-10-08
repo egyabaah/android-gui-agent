@@ -251,11 +251,25 @@ class RunnerTests(unittest.TestCase):
         recorder_stops=True,
         settings_reset=None,
         on_record_stop=None,
+        connect_fails=False,
+        reset_fails=False,
+        api_key_env=None,
     ):
         events = []
-        env = SimpleNamespace(
-            reset=lambda **kwargs: events.append("reset"), close=lambda: events.append("close")
-        )
+
+        def reset(**kwargs):
+            events.append("reset")
+            if reset_fails:
+                raise RuntimeError("fixture reset failure")
+
+        env = SimpleNamespace(reset=reset, close=lambda: events.append("close"))
+
+        def connect(**kwargs):
+            events.append("connect")
+            if connect_fails:
+                # AndroidWorld's connect already changes the device (it freezes the date) before it can fail.
+                raise RuntimeError("fixture connect failure")
+            return env
 
         class Task:
             app_names = ("contacts",)
@@ -341,14 +355,14 @@ class RunnerTests(unittest.TestCase):
             "avd_directory": tmp,
             "androidworld_revision": "a" * 40,
         }
+        if api_key_env:
+            request["configuration"]["api_key_env"] = api_key_env
         request_path = Path(tmp) / "request.json"
         runner.atomic_json(request_path, request)
         modules = {
             "numpy": SimpleNamespace(random=SimpleNamespace(seed=lambda seed: None)),
             "android_world": SimpleNamespace(),
-            "android_world.env": SimpleNamespace(
-                env_launcher=SimpleNamespace(load_and_setup_env=lambda **kwargs: env)
-            ),
+            "android_world.env": SimpleNamespace(env_launcher=SimpleNamespace(load_and_setup_env=connect)),
             "gui_agent.android_env": SimpleNamespace(AndroidWorldEnvironment=Adapter),
         }
         with (
@@ -432,6 +446,43 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(row["error_type"], "ClientError")
         self.assertNotIn("error_message", row)
 
+    def test_a_kept_error_message_never_holds_a_credential(self):
+        # A library can raise a plain RuntimeError too, so a key value in its text must be redacted.
+        secret = "sk-test-credential-0123456789"
+
+        def settings_reset(events, *args):
+            raise RuntimeError(f"upstream refused key {secret} for this host")
+
+        with patch.dict(os.environ, {"EXAMPLE_API_KEY": secret}), self.temp() as tmp:
+            _, row, _ = self.worker_fixture(tmp, settings_reset=settings_reset)
+        self.assertNotIn(secret, json.dumps(row))
+        self.assertIn("upstream refused key [REDACTED]", row["error_message"])
+
+    def test_a_short_configured_key_withholds_the_whole_message(self):
+        # The configured key has no minimum length. Replacing a short value inside the text would garble
+        # it, so a message that holds one is not kept at all; the error type still is.
+        def settings_reset(events, *args):
+            raise RuntimeError("upstream refused key k3y-9 for this host")
+
+        with patch.dict(os.environ, {"EXAMPLE_GATEWAY_KEY": "k3y-9"}), self.temp() as tmp:
+            _, row, _ = self.worker_fixture(
+                tmp, settings_reset=settings_reset, api_key_env="EXAMPLE_GATEWAY_KEY"
+            )
+        self.assertNotIn("k3y-9", json.dumps(row))
+        self.assertEqual(row["error_type"], "RuntimeError")
+        self.assertNotIn("error_message", row)
+
+    def test_a_short_flag_in_another_credential_like_variable_leaves_messages_intact(self):
+        # Only the configured key is protected at any length; elsewhere short values are flags, not keys.
+        message = "Cannot read Markor's settings 1 time. Use a google_apis image."
+
+        def settings_reset(events, *args):
+            raise RuntimeError(message)
+
+        with patch.dict(os.environ, {"HF_HUB_DISABLE_IMPLICIT_TOKEN": "1"}), self.temp() as tmp:
+            _, row, _ = self.worker_fixture(tmp, settings_reset=settings_reset)
+        self.assertEqual(row["error_message"], message)
+
     def test_the_settings_reset_deadline_covers_every_adb_call_it_makes(self):
         # force-stop, cat, tee, cat and the rollback tee: five adb calls, each with its own timeout.
         self.assertGreater(runner.PHASE_SECONDS["reset_app_settings"], 5 * device.ADB_SHELL_TIMEOUT)
@@ -444,6 +495,16 @@ class RunnerTests(unittest.TestCase):
         self.assertNotIn("model", events)
         self.assertIn("cleanup", events)
         self.assertIsNone(row["verifier_score"])
+
+    def test_a_failed_connect_or_environment_reset_keeps_the_emulator_locked(self):
+        # Both can change device settings before they fail (connecting freezes the date), so the device
+        # state is unknown: the worker must not report cleanup as unnecessary.
+        for failure in ({"connect_fails": True}, {"reset_fails": True}):
+            with self.subTest(failure=failure), self.temp() as tmp:
+                code, row, events = self.worker_fixture(tmp, **failure)
+            self.assertEqual(code, 2)
+            self.assertEqual(row["cleanup_status"], "unknown_after_initialization_failure")
+            self.assertNotIn("initialize", events)
 
     def test_partial_initialization_and_cleanup_failure_are_not_reusable(self):
         for failure in ({"initialization_fails": True}, {"cleanup_fails": True}):

@@ -121,12 +121,24 @@ def reset_app_settings(adb, serial, task):
     if not found:
         return {"app": MARKOR, "setting": MARKOR_LAST_EXTENSION, "previous_value": None, "reset": False}
     kept = settings.stdout[: found.start()] + settings.stdout[found.end() :]
-    written = shell("su", "0", "tee", MARKOR_SETTINGS, input=kept)
-    after = shell("su", "0", "cat", MARKOR_SETTINGS)
-    if written.returncode or after.returncode or after.stdout != kept:
+
+    def restore():
         # tee truncates the file before it writes, so a failed write can leave every Markor setting
-        # lost: put the original back once (best effort) before failing.
-        shell("su", "0", "tee", MARKOR_SETTINGS, input=settings.stdout)
+        # lost: put the original back once. Best effort: a failure here must not hide the first error,
+        # and the runner quarantines the emulator after any failure from this point anyway.
+        try:
+            shell("su", "0", "tee", MARKOR_SETTINGS, input=settings.stdout)
+        except (subprocess.TimeoutExpired, OSError):
+            pass
+
+    try:
+        written = shell("su", "0", "tee", MARKOR_SETTINGS, input=kept)
+        after = shell("su", "0", "cat", MARKOR_SETTINGS)
+    except (subprocess.TimeoutExpired, OSError):
+        restore()  # a hung or vanished adb raises instead of returning an exit code
+        raise
+    if written.returncode or after.returncode or after.stdout != kept:
+        restore()
         raise RuntimeError("Markor's remembered extension could not be reset; no task was initialized.")
     return {"app": MARKOR, "setting": MARKOR_LAST_EXTENSION, "previous_value": found.group(1), "reset": True}
 

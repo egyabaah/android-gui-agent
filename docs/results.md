@@ -6,9 +6,10 @@ AndroidWorld's official verifiers and recorded on video. None aborted, none was 
 batch ran on 8 Oct 2026 from 00:10 to 00:52 CEST, collection `d1e76b71…`.
 
 **Series 2.** The failure analysis traced every composite failure to one dropped dot and to
-Markor's remembered extension. With a settings reset and one prompt rule added, the same 18
-cases ran again: 17 PASS, including all 6 composite episodes. Six more composite episodes on
-held-out seeds 301–303 all passed. See [Series 2: after the fix](#series-2-after-the-fix).
+Markor's remembered extension. With a settings reset and one prompt rule added together, the
+same 18 cases ran again: 17 PASS, including all 6 composite episodes. Six more composite
+episodes on the held-out seeds 301–303, the only unseen ones, all passed. See
+[Series 2: after the fix](#series-2-after-the-fix).
 
 Every number below comes from `gui-agent report` ([results/summary.md](../results/summary.md);
 series 2: [results/series2](../results/series2/README.md)) or from the traces via
@@ -58,10 +59,11 @@ AndroidWorld does not reset app settings, so every later composite episode start
 dotless extension in the dialog. One dropped dot became six partial scores. The analysis,
 with the steps and video times, is in [failure-analysis.md](failure-analysis.md).
 
-**Research question: does `evidence_state` raise verified completion?** Not on these cases.
+**Research question: does `evidence_state` raise verified completion?** No advantage is shown.
 Both variants reached 6 PASS and 3 PARTIAL, identical pair by pair. The single-app tasks were at
 ceiling for both variants. On the composite task the comparison is confounded by the leftover
-extension, so it says nothing about the variants.
+extension, so it says nothing about the variants. Three cases per cell could not show a
+difference either way.
 
 **What `evidence_state` did change:**
 
@@ -69,11 +71,21 @@ extension, so it says nothing about the variants.
   the file name lacked the dot, at steps 5–8. Baseline writes no reasoning, so there is nothing
   to compare; none of its episodes tried to repair the name. But nothing in the loop acted on
   the register either: the model searched the editor for a rename option, found none, and
-  declared success against its own evidence. A completion gate on the register is the clear
-  next step.
-- **It cost more.** Its requests took 5.1–8.3 s at the median per task against 2.3–3.3 s for
-  baseline, because the model writes the register with every action. On the composite task its
-  repair attempts doubled the steps (31 vs 15) and more than tripled the time (355 s vs 99 s).
+  declared success against its own evidence.
+- **A completion gate on the register would not have stopped this.** In two of the three
+  episodes the dot was flagged in free text while the verdict was `met`, in the third as a
+  `not_met` verdict; at the `complete` step of all three, the verdict on the previous step was
+  `met`. The same holds for the other two failed `evidence_state` episodes, and those contain
+  no `not_met` verdict at all
+  ([failure-analysis.md](failure-analysis.md#would-a-completion-gate-have-stopped-these-failures)).
+  The gate (issue #17) is future work.
+- **Its requests were slower.** In v1.0.0 they took 5.1–8.3 s at the median per task against
+  2.3–3.3 s for baseline. The variants differ in more than the register: the evidence
+  instruction makes the prompt longer, the answer is longer (146,115 output tokens over 138
+  requests against 32,549 over 95, thinking included), and the composite episodes took
+  different numbers of steps. There the repair attempts doubled the steps (31 vs 15) and more
+  than tripled the time (355 s vs 99 s). The study did not isolate how much of the latency the
+  register alone causes.
 
 ## Series 2: after the fix
 
@@ -105,9 +117,11 @@ and task inputs are unchanged (identical parameter hashes). The batch ran on 8 O
 **What series 2 says:**
 
 - **The composite task is solved on these cases.** All 12 composite episodes passed: the 6
-  v1.0.0 cases and 6 held-out ones. Every note got its exact name and every SMS went out once.
-  The held-out seed 303 needed `.txt`; both variants typed it with its dot.
-- **The two changes cannot be told apart.** Both were applied together. The first composite
+  v1.0.0 cases again (seeds 201–203, not held-out) and 6 held-out ones (seeds 301–303, the only
+  unseen episodes). Every note got its exact name and every SMS went out once. The held-out
+  seed 303 needed `.txt`; both variants typed it with its dot.
+- **The two changes cannot be told apart.** Both were applied together, so the improvement
+  cannot be attributed to the reset or to the exact-value rule alone. The first composite
   episode isolates the agent error best: its dialog showed `.md` in both series, and the agent
   typed `txt` then and `.txt` now. One episode cannot tell the rule from chance. The reset
   guarantees that paired variants start from the same screen.
@@ -117,10 +131,11 @@ and task inputs are unchanged (identical parameter hashes). The batch ran on 8 O
   failure.
 - **Research question, again: no difference shown.** On the 18 cases, baseline passed 9 of 9
   and `evidence_state` 8 of 9; on the held-out seeds both passed 3 of 3. That is no evidence
-  that either variant is better.
-- **`evidence_state` no longer pays for repairs.** On the composite task it now needs as many
-  steps as baseline (15 vs 31 before). It stays slower per request, because it writes its
-  register with every action.
+  that either variant is better, and three cases per cell could not show one either way.
+- **`evidence_state` no longer pays for repairs.** On the composite task it now needs about as
+  many steps as baseline (15 vs 31 before). It stays slower per request (median 5.9 s against
+  2.7 s on the 18 cases). The variants differ in prompt length, output length and the number of
+  steps, so the register alone cannot be named as the cause.
 
 ## Cost and latency
 
@@ -155,15 +170,22 @@ request.
 ## Limits
 
 - **Three cases per task and variant.** Enough to describe these cases, not to estimate a
-  success rate or to rank variants.
+  success rate, to rank variants or to show a difference between them either way.
 - **The v1.0.0 composite comparison is confounded.** Paired episodes did not start from
   identical app state (see [failure-analysis.md](failure-analysis.md#the-confound-markor-remembers-the-last-extension)).
   Series 2 removes this confound.
 - **One model, one effort level, one prompt per series.** Series 2 changed two things at once,
   so it cannot attribute its result to either.
-- **Failure classes are proposed, not yet reviewed.** The protocol asks a teammate to watch each
-  failed episode in full and confirm the class in
-  [results/annotations.csv](../results/annotations.csv). Until then the run log shows
-  `pending review`.
+- **Only seeds 301–303 are unseen.** Seeds 201–203 in series 2 are the v1.0.0 cases again, so
+  they are a before/after on identical inputs, not a held-out test.
+- **A PASS is not literal text equality.** At AndroidWorld `2dfc5ca` the note text and the SMS
+  text are compared with `fuzzy_match` (case-insensitive, similarity ratio of at least 0.9); the
+  file name must match exactly, and so must the phone number apart from dashes and spaces
+  ([evaluation.md](evaluation.md#vocabulary)).
+- **Failure classes are recorded; full playback is not complete.** A teammate recorded the class
+  of all eight episodes that did not pass (PR #40), after watching one of them in full and the
+  key steps of the other seven. The project's protocol of watching every video in full (a
+  stricter rule than the course's) is not done for the rest. See
+  [failure-analysis.md](failure-analysis.md#recorded-annotations).
 - **"Agent claimed done" is not success.** All 18 v1.0.0 episodes claimed completion; 12 were
   complete. In series 2, 24 claimed it and 23 were.
