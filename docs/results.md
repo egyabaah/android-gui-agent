@@ -90,6 +90,7 @@ development took a median of 12.2 s per request.
 | Device | AVD `AgenticTum_Disposable`: Android 13 emulator image (`sdk_gphone64_x86_64`), 1080 × 2400, on Felix's laptop (Linux, KVM) |
 | Recording | emulator console WebM, 1080 × 2400, 24 fps, one per episode |
 | Accounting | [`raw/d1e76b71…/attempts.jsonl`](../results/raw/d1e76b71df9d42839743a68054acd00a/attempts.jsonl): 18 started, 18 finished, 18 evaluated |
+| Code for a rerun | tag [`v1.0.0`](https://github.com/felixapel/agentic-ai-group-project/releases/tag/v1.0.0). Later code changes (from the Windows fix for #14 on) change the source hash, and the runner refuses the frozen manifest on them. |
 
 ## Limits
 

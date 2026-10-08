@@ -11,6 +11,24 @@ import time
 import uuid
 from pathlib import Path
 
+# Windows refuses os.replace while another process has the target open, and a reader can hit
+# the moment of the replace. Both last milliseconds; Linux never sees them (issue #14).
+REPLACE_RETRY_SECONDS = 1.0
+PHASE_READ_GRACE_SECONDS = 1.0
+
+
+def _replace(source, target):
+    """os.replace, retried briefly while another process holds the target open."""
+    deadline = time.monotonic() + REPLACE_RETRY_SECONDS
+    while True:
+        try:
+            os.replace(source, target)
+            return
+        except PermissionError:
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(0.02)
+
 
 def atomic_json(path, data):
     """Replace one JSON file after syncing a unique temporary file beside it."""
@@ -26,7 +44,7 @@ def atomic_json(path, data):
             handle.write("\n")
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(temporary, path)
+        _replace(temporary, path)
     finally:
         if temporary is not None and temporary.exists():
             temporary.unlink()
@@ -258,6 +276,7 @@ def supervise(
     if env is not None:
         process_kwargs["env"] = env
     phase, timed_out, stop_reason = "bootstrap", False, None
+    unreadable_since = None
     policy_started_held = None
     policy_finished_held = None
     with (run_dir / "worker.log").open("wb") as log:
@@ -266,10 +285,23 @@ def supervise(
         try:
             while True:
                 try:
-                    state = json.loads(phase_path.read_text(encoding="utf-8"))
+                    text = phase_path.read_text(encoding="utf-8")
+                except OSError:
+                    # A read that collides with the worker's replace is retried for a moment only.
+                    now = time.monotonic()
+                    unreadable_since = now if unreadable_since is None else unreadable_since
+                    if now - unreadable_since < PHASE_READ_GRACE_SECONDS:
+                        time.sleep(0.02)
+                        continue
+                    phase, stop_reason = "monitor_invalid", "phase_monitor_invalid"
+                    _stop_process(process)
+                    break
+                unreadable_since = None
+                try:
+                    state = json.loads(text)
                     if not isinstance(state, dict) or not isinstance(state.get("phase"), str):
                         raise ValueError("Invalid phase monitor state.")
-                except (OSError, json.JSONDecodeError, ValueError):
+                except (json.JSONDecodeError, ValueError):  # malformed content is never retried
                     phase, stop_reason = "monitor_invalid", "phase_monitor_invalid"
                     _stop_process(process)
                     break

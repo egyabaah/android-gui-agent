@@ -57,7 +57,9 @@ every case.
 
    This writes `data/final_inputs.json` and its `.sha256` digest, and both are committed.
    Paired variants get identical copies of each case's parameters. A seed alone does not prove
-   identical inputs; the parameter hashes do.
+   identical inputs; the parameter hashes do. To re-run the frozen final cases, check out tag
+   `v1.0.0`: any later change under `src/gui_agent` alters the source hash, and the runner
+   refuses the manifest on it.
 3. **Final collection.** 3 tasks × seeds 201–203 × 2 variants = 18 episodes, one per frozen
    case and variant:
 

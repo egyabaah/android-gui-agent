@@ -1,10 +1,12 @@
 """Local-only durability and watchdog tests; no emulator or network calls."""
 
 import json
+import os
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 TEST_TEMP = ROOT / "tests" / ".tmp"
@@ -27,6 +29,34 @@ class RuntimeSupportTests(unittest.TestCase):
             self.assertEqual(
                 [json.loads(line)["phase"] for line in events.read_text().splitlines()], ["one", "two"]
             )
+
+    def test_atomic_json_retries_a_replace_that_a_reader_briefly_blocks(self):
+        # Windows refuses os.replace while another process has the target open (issue #14).
+        with tempfile.TemporaryDirectory(dir=TEST_TEMP) as tmp:
+            target = Path(tmp) / "current_phase.json"
+            atomic_json(target, {"phase": "one"})
+            real_replace, calls = os.replace, []
+
+            def blocked_once(source, destination):
+                calls.append(destination)
+                if len(calls) == 1:
+                    raise PermissionError(13, "The process cannot access the file")
+                return real_replace(source, destination)
+
+            with mock.patch("gui_agent.supervisor.os.replace", side_effect=blocked_once):
+                atomic_json(target, {"phase": "two"})
+            self.assertEqual(len(calls), 2)
+            self.assertEqual(json.loads(target.read_text(encoding="utf-8")), {"phase": "two"})
+            self.assertEqual(list(Path(tmp).glob("*.tmp")), [])
+
+    def test_atomic_json_gives_up_when_the_target_stays_locked(self):
+        with tempfile.TemporaryDirectory(dir=TEST_TEMP) as tmp:
+            target = Path(tmp) / "state.json"
+            with mock.patch("gui_agent.supervisor.os.replace", side_effect=PermissionError(13, "locked")):
+                with self.assertRaises(PermissionError):
+                    atomic_json(target, {"state": "never written"})
+            self.assertFalse(target.exists())
+            self.assertEqual(list(Path(tmp).glob("*.tmp")), [])
 
     def test_exclusive_lock_release_only_by_owner(self):
         with tempfile.TemporaryDirectory(dir=TEST_TEMP) as tmp:
@@ -148,6 +178,46 @@ class RuntimeSupportTests(unittest.TestCase):
             )
             self.assertFalse(result["timed_out"])
             self.assertEqual(result["exitcode"], 0)
+
+    def test_a_briefly_unreadable_phase_file_is_read_again(self):
+        # On Windows a read can collide with the worker's os.replace of the phase file (issue #14).
+        with tempfile.TemporaryDirectory(dir=TEST_TEMP) as tmp:
+            real_read, failures = Path.read_text, []
+
+            def unreadable_once(path, *args, **kwargs):
+                if path.name == "current_phase.json" and not failures:
+                    failures.append(path)
+                    raise PermissionError(13, "The process cannot access the file")
+                return real_read(path, *args, **kwargs)
+
+            with mock.patch.object(Path, "read_text", unreadable_once):
+                result = supervise(
+                    [sys.executable, "-c", "import time; time.sleep(0.5)"],
+                    tmp,
+                    attempt_seconds=10,
+                    policy_seconds=5,
+                )
+            self.assertEqual(len(failures), 1)
+            self.assertEqual(result["stop_reason"], "completed", result)
+
+    def test_a_phase_file_that_stays_unreadable_stops_the_worker(self):
+        with tempfile.TemporaryDirectory(dir=TEST_TEMP) as tmp:
+            real_read = Path.read_text
+
+            def unreadable(path, *args, **kwargs):
+                if path.name == "current_phase.json":
+                    raise PermissionError(13, "The process cannot access the file")
+                return real_read(path, *args, **kwargs)
+
+            with mock.patch.object(Path, "read_text", unreadable):
+                result = supervise(
+                    [sys.executable, "-c", "import time; time.sleep(10)"],
+                    tmp,
+                    attempt_seconds=8,
+                    policy_seconds=5,
+                )
+            self.assertEqual(result["stop_reason"], "phase_monitor_invalid")
+            self.assertFalse(result["timed_out"])
 
     def test_corrupt_phase_file_stops_worker_without_retry(self):
         with tempfile.TemporaryDirectory(dir=TEST_TEMP) as tmp:
