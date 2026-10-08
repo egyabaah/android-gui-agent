@@ -17,6 +17,7 @@ from .http import (
     ProviderResponseError,
     _endpoint,
     _safe_raw,
+    check_sendable_key,
     extract_json_object,
     failure_message,
     refuse_echoed_key,
@@ -144,6 +145,7 @@ class AnthropicMessages:
                     f"Provider API key is not configured: set {self.api_key_env} (in .env or the environment).",
                     metadata,
                 )
+            check_sendable_key(key, self.api_key_env, metadata)
             try:
                 client = _make_client(key, self.base_url, self.timeout)
             except ProviderResponseError as exc:
@@ -167,7 +169,7 @@ class AnthropicMessages:
                 metadata["redirect_blocked"] = 300 <= status < 400
             request_id = getattr(exc, "request_id", None)
             if request_id:
-                metadata["request_id"] = _safe_raw(str(request_id)[:200], key)
+                metadata["request_id"] = _safe_raw(str(request_id), key)[:200]  # redacted before the cut
             body_text = getattr(exc, "body", None)
             if body_text is not None:
                 if not isinstance(body_text, str):

@@ -8,13 +8,16 @@ complete() contract (policy.py is the only caller):
   JSON Schema; ``image`` is a ``data:image/...;base64,`` URL or None.
 - Out: the reply as JSON text for one action. Transports do not validate it (policy.py does); in the
   ``json_object`` and ``prompt`` modes they first cut it to its outermost ``{...}``.
-- Failure: a missing key, an HTTP or transport error, a refusal, an unfinished reply, an empty reply or
-  a reply that contains the key (http.refuse_echoed_key) raises ProviderResponseError. Its message never holds the key or a response body; the evidence
-  gathered so far is on ``exc.metadata``.
+- Failure: a missing key or one with a control character (http.check_sendable_key), an HTTP or
+  transport error, a refusal, an unfinished reply, an empty reply or a reply that contains the key
+  (http.refuse_echoed_key; only the exact values in http.PLACEHOLDER_KEYS are exempt) raises
+  ProviderResponseError. Its message never holds the key or a response body; the evidence gathered
+  so far is on ``exc.metadata``.
 - ``metadata`` is filled in place, and agent.py stores it as the step's ``model`` trace field, also
   after a failure. policy.py pre-sets request_count to 0 and actual_model, response_id, usage,
-  wall_seconds and raw_output to None. Text from a keyed endpoint is stored with the key redacted; a
-  string that holds it only in JSON escapes is withheld whole (http.WITHHELD).
+  wall_seconds and raw_output to None. Text from a keyed endpoint is stored with the key redacted,
+  in property names as well as values; a string that holds it only in JSON escapes is withheld
+  whole (http.WITHHELD).
   The keys:
   - ``request_count`` (1 once a request was sent; counted against the model-request budget) and
     ``wall_seconds`` (how long that request took).

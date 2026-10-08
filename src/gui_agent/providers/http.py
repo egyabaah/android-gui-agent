@@ -31,18 +31,26 @@ RAW_OUTPUT_LIMIT = 4096
 # Stands in for a whole stored string that still held the key once its JSON escapes were decoded.
 WITHHELD = "[WITHHELD: held the configured credential in escaped form]"
 _JSON_ESCAPE = re.compile(r"\\u([0-9a-fA-F]{4})")
+_SHORT_ESCAPE = re.compile(r'\\(["\\/bfnrt])')
+_SHORT_DECODED = {'"': '"', "\\": "\\", "/": "/", "b": "\b", "f": "\f", "n": "\n", "r": "\r", "t": "\t"}
 
 
 def _unescaped(text):
-    """`text` with JSON \\uXXXX and \\/ escapes decoded: a key written that way is readable to anyone."""
-    return _JSON_ESCAPE.sub(lambda match: chr(int(match.group(1), 16)), text).replace("\\/", "/")
+    """`text` with one level of JSON escapes decoded: a key written that way is readable to anyone.
+
+    A key encoded further (escaped twice, base64) is not detected: only an endpoint that hides the
+    key on purpose writes it so, and that endpoint already holds it.
+    """
+    text = _JSON_ESCAPE.sub(lambda match: chr(int(match.group(1), 16)), text)
+    return _SHORT_ESCAPE.sub(lambda match: _SHORT_DECODED[match.group(1)], text)
 
 
 def _safe_raw(value, api_key):
     """Retain response evidence without reproducing a configured credential.
 
-    The key is replaced where it appears as is. A string that still holds it once JSON escapes are
-    decoded is withheld as a whole: escaped text cannot be redacted in place reliably.
+    The key is replaced where it appears as is, in dictionary keys as well as values. A string that
+    still holds it once JSON escapes are decoded is withheld as a whole: escaped text cannot be
+    redacted in place reliably. Two keys that become equal this way keep only the later value.
     """
     if isinstance(value, str):
         if not api_key:
@@ -52,12 +60,15 @@ def _safe_raw(value, api_key):
     if isinstance(value, list):
         return [_safe_raw(item, api_key) for item in value]
     if isinstance(value, dict):
-        return {key: _safe_raw(item, api_key) for key, item in value.items()}
+        return {_safe_raw(key, api_key): _safe_raw(item, api_key) for key, item in value.items()}
     return value
 
 
-# Real provider keys are far longer; a shorter value is a placeholder such as "EMPTY".
-ECHO_CHECK_MIN_LENGTH = 8
+# Values that local servers document as "any key will do": vLLM's EMPTY, LM Studio's lm-studio,
+# Ollama's ollama (on its OpenAI-compatible endpoint) and llama.cpp's sk-no-key-required. They are
+# not secrets and occur in ordinary text, so only these exact values skip the echo refusal. Any other
+# configured value counts as a credential, whatever its length.
+PLACEHOLDER_KEYS = frozenset({"EMPTY", "lm-studio", "ollama", "sk-no-key-required"})
 
 
 def _contains(value, needle):
@@ -78,11 +89,10 @@ def refuse_echoed_key(raw, api_key, metadata):
     are built from the reply itself: an echoed key could be typed into the device or quoted in a
     message. So the whole reply becomes a ProviderResponseError (an error step; nothing runs) and is
     never rewritten into a different action. JSON escapes are decoded first, so a key written as
-    \\uXXXX escapes is found too. Keys shorter than ECHO_CHECK_MIN_LENGTH are placeholders for local
-    servers (which accept any value); matching one would refuse ordinary replies. Stored evidence is
-    still redacted at any length (_safe_raw).
+    \\uXXXX escapes is found too. The exact values in PLACEHOLDER_KEYS are exempt; stored evidence is
+    still redacted for them too (_safe_raw).
     """
-    if not api_key or len(api_key) < ECHO_CHECK_MIN_LENGTH or not isinstance(raw, str):
+    if not api_key or api_key in PLACEHOLDER_KEYS or not isinstance(raw, str):
         return
     found = api_key in raw
     if not found:
@@ -93,6 +103,20 @@ def refuse_echoed_key(raw, api_key, metadata):
     if found:
         raise ProviderResponseError(
             "Provider reply contains the configured credential; it was refused, not executed.", metadata
+        )
+
+
+def check_sendable_key(api_key, key_env, metadata):
+    """Refuse a key with a line break or another control character, before any request is built.
+
+    urllib and the SDK reject such a header with an error that quotes the whole header, key
+    included, and that message would reach the trace. A key file often ends with a newline.
+    """
+    if api_key and not api_key.isprintable():
+        raise ProviderResponseError(
+            f"Provider API key in {key_env or 'the key variable'} contains a line break or another "
+            "control character: remove it (a key file often ends with a newline).",
+            metadata,
         )
 
 
@@ -166,6 +190,7 @@ def _post_json(url, body, *, api_key, timeout, metadata, key_env=None):
     message comes from failure_message: the status or error type and the fix, never the key or a body.
     ``key_env`` only names the key variable in that message.
     """
+    check_sendable_key(api_key, key_env, metadata)
     headers = {"Content-Type": "application/json"}
     if api_key:
         headers["Authorization"] = "Bearer " + api_key
@@ -187,7 +212,7 @@ def _post_json(url, body, *, api_key, timeout, metadata, key_env=None):
             (exc.headers.get("x-request-id") or exc.headers.get("openai-request-id")) if exc.headers else None
         )
         if request_id:
-            metadata["request_id"] = _safe_raw(str(request_id)[:200], api_key)
+            metadata["request_id"] = _safe_raw(str(request_id), api_key)[:200]  # redacted before the cut
         try:
             raw = exc.read(RAW_OUTPUT_LIMIT + 1)  # one byte past the cap, to tell whether the body was cut
             truncated = len(raw) > RAW_OUTPUT_LIMIT

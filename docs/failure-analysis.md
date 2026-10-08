@@ -51,8 +51,10 @@ before the freeze. Seed 201 was the first case that needed `.txt`.
 
 The reviewer's record in [results/annotations.csv](../results/annotations.csv) (Fiorella
 Medina, PR #40). The steps match the ones proposed from the traces. "Step start" is the step's
-time on its episode page; the reviewer's video time is where she placed the divergence in the
-video, a few seconds later in every case.
+time on its episode page; the reviewer's video time is where the divergence was marked in the
+video, a few seconds later in every case. Composite 201 baseline was watched in full, the other
+seven at their key steps. Issue #4 was closed with this record, but full playback of every
+video, which #4 asked for, is not complete ([evaluation.md](evaluation.md#requirements-checklist)).
 
 | Episode | First divergence | Step start | Reviewer's video time | What happened | Class |
 | --- | --- | --- | --- | --- | --- |

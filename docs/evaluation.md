@@ -49,8 +49,10 @@ on 8 Oct 2026. "Open" items need people, not code.
 | At least one failure analysed (syllabus §3; D1 p. 8) | [failure-analysis.md](failure-analysis.md): the lost dot and the leftover extension (v1.0.0), done declared before saving (development and series 2), with the trace step and video time | done |
 | One documented improvement with before/after results (syllabus §3) | series 2 on the 18 frozen v1.0.0 cases: composite task 0/6 → 6/6, plus 6/6 on new seeds. Two changes were applied together, so the gain cannot be attributed to either ([failure-analysis.md](failure-analysis.md#series-2-the-fix-before-and-after)) | done |
 | Demo and selected use case (D1 p. 8) | demo GIF in the [README](../README.md); in the talk one recorded episode played in full ([presentation.md](presentation.md#demo-and-clips)) | done; **open:** whether the demo must be live |
+| The project is assessed on design, implementation, evaluation quality and critical analysis (syllabus §3) | design: [architecture.md](architecture.md); implementation: `src/gui_agent` and its tests; evaluation: the [Protocol](#protocol) and [results.md](results.md); analysis: [failure-analysis.md](failure-analysis.md) and the limits in [results.md](results.md#limits) | addressed; the graders judge it |
 | Reproducibility, an assessment criterion (syllabus §3) | pinned AndroidWorld commit and environment, frozen manifests with SHA-256, source hash, the [offline number check](../results/README.md#check-the-numbers-yourself), CI | done |
 | Presentation of 10–30 min plus 5–10 min Q&A, covering the use case, design, implementation, results, findings and at least one failure (syllabus §3; D1 p. 8) | [presentation.md](presentation.md), [slides](slides/slides.pdf); slide 1 names all five members | slides done; **open:** rehearsal |
+| Active participation in the discussion after the other groups' talks, part of the presentation grade (syllabus §3) | every member, on the day ([presentation.md](presentation.md#presentation-day-checklist)) | **open:** people, on the day |
 | Group of 3–5 (D1 pp. 4 and 6); the syllabus says 2–4 | five members | **open:** see below |
 | Submission (syllabus) | channel, format and deadline are not stated in D1 or the syllabus | **open:** see below |
 
@@ -65,7 +67,9 @@ on 8 Oct 2026. "Open" items need people, not code.
 | Every started attempt is reconciled in `gui-agent report`; the first attempt counts | 18 started, 18 evaluated, no replacements; series 2: 24 and 24 ([how runs were counted](../results/series2/README.md#how-runs-were-counted)) | done |
 | The model card names the exact provider, requested model and returned model | [model-card.md](model-card.md) | done |
 | Releases with the videos, the screenshots and `SHA256SUMS` | the [v1.0.0](https://github.com/felixapel/agentic-ai-group-project/releases/tag/v1.0.0) and [v1.1.0](https://github.com/felixapel/agentic-ai-group-project/releases/tag/v1.1.0) releases; the reviewer checked the videos against `SHA256SUMS` ([failure-analysis.md](failure-analysis.md)) | done; **open:** playing on another member's machine, see below |
-| Every video watched in full, next to its trace (the course asks only for the recordings and one class per run) | classes are recorded for all 8 non-passing episodes; one was watched in full and the key steps of the other 7; the passing episodes and the confirmation episodes are not reviewed ([CONTRIBUTING.md](../CONTRIBUTING.md#reviewing-a-run-video)) | **open** |
+| Every video watched in full, next to its trace (the course asks only for the recordings and one class per run) | classes are recorded for all 8 non-passing episodes; one was watched in full and the key steps of the other 7; the passing episodes and the confirmation episodes are not reviewed ([CONTRIBUTING.md](../CONTRIBUTING.md#reviewing-a-run-video)). Issue #4 was closed when the classes were recorded (PR #40); its full-playback step is the part still open | **open** |
+| Each member runs the offline quickstart on their own OS (issue #2) | CI runs the suite on Linux, macOS and Windows with Python 3.11 and 3.13; no member has reported on #2 yet | **open** |
+| An expected UI path per task, to define the first divergence (issue #3) | not written; the recorded first divergences come from the traces and videos ([failure-analysis.md](failure-analysis.md#recorded-annotations)) | **open** |
 
 ### 3. Optional future engineering
 
@@ -84,14 +88,17 @@ None of this is part of the 9 Oct delivery.
 
 Not done, and not to be marked done by anyone who cannot confirm it:
 
+- **Presentation date and slot.** The talk is planned for Friday 9 Oct 2026. The syllabus puts
+  the talks on the Friday afternoon of its block week, 21–25 Sept 2026, and is headed "2025
+  Winter Semester". The date, time slot and length are not confirmed in writing.
 - **Group size.** D1 says 3–5, the syllabus says 2–4; the team has five.
-- **Dates.** The syllabus says 21–25 Sept 2026 (and is headed "2025 Winter Semester"); the talk
-  is planned for 9 Oct 2026.
 - **Submission** channel, deadline and format.
-- **Demo expectations.** Live or recorded? D1's Project slide lists "Demo".
 - **Access.** Graders can open the private repository, and the release videos play on another
   member's machine.
-- **Rehearsal,** and any outstanding full-video review (including the confirmation episodes).
+- **Demo expectations.** Live or recorded? D1's Project slide lists "Demo".
+- **Rehearsal** of the talk, with every member able to answer the Q&A questions (issue #7).
+
+The full-video review is not a confirmation but unfinished work; it is listed in part 2.
 
 ## Tasks
 
