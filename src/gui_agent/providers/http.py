@@ -22,6 +22,11 @@ class ProviderResponseError(ValueError):
         self.metadata = metadata or {}
 
 
+# Characters of a rejected reply body kept as evidence (an HTTP error body, or a reply that is not a
+# JSON object): enough to diagnose, small enough for the trace.
+RAW_OUTPUT_LIMIT = 4096
+
+
 def _safe_raw(value, api_key):
     """Retain response evidence without reproducing a configured credential."""
     if isinstance(value, str):
@@ -99,7 +104,7 @@ def _post_json(url, body, *, api_key, timeout, metadata, key_env=None):
     The key, if any, goes only in the Authorization header. Sets request_count and wall_seconds on
     ``metadata``. Every failure raises ProviderResponseError with ``metadata`` filled for that case: an
     HTTP error (http_status, redirect_blocked, request_id and a capped, redacted raw_output), a connection
-    or timeout failure (transport_error_type), or a reply that is not a JSON object (raw_output). The
+    or timeout failure (transport_error_type), or a reply that is not a JSON object (a capped, redacted raw_output). The
     message comes from failure_message: the status or error type and the fix, never the key or a body.
     ``key_env`` only names the key variable in that message.
     """
@@ -126,9 +131,11 @@ def _post_json(url, body, *, api_key, timeout, metadata, key_env=None):
         if request_id:
             metadata["request_id"] = _safe_raw(str(request_id)[:200], api_key)
         try:
-            raw = exc.read(4097)  # one byte past the 4096 cap, to tell whether the body was cut
-            metadata["raw_output"] = _safe_raw(raw[:4096].decode("utf-8", errors="replace"), api_key)
-            metadata["raw_output_truncated"] = len(raw) > 4096
+            raw = exc.read(RAW_OUTPUT_LIMIT + 1)  # one byte past the cap, to tell whether the body was cut
+            metadata["raw_output"] = _safe_raw(
+                raw[:RAW_OUTPUT_LIMIT].decode("utf-8", errors="replace"), api_key
+            )
+            metadata["raw_output_truncated"] = len(raw) > RAW_OUTPUT_LIMIT
         except (OSError, ValueError):
             metadata["raw_output"] = None
         exc.close()
@@ -143,12 +150,22 @@ def _post_json(url, body, *, api_key, timeout, metadata, key_env=None):
     try:
         data = json.loads(payload)
     except (UnicodeDecodeError, json.JSONDecodeError):
-        metadata["raw_output"] = _safe_raw(payload.decode("utf-8", errors="replace"), api_key)
+        _keep_rejected_body(metadata, payload, api_key)
         raise ProviderResponseError("Provider returned non-JSON HTTP content.", metadata) from None
     if not isinstance(data, dict):
-        metadata["raw_output"] = _safe_raw(data, api_key)
+        _keep_rejected_body(metadata, payload, api_key)
         raise ProviderResponseError("Provider returned a non-object HTTP response.", metadata)
     return data
+
+
+def _keep_rejected_body(metadata, payload, api_key):
+    """Keep a reply that is not a JSON object as text, capped like an error body.
+
+    Redacted before it is cut, so a key that straddles the cut cannot leave a readable prefix.
+    """
+    text = _safe_raw(payload.decode("utf-8", errors="replace"), api_key)
+    metadata["raw_output"] = text[:RAW_OUTPUT_LIMIT]
+    metadata["raw_output_truncated"] = len(text) > RAW_OUTPUT_LIMIT
 
 
 def schema_instruction(schema):

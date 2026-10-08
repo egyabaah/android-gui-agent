@@ -133,8 +133,11 @@ def canonical_action(action):
     open_app). Those are dropped, never executed, and returned by name so the caller can report them.
     An index wins over x/y for a click, because AndroidWorld taps the element then.
     """
-    allowed = set(ACTION_CONTRACTS.get(action.get("action_type"), (set(),))[0])
-    if action.get("action_type") == "click" and "index" in action:
+    kind = action.get("action_type")
+    # Only a string can name a contract: a list or dict (possible in prompt mode) is unhashable, and the
+    # TypeError would lose the provider metadata. validate_action then rejects it with a ValueError.
+    allowed = set(ACTION_CONTRACTS[kind][0]) if isinstance(kind, str) and kind in ACTION_CONTRACTS else set()
+    if kind == "click" and "index" in action:
         allowed -= {"x", "y"}
     kept = {key: value for key, value in action.items() if key == "action_type" or key in allowed}
     return kept, sorted(set(action) - set(kept))

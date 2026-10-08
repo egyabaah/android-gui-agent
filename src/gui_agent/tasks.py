@@ -48,7 +48,8 @@ def parse_selection(value, allowed, label):
     return [item for item in allowed if item in items]
 
 
-# Seeds per phase: development is for debugging; final and confirmation are held out and frozen.
+# Seeds per phase: development is for debugging; final is frozen and was not used while developing;
+# confirmation is frozen and held out (the only seeds the docs call held out).
 # Confirmation (301-303) was added after the v1.0.0 failure analysis, so no fix was tuned on it.
 PHASE_SEEDS = {"development": 100, "final": 200, "confirmation": 300}
 

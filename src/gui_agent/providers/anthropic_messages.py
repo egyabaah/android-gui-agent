@@ -142,7 +142,12 @@ class AnthropicMessages:
                     f"Provider API key is not configured: set {self.api_key_env} (in .env or the environment).",
                     metadata,
                 )
-            self._client, self._client_key = _make_client(key, self.base_url, self.timeout), key
+            try:
+                client = _make_client(key, self.base_url, self.timeout)
+            except ProviderResponseError as exc:
+                # No request went out: keep this step's metadata, so request_count stays 0 in the trace.
+                raise ProviderResponseError(str(exc), metadata) from None
+            self._client, self._client_key = client, key
         key = self._client_key  # redact the key the client actually sends
         body = self.request(messages, schema, image_data_url)
         started = time.perf_counter()

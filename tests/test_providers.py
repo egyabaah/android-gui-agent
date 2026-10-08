@@ -357,6 +357,12 @@ class ProviderTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Previous postcondition"):
             normalize_action(raw, OBS, evidence_state=True)
 
+    def test_a_non_string_action_type_from_the_model_is_a_value_error(self):
+        # A ValueError keeps the provider metadata (raw output, usage); a TypeError would lose it.
+        for kind in (["click"], {"click": 1}):
+            with self.subTest(kind=kind), self.assertRaisesRegex(ValueError, "Unknown action type"):
+                normalize_action(action(action_type=kind), OBS)
+
     def test_a_fenced_reply_says_why_it_is_not_json(self):
         with self.assertRaisesRegex(ValueError, "code fence"):
             normalize_action("```json\n" + action() + "\n```", OBS)
@@ -803,6 +809,30 @@ class ProviderErrorPathTests(unittest.TestCase):
             with self.subTest(name):
                 error = self.complete(self.chat(), reply=reply)
                 self.assertIn(redacted, json.dumps(error.metadata["raw_output"]))
+
+    def test_a_large_non_json_or_non_object_body_is_capped_like_an_error_body(self):
+        for name, reply in [
+            ("non-JSON", FakeResponse(b"x" * 10_000)),
+            ("not an object", FakeResponse(["y" * 10_000])),
+        ]:
+            with self.subTest(name):
+                error = self.complete(self.chat(), reply=reply)
+                self.assertLessEqual(len(error.metadata["raw_output"]), 4096)
+                self.assertTrue(error.metadata["raw_output_truncated"])
+
+    def test_a_missing_anthropic_sdk_records_that_no_request_was_sent(self):
+        # Without the step's metadata the agent would count one model request that never went out.
+        metadata = {"request_count": 0}
+        messages = [{"role": "system", "content": "s"}, {"role": "user", "content": "u"}]
+        transport = AnthropicMessages("m", base_url="https://api.example", api_key_env="TEST_GUI_API_KEY")
+        with (
+            patch.dict(sys.modules, {"anthropic": None}),
+            patch.dict("os.environ", {"TEST_GUI_API_KEY": "k"}),
+            self.assertRaisesRegex(ProviderResponseError, "needs its SDK") as raised,
+        ):
+            transport.complete(messages, action_schema(), None, metadata)
+        self.assertIs(raised.exception.metadata, metadata)
+        self.assertEqual(metadata["request_count"], 0)
 
     def test_safe_raw_redacts_a_key_nested_in_dicts_and_lists(self):
         value = {"a": [SECRET, {"b": f"x {SECRET} y"}], "n": 3, "none": None}

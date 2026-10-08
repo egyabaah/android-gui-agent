@@ -25,6 +25,7 @@ complete() contract (policy.py is the only caller):
     (Anthropic).
   - after an HTTP error: ``http_status``, ``redirect_blocked`` (a 3xx that was refused),
     ``request_id``, ``raw_output`` (the error body, capped at 4096) and ``raw_output_truncated``.
+    A reply that is not a JSON object is kept the same way: capped text plus ``raw_output_truncated``.
   - after a connection or timeout failure: ``transport_error_type`` (stdlib transports) or
     ``error_type`` (Anthropic SDK: any SDK exception, HTTP errors included).
 

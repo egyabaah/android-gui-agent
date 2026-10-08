@@ -9,7 +9,8 @@
   deleted on merge.
 - After a merge the maintainer pushes `main` and the tags to a Gitea mirror (remote `gitea`,
   a homelab backup that runs no CI).
-- The published results belong to tags: `v1.0.0` (final study) and `v1.1.0` (series 2). Any
+- The published results belong to tags: `v1.0.0` (final study) and `v1.1.0` (series 2). Later
+  tags (from `v1.2.0`) change code and docs only and hold no new results. Any
   change under `src/gui_agent` changes the source hash, so rerunning a published series means
   checking out its tag; `main` refuses those manifests. The package version in `pyproject.toml`
   (0.2.0) is not the release name; releases are named by tag.

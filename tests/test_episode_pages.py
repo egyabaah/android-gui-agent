@@ -135,6 +135,14 @@ class EpisodePageTests(unittest.TestCase):
         self.assertIn("a \\| b", page)
         self.assertNotIn("\\\\|", page)
 
+    def test_an_attempt_without_a_recording_links_no_video(self):
+        # stage_release only copies recordings that exist, so a link would point at a missing asset.
+        row = {**self.row, "recording": "missing"}
+        [page_path] = episode_pages.build([row], self.runs, self.tmp / "results", RELEASE, sheets=False)
+        page = page_path.read_text(encoding="utf-8")
+        self.assertIn("no video (not recorded)", page)
+        self.assertNotIn(".webm", page)
+
     def test_a_label_keeps_two_runs_of_the_same_case_apart(self):
         # Development runs of another model repeat the same task, seed and variant.
         labelled = dict(self.row, label="qwen-run4-")

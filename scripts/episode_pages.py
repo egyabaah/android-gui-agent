@@ -351,8 +351,13 @@ def _page(row, steps, *, release_url, raw, sheet, prices, analysis=None):
         f"**Goal:** {_cell(row.get('goal'))}",
         "",
         # Video and screenshots live in the release (full URL); trace and result are the copies in git (raw).
-        f"**Evidence:** [video]({release_url}/{stem(row)}.webm) · "
-        f"[screenshots (zip)]({release_url}/{stem(row)}-screens.zip) · "
+        "**Evidence:** "
+        + (
+            "no video (not recorded) · "
+            if row.get("recording") == "missing"
+            else f"[video]({release_url}/{stem(row)}.webm) · "
+        )
+        + f"[screenshots (zip)]({release_url}/{stem(row)}-screens.zip) · "
         f"[trace]({raw}/trace.jsonl) · [result]({raw}/result.json)",
         "",
     ]
