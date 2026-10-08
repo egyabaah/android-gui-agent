@@ -242,6 +242,17 @@ passed.
 With Claude Haiku 5.5 it has happened twice, both times on `evidence_state`; with two cases
 that is a pattern to watch, not a finding.
 
+## Mac replication: series 2 against series 3
+
+The series-2 cases also ran on one Apple Silicon Mac with the series-2 and the series-3 code
+(8 Oct 2026, development, not pooled with the published series). Its failures, with proposed
+classes pending video review, are in [mac-replication.md](mac-replication.md#failures). In short:
+with animations on, slow screen transitions made both code versions repeat taps until the error
+budget ran out (`too_early`). With animations off, series 2 lost three composite episodes to
+coordinate taps the pixel guard refused (`grounding`). Series 3 lost one: Markor's Share menu
+added a trailing line break to the SMS. The compose field showed it; the agent cited the sent
+bubble, which hides it, so the gate passed a false claim (`lost_value`).
+
 ## Development: declared done before saving
 
 Claude Haiku 5.5,

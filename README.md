@@ -87,6 +87,7 @@ Details: [results](docs/results.md), [failure analysis](docs/failure-analysis.md
 | Raw logs: traces and per-attempt results | [results/raw](results/raw) and [results/series2/raw](results/series2/raw), explained in [results/README.md](results/README.md) |
 | The course run log, one row per run | [results/run-log.md](results/run-log.md) · series 2: [final](results/series2/final/run-log.md), [confirmation](results/series2/confirmation/run-log.md) |
 | Failure analysis and the before/after improvement | [docs/failure-analysis.md](docs/failure-analysis.md) |
+| Series 2 against series 3 on one Mac, with its failures (development, not a published series) | [docs/mac-replication.md](docs/mac-replication.md) |
 | Model, configuration, cost, latency | [docs/model-card.md](docs/model-card.md) |
 | Where each course requirement is met | [docs/evaluation.md](docs/evaluation.md#course-requirements-and-where-they-are-met) |
 | Protocol: tasks, seeds, freeze, counting | [docs/evaluation.md](docs/evaluation.md) |

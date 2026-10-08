@@ -1,0 +1,7 @@
+phase,task,trial,seed,variant,case_id,attempt_id,collection,outcome,verifier_score,agent_claimed_complete,agent_success,stop_reason,steps,max_steps,ui_actions,model_requests,wall_seconds,tokens_in,tokens_out,provider,requested_model,returned_model,screenshots,recording,failure_class,first_divergence_step,video_timestamp,reviewer,note
+confirmation,MarkorCreateNoteAndSms,1,301,baseline,confirmation-MarkorCreateNoteAndSms-301,,278f6d8b11f041179606d5613a5b7595,NOT_RUN,,,False,,,80,,,,0,0,anthropic,claude-haiku-5-5,,True,,,,,,
+confirmation,MarkorCreateNoteAndSms,1,301,evidence_state,confirmation-MarkorCreateNoteAndSms-301,,278f6d8b11f041179606d5613a5b7595,NOT_RUN,,,False,,,80,,,,0,0,anthropic,claude-haiku-5-5,,True,,,,,,
+confirmation,MarkorCreateNoteAndSms,2,302,baseline,confirmation-MarkorCreateNoteAndSms-302,,278f6d8b11f041179606d5613a5b7595,NOT_RUN,,,False,,,80,,,,0,0,anthropic,claude-haiku-5-5,,True,,,,,,
+confirmation,MarkorCreateNoteAndSms,2,302,evidence_state,confirmation-MarkorCreateNoteAndSms-302,,278f6d8b11f041179606d5613a5b7595,NOT_RUN,,,False,,,80,,,,0,0,anthropic,claude-haiku-5-5,,True,,,,,,
+confirmation,MarkorCreateNoteAndSms,3,303,baseline,confirmation-MarkorCreateNoteAndSms-303,,278f6d8b11f041179606d5613a5b7595,NOT_RUN,,,False,,,80,,,,0,0,anthropic,claude-haiku-5-5,,True,,,,,,
+confirmation,MarkorCreateNoteAndSms,3,303,evidence_state,confirmation-MarkorCreateNoteAndSms-303,,278f6d8b11f041179606d5613a5b7595,NOT_RUN,,,False,,,80,,,,0,0,anthropic,claude-haiku-5-5,,True,,,,,,

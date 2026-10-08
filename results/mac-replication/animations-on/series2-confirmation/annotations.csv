@@ -1,0 +1,7 @@
+attempt_id,task,variant,trial,outcome,failure_class,first_divergence_step,video_timestamp,reviewer,note
+afed07fe5f3a41ef8e0e7a1bdb2131a7,MarkorCreateNoteAndSms,baseline,1,FAIL,,,,,
+f0fc335990e54ce5af41f498331ba682,MarkorCreateNoteAndSms,evidence_state,1,PARTIAL,,,,,
+1e67310d35134a4ebecc3af2e9173ab7,MarkorCreateNoteAndSms,baseline,2,PARTIAL,,,,,
+bdc5580b6cee4e4c9ccfcb7066de4a9b,MarkorCreateNoteAndSms,evidence_state,2,PARTIAL,,,,,
+83e5dda789504ca9871865868e31dce5,MarkorCreateNoteAndSms,baseline,3,FAIL,,,,,
+b3b85521b9a44c02ba53b8890d8ef129,MarkorCreateNoteAndSms,evidence_state,3,UNVERIFIED,,,,,
