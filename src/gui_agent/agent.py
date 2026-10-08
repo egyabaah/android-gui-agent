@@ -1,4 +1,9 @@
-"""GUI agent core: observation, action contract, step loop and episode evaluation. Stdlib only."""
+"""GUI agent core: observation, action contract, step loop and episode evaluation.
+
+runner.py runs one GuiAgent per episode through evaluate_episode; policy.py (model side) and
+android_env.py (emulator side) import the contract and the Observation type from here.
+Imports only the standard library and the project's own supervisor module; no third-party packages.
+"""
 
 import hashlib
 import json
@@ -13,6 +18,13 @@ from .supervisor import atomic_json
 
 @dataclass
 class Observation:
+    """What the agent sees at one step: accessibility elements, screen size and an optional screenshot.
+
+    `elements` are the dicts built by android_env.serialize_elements; the model names one by its list
+    index. `image_bytes` is not part of as_dict(): it is saved with the trace and, when images are on,
+    sent to the model.
+    """
+
     elements: list[dict]
     width: int = 1080
     height: int = 2400
@@ -26,18 +38,33 @@ class Observation:
 
 @dataclass
 class StepResult:
+    """What GuiAgent.step returns; `done` ends the episode.
+
+    `data["stop_reason"]` is "continue" while the episode runs and names the cause once it is done;
+    then `data["claimed_complete"]` holds the agent's own claim, never the verifier's score.
+    """
+
     done: bool
     data: dict = field(default_factory=dict)
 
 
 def observation_fingerprint(observation):
-    """Fingerprint of the accessible UI (elements and size, not the screenshot)."""
+    """Fingerprint of the accessible UI (elements and size, not the screenshot).
+
+    Unlike observation_id it covers neither the `screen` label nor the image bytes, so a blinking cursor
+    (the pixels change, the elements do not) leaves it stable. Used only for `before_observation_sha256`
+    in a step's result.
+    """
     visible = {"elements": observation.elements, "width": observation.width, "height": observation.height}
     return hashlib.sha256(json.dumps(visible, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
 def observation_id(observation):
-    """Same identity supplied to both model-policy variants."""
+    """Same identity supplied to both model-policy variants: it covers everything the model is shown.
+
+    That is the elements, the size, the `screen` label and the screenshot bytes. evidence_state must
+    cite this ID, so an evidence register written for another observation is rejected.
+    """
     payload = json.dumps(observation.as_dict(), ensure_ascii=False, sort_keys=True).encode("utf-8")
     return hashlib.sha256(payload + (observation.image_bytes or b"")).hexdigest()
 
@@ -62,7 +89,10 @@ class ActionOutcomeUnknown(RuntimeError):
 # import this tuple, so the model is told exactly what the validator accepts.
 APP_NAMES = ("Contacts", "Markor", "Simple SMS Messenger")
 
-# action_type -> (allowed fields, required fields)
+# The subset of AndroidWorld's JSONAction the agent may send: action_type -> (allowed, required fields).
+# The sets are exactly the fields the model may send. Anything else (for example clear_text) is added
+# by android_env or rejected by validate_action. `status` is the terminal action: step() ends the
+# episode on it and never sends it to the device.
 ACTION_CONTRACTS = {
     "click": ({"index", "x", "y"}, set()),
     "input_text": ({"index", "text"}, {"index", "text"}),
@@ -171,6 +201,16 @@ class GuiAgent:
         self.model_calls, self.ui_actions, self.errors = 0, 0, 0
 
     def step(self, goal):
+        """One step: observe, decide, validate, execute. Returns a StepResult; `done` ends the episode.
+
+        `done` is True when a budget is spent, the model declares `status`, the same state and action
+        repeat, an action's outcome is unknown, or the error budget runs out. Any other failure is
+        recorded as an error and the episode goes on. A budget already spent at the start returns at once
+        and records nothing.
+
+        Writes to output_dir: the screenshot (screen_NNN.<format>), step_in_progress.json (rewritten as
+        the step advances) and one appended line in trace.jsonl.
+        """
         if self.episode_started is None:
             self.episode_started = time.monotonic()
         step = len(self.trace) + 1
@@ -201,7 +241,8 @@ class GuiAgent:
                 image_path = self.output_dir / f"screen_{step:03d}.{observation.image_format}"
                 image_path.write_bytes(observation.image_bytes)
                 record["screenshot"] = image_path.name
-            # History keeps the relevant results as text, without resending old screenshots.
+            # History keeps the relevant results as text, without resending old screenshots. Only the last
+            # 12 entries: the history is sent again with every model request, so this caps the token cost.
             context = [
                 {
                     "observation_id": r.get("observation_id"),
@@ -211,11 +252,17 @@ class GuiAgent:
                 }
                 for r in self.trace[:-1]
             ][-12:]
+            # step_in_progress.json is rewritten at each stage ("deciding", "action_validated") and when the
+            # step ends. trace.jsonl only gets finished steps, so after a crash or a watchdog kill the last
+            # file shows the in-flight state: "deciding" means the model request was pending,
+            # "action_validated" that the action may already have reached the device.
             record["status"] = "deciding"
             atomic_json(self.output_dir / "step_in_progress.json", record)
             try:
                 action, metadata = self.policy.decide(goal, observation, context)
             except (ValueError, OSError, RuntimeError, KeyError, TypeError) as exc:
+                # A failed request still used budget and may carry evidence (raw output, usage): keep both,
+                # then re-raise for the handler below to record the error.
                 metadata = getattr(exc, "metadata", None)
                 if isinstance(metadata, dict):
                     record["model"] = metadata
@@ -231,6 +278,10 @@ class GuiAgent:
             validate_action(action, observation)
             record["status"] = "action_validated"
             atomic_json(self.output_dir / "step_in_progress.json", record)
+            # No-progress check. State and action are hashed before the action runs, so a repeat that the
+            # environment then refuses (a stale target, say) still counts, and the max_no_progress-th
+            # identical pair stops the episode before that action is sent. The screenshot is not part of the
+            # state (tracked as issue #29): a change that shows only in pixels looks like no change.
             signature = json.dumps({"state": observation.as_dict(), "action": action}, sort_keys=True)
             self.previous_signatures.append(hashlib.sha256(signature.encode()).hexdigest())
             if (
@@ -279,6 +330,10 @@ class GuiAgent:
                 record["post_unknown_observation_error"] = type(observation_error).__name__
             return StepResult(True, {"stop_reason": "action_outcome_unknown", "claimed_complete": False})
         except (ValueError, OSError, RuntimeError, KeyError, TypeError) as exc:
+            # A rejected or failed decision or action (a malformed answer, a stale target, a provider or
+            # I/O error) becomes a recorded error that costs one slot of the error budget, not a crash:
+            # an exception leaving step() would skip the verifier. ActionOutcomeUnknown is a RuntimeError,
+            # so its handler above has to stay first.
             self.errors += 1
             record.update(status="error", result={"error": str(exc), "error_type": type(exc).__name__})
             return StepResult(
@@ -289,6 +344,8 @@ class GuiAgent:
                 },
             )
         finally:
+            # Every way out of the step, an escaping exception included, appends this step's trace line.
+            # It is flushed and fsynced so that a crash in the next step cannot lose it.
             record["wall_seconds"] = time.perf_counter() - started
             with (self.output_dir / "trace.jsonl").open("a", encoding="utf-8") as handle:
                 handle.write(json.dumps(record, ensure_ascii=False) + "\n")
@@ -297,6 +354,10 @@ class GuiAgent:
             atomic_json(self.output_dir / "step_in_progress.json", record)
 
     def _count_model_requests(self, metadata):
+        """Add this decision's physical request count to model_calls (real-model policies only).
+
+        A missing or invalid count reserves one request, so a failed decision still uses budget.
+        """
         if not getattr(self.policy, "real_model", False):
             return
         count = metadata.get("request_count") if isinstance(metadata, dict) else None
@@ -304,6 +365,10 @@ class GuiAgent:
         self.model_calls += count if type(count) is int and count >= 0 else 1
 
     def _execute_ui(self, action):
+        """Run one action on the device; it counts toward max_ui_actions once it was, or may have been, sent.
+
+        An action the environment refuses before sending (a stale target, say) raises without counting.
+        """
         try:
             result = self.env.execute(action)
         except ActionOutcomeUnknown:
@@ -314,6 +379,15 @@ class GuiAgent:
 
 
 def evaluate_episode(agent, goal):
+    """Run `agent` on `goal` until it stops, ask the official verifier once, and return the result row.
+
+    Three facts stay apart: `agent_claimed_complete` (what the agent said), `verifier_score` (what the
+    benchmark measured) and `success`, true only when the claim and a perfect score agree.
+    A verifier that raises, or returns anything but a finite number in [0, 1], leaves `verifier_score`,
+    `verifier_success` and `success` at None and names the cause in `verification_error`. None is
+    deliberate: False would count a run nobody could check as a failure. The report lists such a run as
+    UNVERIFIED, apart from PASS, PARTIAL and FAIL.
+    """
     started = time.perf_counter()
     response = StepResult(False)
     for _ in range(agent.max_steps):
@@ -347,6 +421,8 @@ def evaluate_episode(agent, goal):
         "stop_reason": stop,
         "steps": len(agent.trace),
         "ui_actions": agent.ui_actions,
+        # One number under two names, on purpose: the plan rows, the frozen manifests and results.csv call
+        # it real_model_calls, while report.py reads model_requests. Both stay so neither side must change.
         "real_model_calls": agent.model_calls,
         "model_requests": agent.model_calls,
         "errors": agent.errors,

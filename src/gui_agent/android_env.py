@@ -1,4 +1,9 @@
-"""AndroidWorld adapter: accessibility tree + screenshot in, validated JSONAction out."""
+"""AndroidWorld adapter: accessibility tree + screenshot in, validated JSONAction out.
+
+runner.py wraps one AndroidWorldEnvironment per episode (adding phase deadlines) and hands it to GuiAgent;
+it imports this module only inside the worker. Pillow and AndroidWorld are imported inside the methods,
+so the module loads without them and the offline tests can fake both.
+"""
 
 import hashlib
 import io
@@ -7,6 +12,12 @@ from .agent import ActionOutcomeUnknown, Observation
 
 
 def serialize_elements(elements):
+    """AndroidWorld's UI elements as plain dicts; `index` is the position in the list.
+
+    AndroidWorld resolves a JSONAction index against the same order, so (while the screen is unchanged,
+    which execute() checks) the index the model picks is the element it was shown. Missing text fields
+    become "" and `bounds` is [x_min, y_min, x_max, y_max] in pixels, or None when the element has no box.
+    """
     rows = []
     for i, e in enumerate(elements):
         bbox = e.bbox_pixels
@@ -29,6 +40,13 @@ def serialize_elements(elements):
 
 
 class AndroidWorldEnvironment:
+    """One episode's AndroidWorld env and task behind the observe / execute / verify calls the agent uses.
+
+    It keeps a snapshot of the last observation (elements, screen size, pixel hash) so that execute() can
+    refuse an action chosen on a screen that has since changed. Only verify() touches `task`; the policy
+    never sees it.
+    """
+
     def __init__(self, env, task):
         self.env, self.task = env, task
         self.last_elements = None
@@ -40,9 +58,12 @@ class AndroidWorldEnvironment:
         return hashlib.sha256(pixels.tobytes()).hexdigest()
 
     def observe(self):
+        """Read the screen into an Observation (PNG screenshot, elements) and remember it for execute()."""
         # Deferred imports: the offline suite needs neither Pillow nor AndroidWorld.
         from PIL import Image
 
+        # wait_to_stabilize=True is slow (AndroidWorld polls until the UI tree stops changing, 6 s at most),
+        # but it returns one state, so the screenshot and the element tree come from the same moment.
         state = self.env.get_state(wait_to_stabilize=True)
         elements = serialize_elements(state.ui_elements)
         self.last_elements = elements
@@ -56,6 +77,12 @@ class AndroidWorldEnvironment:
         )
 
     def execute(self, action):
+        """Send one validated action to the emulator; the result only says that it was submitted.
+
+        Raises ValueError before anything is sent when there is no current observation or the target is
+        stale (a recorded, budgeted error for the agent). Raises ActionOutcomeUnknown when AndroidWorld
+        failed while executing the action: it may or may not have reached the device, so never replay it.
+        """
         from android_world.env.json_action import JSONAction
 
         if self.last_elements is None:
@@ -86,9 +113,15 @@ class AndroidWorldEnvironment:
                 raise ValueError("Coordinate target is stale; observe again before clicking.")
         kwargs = dict(action)
         if kwargs["action_type"] == "input_text":
+            # The prompt promises that input_text replaces the field's content, so clear it first.
             kwargs["clear_text"] = True
         prepared = JSONAction(**kwargs)
-        self.last_elements = None  # An action requires a new observation before the next one.
+        # An action requires a new observation before the next one: the snapshot is cleared (before the
+        # call, so also when the outcome is unknown) and execute() refuses to run until observe() ran again.
+        self.last_elements = None
+        # Typing is best effort. AndroidWorld's type_text types word by word, only logs a word that fails,
+        # and types a newline in the text as Enter. None of that raises, so "submitted" never proves the
+        # text arrived: the next observation shows it, and the verifier is the only truth.
         try:
             self.env.execute_action(prepared)
         except Exception as exc:
@@ -98,5 +131,8 @@ class AndroidWorldEnvironment:
         return {"submitted_to_environment": True, "goal_verified": False}
 
     def verify(self):
-        # Called only by the evaluator, after the episode.
+        """The official AndroidWorld score for this task: 1.0 on success, lower for partial credit.
+
+        Called only by the evaluator, once, after the episode; the model never sees it.
+        """
         return float(self.task.is_successful(self.env))

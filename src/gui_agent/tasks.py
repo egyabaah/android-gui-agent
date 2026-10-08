@@ -1,4 +1,8 @@
-"""The project's three AndroidWorld tasks (one per course difficulty row) and the paired run plan."""
+"""The project's three AndroidWorld tasks (one per course difficulty row) and the paired run plan.
+
+cli.py builds the plan with make_plan (plan, freeze, run); runner.py checks the installed AndroidWorld
+against TASK_SPECS with resolve_tasks; report.py and doctor.py reuse the constants.
+"""
 
 from dataclasses import dataclass
 
@@ -7,6 +11,12 @@ from .providers.presets import PROJECT_MODEL, PROJECT_PROVIDER
 
 @dataclass(frozen=True)
 class TaskSpec:
+    """A project task: its AndroidWorld class name, the course difficulty row and the apps it must use.
+
+    `apps` (lowercase) is what resolve_tasks compares with the installed task's app_names, so a different
+    AndroidWorld version cannot silently change which apps a task touches.
+    """
+
     name: str
     course_row: str
     apps: tuple[str, ...]
@@ -46,6 +56,15 @@ PHASE_SEEDS = {"development": 100, "final": 200, "confirmation": 300}
 def make_plan(
     model=PROJECT_MODEL, *, tasks=None, trials=None, variants=None, phase="final", provider=PROJECT_PROVIDER
 ):
+    """The planned rows of an experiment: one per (task, trial, variant), all with status "pending".
+
+    A row holds its identity (case_id, phase, variant, task, trial, seed, pair_order, provider,
+    requested_model) and empty result fields (params, verifier_score, ..., real_model_calls) that the
+    runner fills in. The two variants of one case (a task with a seed) form a pair: they share `case_id`
+    and `seed`, so both get the same generated task parameters. seed = PHASE_SEEDS[phase] + trial.
+    `pair_order` is the variant's place in its pair (1 runs first); the order alternates with the task
+    index and the trial, so neither variant is first in most pairs. A bad selection raises ValueError.
+    """
     if phase not in PHASE_SEEDS:
         raise ValueError(f"Phase must be one of {sorted(PHASE_SEEDS)}.")
     tasks = parse_selection(tasks, TASKS, "tasks")
@@ -91,6 +110,10 @@ def make_plan(
 
 
 def resolve_tasks(installed_registry, names):
+    """The installed AndroidWorld task classes for `names`, as {name: class} in canonical order.
+
+    Raises ValueError if a task is missing from the registry or its app_names differ from TaskSpec.apps.
+    """
     names = parse_selection(names, TASKS, "tasks")
     specs = {spec.name: spec for spec in TASK_SPECS}
     selected = {}

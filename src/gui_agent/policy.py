@@ -1,4 +1,10 @@
-"""Shared observed-state GUI policy for baseline and evidence-state variants."""
+"""Shared observed-state GUI policy for baseline and evidence-state variants.
+
+The model side of the agent. runner.policy_for builds a ModelPolicy (via create_policy) and
+GuiAgent.step calls its decide() once per step. A providers/ backend makes the one request, and
+agent.validate_action checks the answer before it is returned. Both variants see the same observation
+and history; evidence_state adds an evidence register to the prompt, the schema and the answer.
+"""
 
 import base64
 import json
@@ -67,6 +73,10 @@ def _nullable(schema):
 
 
 def action_schema(*, evidence_state=False, current_observation_id=None):
+    """The strict JSON schema of one model answer: every field required, the unused ones nullable.
+
+    evidence_state adds the evidence register, whose observation_id is pinned to the current observation.
+    """
     action_types = [
         "click",
         "input_text",
@@ -118,8 +128,9 @@ def action_schema(*, evidence_state=False, current_observation_id=None):
 def canonical_action(action):
     """Keep only the fields the chosen action type uses, as AndroidWorld's JSONAction does.
 
-    Strict schemas force every field to be present, so models often fill unused ones
-    (e.g. goal_status on a click). They are dropped, never executed, and reported.
+    Strict schemas force every field to be present. Null means "unused" and normalize_action drops it
+    before this, but models also put values into fields the action does not use (e.g. text on an
+    open_app). Those are dropped, never executed, and returned by name so the caller can report them.
     An index wins over x/y for a click, because AndroidWorld taps the element then.
     """
     allowed = set(ACTION_CONTRACTS.get(action.get("action_type"), (set(),))[0])
@@ -130,6 +141,16 @@ def canonical_action(action):
 
 
 def normalize_action(raw, observation, *, evidence_state=False, previous_evidence=None, report=None):
+    """Turn the model's raw JSON text into (action, evidence); raise ValueError saying what is wrong.
+
+    A strict schema makes the model fill every field, so a null means "unused" and is dropped here, and
+    canonical_action then drops the values the chosen type does not use. `report`, if given, gets
+    `ignored_fields`: everything dropped, plus fields outside the schema. complete / infeasible become
+    AndroidWorld's `status` action, and validate_action checks the result against the observation.
+    For evidence_state the register must cite this observation_id and valid element indices, and its
+    verdict on the previous postcondition must fit `previous_evidence` (not_applicable exactly when there
+    is none, normally the first step). `evidence` is None for baseline.
+    """
     try:
         parsed = json.loads(raw)
     except (TypeError, json.JSONDecodeError):
@@ -216,6 +237,12 @@ def model_identity(requested, returned, declared=None):
 
 
 class ModelPolicy:
+    """The agent's decision maker: one model request per step, for the `baseline` or `evidence_state` variant.
+
+    It remembers the previous step's evidence register between calls. `real_model = True` makes GuiAgent
+    count its requests against max_model_requests.
+    """
+
     real_model = True
 
     def __init__(self, backend, *, variant="baseline", images=True, expected_returned_model=None):
@@ -226,10 +253,25 @@ class ModelPolicy:
         self.previous_evidence = None
 
     def preflight(self):
+        """Offline facts to record with the run: provider, model, variant, image input, key set or not.
+
+        No network call, so `inference_tested` stays False; the key itself is never read into the result.
+        """
         return {**self.backend.preflight(), "variant": self.variant, "image_input_enabled": self.images}
 
     def decide(self, goal, observation, history):
+        """Ask the model for one action. Returns (action, metadata).
+
+        Flow: build the user context (goal, observation, its observation_id, recent history, previous
+        evidence) and the strict schema; attach the current screenshot as a data URL when images are on;
+        send one request through the backend; check the returned model ID with model_identity; then
+        normalize_action parses, trims and validates the answer. `metadata` records the request: usage, raw
+        output, ignored fields, identity check, evidence. A bad answer raises ProviderResponseError (a
+        ValueError) with that metadata attached, so GuiAgent can still trace it and count the request.
+        """
         evidence_variant = self.variant == "evidence_state"
+        # previous_evidence belongs to one episode. runner.py builds one policy per episode; this reset also
+        # covers a reused object, because history is empty exactly at step 1.
         if not history:
             self.previous_evidence = None
         current_id = observation_id(observation)
@@ -298,6 +340,9 @@ class ModelPolicy:
                 "reason": evidence["previous_postcondition_reason"],
                 "source": "model_assessment_not_verifier",
             }
+            # Known property: previous_evidence advances as soon as the answer is accepted here, before the
+            # agent executes the action. If the action is then refused (a stale target, say), the next prompt
+            # still carries this step's expected_postcondition for an action that never ran.
             self.previous_evidence = evidence
         return action, metadata
 
