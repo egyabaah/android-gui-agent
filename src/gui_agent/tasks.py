@@ -28,6 +28,11 @@ TASK_SPECS = (
     TaskSpec("MarkorCreateNoteAndSms", "multi_app", ("markor", "simple sms messenger")),
 )
 TASKS = tuple(spec.name for spec in TASK_SPECS)
+# Exploration only, never in the default plan or a published series: selectable by name with --tasks.
+# ExpenseAddMultipleFromMarkor was the group's first choice for the multi-app row: find the 2
+# reimbursable rows among 102 in a Markor note and log them in Pro Expense.
+EXPLORATION_TASK_SPECS = (TaskSpec("ExpenseAddMultipleFromMarkor", "multi_app", ("pro expense", "markor")),)
+ALL_TASKS = TASKS + tuple(spec.name for spec in EXPLORATION_TASK_SPECS)
 VARIANTS = ("baseline", "evidence_state")
 
 
@@ -68,7 +73,7 @@ def make_plan(
     """
     if phase not in PHASE_SEEDS:
         raise ValueError(f"Phase must be one of {sorted(PHASE_SEEDS)}.")
-    tasks = parse_selection(tasks, TASKS, "tasks")
+    tasks = parse_selection(tasks, TASKS if tasks is None else ALL_TASKS, "tasks")
     variants = parse_selection(variants, VARIANTS, "variants")
     if isinstance(trials, str):
         try:
@@ -81,7 +86,7 @@ def make_plan(
         for trial in trials:
             # Alternate over tasks as well as trials, so neither variant runs first in most
             # pairs; the canonical task index keeps each task's order selection-independent.
-            order = list(variants) if (TASKS.index(task) + trial) % 2 else list(reversed(variants))
+            order = list(variants) if (ALL_TASKS.index(task) + trial) % 2 else list(reversed(variants))
             seed = PHASE_SEEDS[phase] + trial
             for pair_order, variant in enumerate(order, 1):
                 rows.append(
@@ -115,8 +120,8 @@ def resolve_tasks(installed_registry, names):
 
     Raises ValueError if a task is missing from the registry or its app_names differ from TaskSpec.apps.
     """
-    names = parse_selection(names, TASKS, "tasks")
-    specs = {spec.name: spec for spec in TASK_SPECS}
+    names = parse_selection(names, TASKS if names is None else ALL_TASKS, "tasks")
+    specs = {spec.name: spec for spec in TASK_SPECS + EXPLORATION_TASK_SPECS}
     selected = {}
     for name in names:
         if name not in installed_registry:

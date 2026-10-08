@@ -386,12 +386,13 @@ class ActionOutcomeUnknown(RuntimeError):
 
 # The only apps the agent may open. The validator and the response schema in policy.py read this tuple;
 # the prompt (policy.SYSTEM) writes the names out, and a test keeps it naming exactly these apps.
-APP_NAMES = ("Contacts", "Markor", "Simple SMS Messenger")
+APP_NAMES = ("Contacts", "Markor", "Simple SMS Messenger", "Pro Expense")
 # Their Android packages, for the completion gate's check of the app in front.
 APP_PACKAGES = {
     "Contacts": "com.google.android.contacts",
     "Markor": "net.gsantner.markor",
     "Simple SMS Messenger": "com.simplemobiletools.smsmessenger",
+    "Pro Expense": "com.arduia.expense",  # the exploration task only (tasks.EXPLORATION_TASK_SPECS)
 }
 
 # The subset of AndroidWorld's JSONAction the agent may send: action_type -> (allowed, required fields).

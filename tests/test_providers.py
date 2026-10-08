@@ -549,7 +549,7 @@ class ProviderTests(unittest.TestCase):
                 self.assertEqual([n for n in nodes(schema) if isinstance(n.get("type"), list)], [])
                 self.assertEqual(
                     schema["properties"]["app_name"],
-                    {"anyOf": [{"type": "string", "enum": ["Contacts", "Markor", "Simple SMS Messenger"]},
+                    {"anyOf": [{"type": "string", "enum": ["Contacts", "Markor", "Simple SMS Messenger", "Pro Expense"]},
                                {"type": "null"}]},
                 )  # fmt: skip
                 self.assertEqual(

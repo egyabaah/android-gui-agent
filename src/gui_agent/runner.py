@@ -6,7 +6,9 @@ checks. The parent (execute) holds the emulator lock and the watchdog from super
 """
 
 import copy
+import dataclasses
 import hashlib
+import importlib
 import json
 import os
 import random
@@ -207,6 +209,60 @@ def installed_tasks(names, expected_revision):
     return resolve_tasks(task_registry.get_registry(task_registry.ANDROID_WORLD_FAMILY), names)
 
 
+# How a dataclass in task params (AndroidWorld's sqlite_schema_utils.Expense, say) is stored in JSON.
+DATACLASS_KEY = "__dataclass__"
+
+
+def params_to_json(value):
+    """Task params in a form JSON can hold: a dataclass becomes its fields plus DATACLASS_KEY.
+
+    Plain params (the three course tasks) come back unchanged, so their params_sha256 does not move.
+    """
+    if dataclasses.is_dataclass(value) and not isinstance(value, type):
+        kind = type(value)
+        fields = {
+            field.name: params_to_json(getattr(value, field.name)) for field in dataclasses.fields(value)
+        }
+        return {DATACLASS_KEY: f"{kind.__module__}:{kind.__qualname__}", **fields}
+    if isinstance(value, dict):
+        return {key: params_to_json(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [params_to_json(item) for item in value]
+    return value
+
+
+def params_from_json(value, *, allowed_modules=("android_world.",)):
+    """The inverse of params_to_json, for the task constructor. Only AndroidWorld classes are rebuilt."""
+    if isinstance(value, dict):
+        if DATACLASS_KEY in value:
+            module, _, name = str(value[DATACLASS_KEY]).partition(":")
+            if not any(module == allowed or module.startswith(allowed) for allowed in allowed_modules):
+                raise ValueError(
+                    f"Refusing to rebuild {module}:{name}; only android_world classes are allowed."
+                )
+            kind = importlib.import_module(module)
+            for part in name.split("."):
+                kind = getattr(kind, part, None)
+            # Only a dataclass defined in that module under that name: a name may not walk to an imported
+            # module's function (adb_utils:os.system) or to anything else that could run on construction.
+            if not (
+                isinstance(kind, type)
+                and dataclasses.is_dataclass(kind)
+                and kind.__module__ == module
+                and kind.__qualname__ == name
+            ):
+                raise ValueError(f"Refusing to rebuild {module}:{name}: not a dataclass defined there.")
+            fields = {
+                key: params_from_json(item, allowed_modules=allowed_modules) for key, item in value.items()
+            }
+            fields.pop(DATACLASS_KEY)
+            return kind(**fields)
+        return {key: params_from_json(item, allowed_modules=allowed_modules) for key, item in value.items()}
+    if isinstance(value, list):
+        return [params_from_json(item, allowed_modules=allowed_modules) for item in value]
+    return value
+
+
 def materialize(rows, task_types):
     """Save actual generated params once per case; variants receive deep copies."""
     import numpy as np
@@ -218,7 +274,7 @@ def materialize(rows, task_types):
         if case_id not in cases:
             random.seed(row["seed"])
             np.random.seed(row["seed"])
-            cases[case_id] = task_types[row["task"]].generate_random_params()
+            cases[case_id] = params_to_json(task_types[row["task"]].generate_random_params())
         row["params"] = copy.deepcopy(cases[case_id])
         row["params_sha256"] = canonical_hash(row["params"])
     return prepared
@@ -430,7 +486,7 @@ def run_worker(request_path):
         )
         random.seed(row["seed"])
         np.random.seed(row["seed"])
-        task = task_types[row["task"]](copy.deepcopy(row["params"]))
+        task = task_types[row["task"]](params_from_json(copy.deepcopy(row["params"])))
         monitor.call("reset_environment", PHASE_SECONDS["reset_environment"], env.reset, go_home=True)
         row["app_settings_reset"] = monitor.call(
             "reset_app_settings",

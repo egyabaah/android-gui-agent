@@ -1,7 +1,8 @@
 """One-time task-app setup on the running disposable emulator (AndroidWorld environment only).
 
 Runs AndroidWorld's own setup path (install if missing, onboarding, default-app selection and a
-per-app snapshot) for exactly the three project apps: Contacts, Markor and Simple SMS Messenger.
+per-app snapshot) for the three project apps, Contacts, Markor and Simple SMS Messenger, and for Pro
+Expense, which only the exploration task ExpenseAddMultipleFromMarkor uses.
 Usage, with the emulator from docs/setup.md running:
 
     ~/.local/share/androidworld/venv/bin/python scripts/setup_task_apps.py [--adb PATH] [--console-port 5554]
@@ -19,12 +20,13 @@ os.environ.setdefault("GRPC_VERBOSITY", "ERROR")
 from android_world.env import adb_utils, env_launcher  # noqa: E402
 from android_world.env.setup_device import apps, setup  # noqa: E402
 
-TASK_APPS = (apps.ContactsApp, apps.MarkorApp, apps.SimpleSMSMessengerApp)
+# ExpenseApp (Pro Expense) only for the exploration task ExpenseAddMultipleFromMarkor.
+TASK_APPS = (apps.ContactsApp, apps.MarkorApp, apps.SimpleSMSMessengerApp, apps.ExpenseApp)
 CONTACTS, NOTIFICATIONS = "com.google.android.contacts", "android.permission.POST_NOTIFICATIONS"
 
 
 def main():
-    """Set up the three task apps, then deny the Contacts notification prompt; exit 1 with a fix on adb errors."""
+    """Set up the task apps (TASK_APPS), then deny the Contacts notification prompt; exit 1 with a fix on adb errors."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     # Same SDK location as scripts/setup_androidworld.sh.
     sdk = Path(os.environ.get("ANDROID_HOME") or Path.home() / "Android/Sdk")
@@ -33,7 +35,7 @@ def main():
     args = parser.parse_args()
     serial = f"emulator-{args.console_port}"
     # emulator_setup=False: AndroidWorld's own switch would set up every benchmark app (setup_apps). The
-    # loop below runs the same steps for the three project apps only.
+    # loop below runs the same steps for TASK_APPS only.
     env = env_launcher.load_and_setup_env(
         console_port=args.console_port, emulator_setup=False, adb_path=args.adb
     )
