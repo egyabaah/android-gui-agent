@@ -1,6 +1,12 @@
 #!/usr/bin/env python3
 """Browsable results: one Markdown page per counted episode, raw logs and release assets.
 
+It only reformats what `gui-agent report` and the traces already hold. Outcomes, verifier scores,
+agent claims and token totals are copied from the report rows; this script never decides one (the
+index only tallies the outcomes per phase and model). What it derives itself is limited to timing and
+usage figures from the traces (each step's video time, request latency, prompt sizes, thinking share)
+and, with --price, the cost: the report's token totals times a list price.
+
 Reads the counted rows of `gui-agent report` (index.json) and the collections they came from,
 then writes under the output directory:
 
@@ -14,9 +20,11 @@ then writes under the output directory:
 - raw/<collection>/: the collection files plus each counted attempt's result.json and trace.jsonl.
 
 --stage-release DIR copies each video and a zip of its full-size screenshots under release
-names, with SHA256SUMS. Videos and full-size screenshots never go into git. --series NAME marks
-a later series of runs (such as series 2 after the v1.0.0 fixes): it names the series on every
-page and prefixes its release asset names, so two releases never hold the same file name.
+names, with SHA256SUMS. Videos and full-size screenshots never go into git: a release holds them
+(every page links its asset by URL), while git holds the small traces and results under raw/, so
+each claim on a page can be checked from a clone. --series NAME marks a later series of runs (such
+as series 2 after the v1.0.0 fixes): it names the series on every page and prefixes its release
+asset names, so two releases never hold the same file name.
 
 This script is outside src/gui_agent, so it does not change the source hash frozen into runs.
 """
@@ -34,11 +42,14 @@ import tempfile
 import zipfile
 from pathlib import Path
 
+# What raw/ copies into git: small text files only. Videos and screenshots go to the release instead.
 COLLECTION_FILES = ("inputs.json", "results.json", "results.csv", "attempts.jsonl")
 ATTEMPT_FILES = ("result.json", "trace.jsonl")
 SHEET_COLUMNS = 8
+# Trace step status -> words for the Outcome column; any other status is shown as recorded.
 STATUS_TEXT = {"executed": "done", "finished": "episode ends"}
 ANALYSIS = Path(__file__).resolve().parents[1] / "docs" / "failure-analysis.md"
+# The task with two checks: AndroidWorld scores it as their mean (note, SMS), hence PARTIAL (0.5).
 COMPOSITE = "MarkorCreateNoteAndSms"
 
 
@@ -49,6 +60,7 @@ def stem(row):
 
 
 def page_name(row):
+    """Page file name. The phase is the folder (episodes/<phase>/), so unlike stem() it is not repeated."""
     return f"{row.get('label', '')}{row['task']}-{row['seed']}-{row['variant']}"
 
 
@@ -59,6 +71,10 @@ def _series(rows):
 
 
 def _attempt(row, runs):
+    """The attempt folder of a row: the first --runs directory that holds <collection>/attempts/<id>.
+
+    Raises FileNotFoundError when none does.
+    """
     for root in [runs] if isinstance(runs, (str, Path)) else runs:
         candidate = Path(root) / row["collection"] / "attempts" / row["attempt_id"]
         if candidate.is_dir():
@@ -72,6 +88,7 @@ def _clock(seconds):
 
 
 def _cell(value, limit=None):
+    """Table cell text on one line, cut at ``limit`` characters with an ellipsis; ``|`` is escaped."""
     text = "" if value is None else " ".join(str(value).split())
     if limit and len(text) > limit:
         text = text[: limit - 1] + "…"
@@ -79,6 +96,7 @@ def _cell(value, limit=None):
 
 
 def _action(action):
+    """Action column text, such as ``click #3``, ``click (120, 80)`` or ``input_text #2 "note"``."""
     kind = action.get("action_type") or "?"
     if kind == "status":
         return action.get("goal_status") or "status"
@@ -92,7 +110,14 @@ def _action(action):
 
 
 def step_rows(attempt):
-    """Per step: video time (sum of the earlier step durations), action, target, outcome, evidence."""
+    """Per step: video time (sum of the earlier step durations), action, target, outcome, evidence.
+
+    Returns one dict per trace line with the keys step, video (mm:ss), action, target, outcome,
+    evidence and screenshot.
+    """
+    # The trace holds each step's duration but no clock time, so a step's video time is the sum of the
+    # durations before it. Time outside the steps (trace writes, start-up before step 1) is not counted,
+    # hence the "about ±1 s" under every table.
     rows, elapsed = [], 0.0
     for line in (Path(attempt) / "trace.jsonl").read_text(encoding="utf-8").splitlines():
         if not line.strip():
@@ -132,6 +157,8 @@ def _sheet(attempt, target):
     rows = math.ceil(len(shots) / columns)
     target.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
+        # ffmpeg reads numbered files, but the screens are named screen_NNN.png (plus terminal.png), so
+        # copy them in order to img_001.png, img_002.png, ...
         for number, shot in enumerate(shots, 1):
             shutil.copyfile(shot, Path(tmp) / f"img_{number:03d}.png")
         label = (
@@ -176,6 +203,8 @@ def _requests(attempt):
 def _per_request(phase, model, requests):
     """Median and largest prompt, and the thinking share of the output tokens."""
     usages = [request.get("usage") or {} for request in requests]  # Anthropic or OpenAI-style keys
+    # Prompt size = fresh input plus cached input (the sum report.py uses for tokens in). A request that
+    # reported no input count is skipped rather than counted as an empty prompt.
     prompts = [
         (usage.get("input_tokens") or usage.get("prompt_tokens") or 0)
         + (usage.get("cache_read_input_tokens") or 0)
@@ -201,7 +230,13 @@ def _per_request(phase, model, requests):
 
 
 def usage(rows, runs, prices):
-    """Markdown table of model requests, tokens, cost and request latency per phase, model, task, variant."""
+    """Markdown table of model requests, tokens, cost and request latency per phase, model, task, variant.
+
+    One row per (phase, model, task, variant) group, then totals per phase, model and variant and per
+    phase and model, then a per-request table (prompt size, thinking share) with one row per phase and
+    model. Requests and their latency are read from each attempt's trace; tokens come from the report
+    rows. ``prices`` maps a model to (USD per million input tokens, USD per million output tokens).
+    """
     groups = {}
     for row in rows:
         key = (row["phase"], row.get("requested_model") or "unknown model", row["task"], row["variant"])
@@ -215,6 +250,7 @@ def usage(rows, runs, prices):
         "| " + " | ".join("---" for _ in columns) + " |",
     ]
     totals = {}  # per (phase, model, variant), and per (phase, model) under variant ""
+    # Final phase first, then by model; the sort is stable, so the report's order is kept within a model.
     for key in sorted(groups, key=lambda key: (key[0] != "final", key[1])):
         group = groups[key]
         requests = [request for row in group for request in _requests(_attempt(row, runs))]
@@ -225,6 +261,7 @@ def usage(rows, runs, prices):
             total["requests"] += requests
             total["costs"] += costs
         lines.append(_usage_line(key[0], key[1], f"`{key[2]}`", key[3], group, requests, costs))
+    # Per variant first, then the all-variant total (variant "") of each phase and model.
     for phase, model, variant in sorted(totals, key=lambda key: (key[0] != "final", key[1], key[2] == "")):
         total = totals[(phase, model, variant)]
         lines.append(
@@ -250,6 +287,7 @@ def usage(rows, runs, prices):
 def _usage_line(phase, model, task, variant, group, requests, costs):
     tokens_in = sum(row.get("tokens_in") or 0 for row in group)
     tokens_out = sum(row.get("tokens_out") or 0 for row in group)
+    # One unpriced episode makes the whole group "not priced": a partial sum would understate the cost.
     cost = "not priced" if any(cost is None for cost in costs) else f"${sum(costs):.4f}"
     ordered = sorted(float(request["wall_seconds"]) for request in requests)
     median = "" if not ordered else f"{statistics.median(ordered):.1f}"
@@ -284,6 +322,7 @@ def _meaning(row, analysis):
 
 
 def _page(row, steps, *, release_url, raw, sheet, prices, analysis=None):
+    """One episode's Markdown page: result table, links to the evidence, screens sheet and step table."""
     score = row.get("verifier_score")
     verifier = row["outcome"].replace("_", " ") + (f" ({score:g})" if score is not None else "")
     claimed = {True: "yes", False: "no"}.get(row.get("agent_claimed_complete"), "—")
@@ -311,6 +350,7 @@ def _page(row, steps, *, release_url, raw, sheet, prices, analysis=None):
         *([_meaning(row, analysis), ""] if _meaning(row, analysis) else []),
         f"**Goal:** {_cell(row.get('goal'))}",
         "",
+        # Video and screenshots live in the release (full URL); trace and result are the copies in git (raw).
         f"**Evidence:** [video]({release_url}/{stem(row)}.webm) · "
         f"[screenshots (zip)]({release_url}/{stem(row)}-screens.zip) · "
         f"[trace]({raw}/trace.jsonl) · [result]({raw}/result.json)",
@@ -347,8 +387,13 @@ def _page(row, steps, *, release_url, raw, sheet, prices, analysis=None):
 
 
 def _copy_raw(row, attempt, out):
+    """Copy the collection's files and this attempt's result.json and trace.jsonl under <out>/raw/.
+
+    This is what git keeps of a run: the logs behind each page. Videos and screenshots stay out.
+    """
     collection = Path(out) / "raw" / row["collection"]
     for name in COLLECTION_FILES:
+        # attempt is <collection>/attempts/<id>, so parents[1] is the collection folder.
         source = attempt.parents[1] / name
         if source.is_file():
             collection.mkdir(parents=True, exist_ok=True)
@@ -361,7 +406,10 @@ def _copy_raw(row, attempt, out):
 
 
 def _index(rows, out, intro=None):
-    """Episode table per phase and model, final runs first, with a legend for the scores."""
+    """Episode table per phase and model, final runs first, with a legend for the scores.
+
+    Writes <out>/episodes/README.md. ``intro`` (Markdown text) goes below the legend.
+    """
     analysis = _link(ANALYSIS, Path(out) / "episodes")
     lines = [
         f"# Episodes{_series(rows)}",
@@ -383,6 +431,7 @@ def _index(rows, out, intro=None):
     groups = {}
     for row in rows:
         groups.setdefault((row["phase"], row.get("requested_model") or "unknown model"), []).append(row)
+    # Final phase first; the sort is stable, so the other phases keep the order of the rows.
     for phase, model in sorted(groups, key=lambda key: key[0] != "final"):
         group = groups[(phase, model)]
         labelled = any(row.get("label") for row in group)
@@ -421,7 +470,12 @@ def _counts(group):
 
 
 def build(rows, runs, out, release_url, *, sheets=True, prices=None, intro=None):
-    """Write one page per row, the episode index and the raw logs; return the page paths."""
+    """Write one page per row, the episode index and the raw logs; return the page paths.
+
+    Also writes usage.md. A row without a ``goal`` gets it from its attempt's result.json, because the
+    report rows do not carry it. ``sheets=False`` skips the ffmpeg screen sheets; ``intro`` goes to the
+    index.
+    """
     written = []
     for row in rows:
         attempt = _attempt(row, runs)
@@ -485,6 +539,10 @@ def stage_release(rows, runs, dist):
 
 
 def main(argv=None):
+    """Write the pages for the report rows that have an attempt, then stage a release if asked; return 0.
+
+    A missing attempt folder or an unreadable report raises, so the success line is never printed.
+    """
     parser = argparse.ArgumentParser(description="Browsable episode pages, raw logs and release assets.")
     parser.add_argument(
         "--report", nargs="+", required=True, help="index.json files written by gui-agent report"
@@ -508,7 +566,7 @@ def main(argv=None):
     )
     args = parser.parse_args(argv)
     rows = [row for path in args.report for row in json.loads(Path(path).read_text(encoding="utf-8"))["rows"]]
-    rows = [row for row in rows if row.get("attempt_id")]
+    rows = [row for row in rows if row.get("attempt_id")]  # NOT_RUN rows have no attempt: no trace, no page
     if args.series:
         for row in rows:
             row["series"] = args.series

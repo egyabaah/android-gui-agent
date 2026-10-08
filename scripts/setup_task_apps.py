@@ -29,6 +29,8 @@ def main():
     parser.add_argument("--console-port", type=int, default=5554)
     args = parser.parse_args()
     serial = f"emulator-{args.console_port}"
+    # emulator_setup=False: AndroidWorld's own switch would set up every benchmark app (setup_apps). The
+    # loop below runs the same steps for the three project apps only.
     env = env_launcher.load_and_setup_env(
         console_port=args.console_port, emulator_setup=False, adb_path=args.adb
     )

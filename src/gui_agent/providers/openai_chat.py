@@ -15,6 +15,8 @@ from .http import (
 
 
 class OpenAIChat:
+    """OpenAI-compatible Chat Completions; the schema goes in response_format or in the prompt."""
+
     name = "openai_chat"
 
     def __init__(
@@ -39,6 +41,7 @@ class OpenAIChat:
         )
 
     def preflight(self):
+        """Run-record facts, no request: provider, model and whether the key variable is set."""
         return {
             "provider": self.name,
             "model": self.model,
@@ -47,6 +50,11 @@ class OpenAIChat:
         }
 
     def complete(self, messages, schema, image_data_url, metadata):
+        """One /chat/completions request; the contract and the metadata keys are in the package docstring.
+
+        Reads choices[0].message.content. Only finish_reason "stop" is a complete reply: any other one
+        (length, for example) is an incomplete reply, and a message ``refusal`` is its own error.
+        """
         key = os.environ.get(self.api_key_env) if self.api_key_env else None
         if self.api_key_env and not key:
             raise ProviderResponseError(
@@ -56,16 +64,18 @@ class OpenAIChat:
         user_content = [{"type": "text", "text": messages[1]["content"]}]
         if image_data_url:
             user_content.append({"type": "image_url", "image_url": {"url": image_data_url}})
-        system = dict(messages[0])
+        system = dict(messages[0])  # a copy, so the schema text never reaches the caller's message
         if self.structured_mode != "json_schema":
             system["content"] += schema_instruction(schema)
         body = {
             "model": self.model,
             "messages": [system, {"role": "user", "content": user_content}],
             "stream": False,
+            # Chat Completions names the output cap max_tokens (OpenAI Responses: max_output_tokens).
             "max_tokens": self.max_output_tokens,
         }
         if self.structured_mode == "json_schema":
+            # strict: the provider enforces the schema itself; the other modes only describe it in the prompt.
             body["response_format"] = {
                 "type": "json_schema",
                 "json_schema": {"name": ACTION_NAME, "strict": True, "schema": schema},

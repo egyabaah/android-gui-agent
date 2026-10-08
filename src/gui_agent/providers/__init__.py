@@ -1,6 +1,37 @@
 """Model transports behind one contract: complete(messages, schema, image, metadata) -> raw JSON text.
 
 Every transport sends exactly one request per call: no hidden retry, no fallback model.
+
+complete() contract (policy.py is the only caller):
+
+- In: ``messages`` is [system, user], each a dict with a string ``content``; ``schema`` is the action's
+  JSON Schema; ``image`` is a ``data:image/...;base64,`` URL or None.
+- Out: the reply as JSON text for one action. Transports do not validate it (policy.py does); in the
+  ``json_object`` and ``prompt`` modes they first cut it to its outermost ``{...}``.
+- Failure: a missing key, an HTTP or transport error, a refusal, an unfinished reply or an empty reply
+  raises ProviderResponseError. Its message never holds the key or a response body; the evidence
+  gathered so far is on ``exc.metadata``.
+- ``metadata`` is filled in place, and agent.py stores it as the step's ``model`` trace field, also
+  after a failure. policy.py pre-sets request_count to 0 and actual_model, response_id, usage,
+  wall_seconds and raw_output to None. Text from a keyed endpoint is stored with the key redacted.
+  The keys:
+  - ``request_count`` (1 once a request was sent; counted against the model-request budget) and
+    ``wall_seconds`` (how long that request took).
+  - once a reply arrives, even if it is then rejected: ``actual_model`` (what the endpoint says it
+    served; policy.py checks it), ``response_id``, ``usage`` (token counts under the provider's own
+    names), ``raw_output`` (the reply text before any cutting) and the provider's end-of-reply field:
+    ``finish_reason`` (chat, Ollama), ``stop_reason`` (Anthropic), ``response_status`` and
+    ``incomplete_details`` (OpenAI Responses). A refusal adds ``refusal`` (chat) or ``stop_details``
+    (Anthropic).
+  - after an HTTP error: ``http_status``, ``redirect_blocked`` (a 3xx that was refused),
+    ``request_id``, ``raw_output`` (the error body, capped at 4096) and ``raw_output_truncated``.
+  - after a connection or timeout failure: ``transport_error_type`` (stdlib transports) or
+    ``error_type`` (Anthropic SDK: any SDK exception, HTTP errors included).
+
+preflight() returns the run-record facts (provider, model, api_key_configured, inference_tested)
+without a request. ``api_key_configured`` is None, or absent, when the endpoint takes no key; runner.py
+refuses to start on False. ``inference_tested`` is always False: only ``doctor --probe`` sends a real
+request.
 """
 
 from .anthropic_messages import AnthropicMessages

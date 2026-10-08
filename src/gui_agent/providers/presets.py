@@ -24,11 +24,13 @@ PROTOCOLS = tuple(TRANSPORT_MODES)
 
 @dataclass(frozen=True)
 class Preset:
+    """Defaults for one provider name: transport, endpoint, key variable, structured mode, image input."""
+
     protocol: str
     base_url: str | None  # None: --base-url is required
     key_env: str | None  # None: the endpoint takes no key
     structured_mode: str = "json_schema"
-    images: bool = True
+    images: bool = True  # False: the model takes no screenshot, so only the accessibility tree is sent
 
 
 PRESETS = {
@@ -51,7 +53,12 @@ PRESETS = {
 
 
 def resolve(provider, *, base_url=None, api_key_env=None, structured_mode=None, text_only=False):
-    """Fill unset options from the preset; explicit values win."""
+    """Fill unset options from the preset; explicit values win.
+
+    Returns protocol, base_url, api_key_env, structured_mode and text_only (no screenshot). Raises
+    ValueError for an unknown provider, a missing base URL, or a structured mode its transport cannot
+    honor.
+    """
     if provider not in PRESETS:
         raise ValueError(f"Unknown provider {provider!r}; choose one of {sorted(PRESETS)}.")
     preset = PRESETS[provider]

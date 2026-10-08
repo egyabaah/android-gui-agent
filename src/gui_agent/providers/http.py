@@ -52,6 +52,12 @@ def failure_message(host, key_env, timeout, *, status=None, error=None):
 
 
 def _endpoint(base_url, suffix, *, keyed=False, allow_insecure_http=False):
+    """Check a provider base URL and return the endpoint URL: the base without a trailing slash + suffix.
+
+    Raises ValueError unless base_url is an HTTP(S) URL with no embedded credentials, query or fragment.
+    A keyed endpoint on plain HTTP is accepted only for a loopback host or with allow_insecure_http, so
+    a key is never sent in clear text over the network by accident.
+    """
     parsed = urllib.parse.urlsplit(base_url)
     if (
         parsed.scheme not in {"http", "https"}
@@ -75,16 +81,28 @@ def _endpoint(base_url, suffix, *, keyed=False, allow_insecure_http=False):
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Follow no redirect: urllib then raises the 3xx reply as an HTTPError, which _post_json records."""
+
     # A redirect could forward the Authorization header (the key) to another host.
     def redirect_request(self, request, fp, code, msg, headers, newurl):
         return None
 
 
 def _open_no_redirect(request, timeout):
+    """Send the request without following redirects. Tests patch this, so they never touch the network."""
     return urllib.request.build_opener(_NoRedirect()).open(request, timeout=timeout)
 
 
 def _post_json(url, body, *, api_key, timeout, metadata, key_env=None):
+    """POST ``body`` as JSON and return the reply as a dict.
+
+    The key, if any, goes only in the Authorization header. Sets request_count and wall_seconds on
+    ``metadata``. Every failure raises ProviderResponseError with ``metadata`` filled for that case: an
+    HTTP error (http_status, redirect_blocked, request_id and a capped, redacted raw_output), a connection
+    or timeout failure (transport_error_type), or a reply that is not a JSON object (raw_output). The
+    message comes from failure_message: the status or error type and the fix, never the key or a body.
+    ``key_env`` only names the key variable in that message.
+    """
     headers = {"Content-Type": "application/json"}
     if api_key:
         headers["Authorization"] = "Bearer " + api_key
@@ -100,6 +118,7 @@ def _post_json(url, body, *, api_key, timeout, metadata, key_env=None):
     except urllib.error.HTTPError as exc:
         metadata["wall_seconds"] = time.perf_counter() - started
         metadata["http_status"] = exc.code
+        # A 3xx arrives here because _NoRedirect declined to follow it.
         metadata["redirect_blocked"] = 300 <= exc.code < 400
         request_id = (
             (exc.headers.get("x-request-id") or exc.headers.get("openai-request-id")) if exc.headers else None
@@ -107,7 +126,7 @@ def _post_json(url, body, *, api_key, timeout, metadata, key_env=None):
         if request_id:
             metadata["request_id"] = _safe_raw(str(request_id)[:200], api_key)
         try:
-            raw = exc.read(4097)
+            raw = exc.read(4097)  # one byte past the 4096 cap, to tell whether the body was cut
             metadata["raw_output"] = _safe_raw(raw[:4096].decode("utf-8", errors="replace"), api_key)
             metadata["raw_output_truncated"] = len(raw) > 4096
         except (OSError, ValueError):
@@ -116,7 +135,7 @@ def _post_json(url, body, *, api_key, timeout, metadata, key_env=None):
         raise ProviderResponseError(
             failure_message(host, key_env, timeout, status=exc.code), metadata
         ) from None
-    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:  # after HTTPError, which is a URLError
         metadata["wall_seconds"] = time.perf_counter() - started
         metadata["transport_error_type"] = type(exc).__name__
         raise ProviderResponseError(failure_message(host, key_env, timeout, error=exc), metadata) from None

@@ -23,6 +23,7 @@ from .http import (
 
 
 def _make_client(api_key, base_url, timeout):
+    """Build the SDK client for one request per decision: no retry, no redirect, no ambient credentials."""
     try:
         import anthropic
     except ImportError:
@@ -43,10 +44,13 @@ def _make_client(api_key, base_url, timeout):
 
 
 def _dump(value):
+    """An SDK object as a JSON-safe dict without null fields, or None if it has no model_dump."""
     return value.model_dump(mode="json", exclude_none=True) if hasattr(value, "model_dump") else None
 
 
 class AnthropicMessages:
+    """Anthropic Messages API via the SDK (structured_mode: json_schema, tool or prompt)."""
+
     name = "anthropic_messages"
 
     def __init__(
@@ -76,6 +80,7 @@ class AnthropicMessages:
         self._client = self._client_key = None
 
     def preflight(self):
+        """Run-record facts, no request: provider, model and whether the key variable is set."""
         return {
             "provider": self.name,
             "model": self.model,
@@ -95,6 +100,7 @@ class AnthropicMessages:
             )
         body = {
             "model": self.model,
+            # This API names the output cap max_tokens (OpenAI Responses: max_output_tokens).
             "max_tokens": self.max_output_tokens,
             "system": messages[0]["content"],
             "messages": [{"role": "user", "content": content}],
@@ -117,11 +123,18 @@ class AnthropicMessages:
             output_config["effort"] = self.reasoning_effort
         if output_config:
             body["output_config"] = output_config
+        # Sent only when asked for: Claude Haiku 5.5 rejects a temperature (docs/providers.md).
         if self.temperature is not None:
             body["temperature"] = self.temperature
         return body
 
     def complete(self, messages, schema, image_data_url, metadata):
+        """One ``messages.create`` call; the contract and the metadata keys are in the package docstring.
+
+        Accepts only a normal finish: stop_reason end_turn (tool_use in tool mode). A refusal, any other
+        stop reason or an empty reply raises ProviderResponseError, with the reply kept in ``metadata``.
+        The SDK client is built on the first call and reused.
+        """
         if self._client is None:
             key = os.environ.get(self.api_key_env) if self.api_key_env else None
             if self.api_key_env and not key:
@@ -136,7 +149,9 @@ class AnthropicMessages:
         metadata["request_count"] = 1
         try:
             response = self._client.messages.create(**body)
-        except Exception as exc:  # SDK status, timeout and connection errors alike
+        # Deliberately broad: the SDK raises separate status, timeout and connection errors, and whatever
+        # it raises must become one recorded ProviderResponseError, never an uncaught SDK exception.
+        except Exception as exc:
             metadata["wall_seconds"] = time.perf_counter() - started
             metadata["error_type"] = type(exc).__name__
             status = getattr(exc, "status_code", None)
@@ -157,6 +172,7 @@ class AnthropicMessages:
                 self.api_key_env,
                 self.timeout,
                 status=status if isinstance(status, int) else None,
+                # failure_message looks for TimeoutError; the SDK's own timeout class is matched by name.
                 error=TimeoutError() if "Timeout" in type(exc).__name__ else exc,
             )
             raise ProviderResponseError(message, metadata) from None
@@ -170,14 +186,18 @@ class AnthropicMessages:
         )
         blocks = list(getattr(response, "content", None) or [])
         if self.structured_mode == "tool":
+            # tool_choice forces the action tool, so the first tool_use block holds the action as its input.
             call = next((block for block in blocks if getattr(block, "type", None) == "tool_use"), None)
             raw = json.dumps(call.input, ensure_ascii=False) if call is not None else None
-        else:  # the first text block; thinking blocks come before it
+        else:
+            # The action is the first text block. Thinking blocks come before it and are skipped, and
+            # any later text is ignored.
             raw = next((block.text for block in blocks if getattr(block, "type", None) == "text"), None)
         metadata["raw_output"] = _safe_raw(raw, key)
         if stop_reason == "refusal":
             metadata["stop_details"] = _safe_raw(_dump(getattr(response, "stop_details", None)), key)
             raise ProviderResponseError("Provider refused the action request.", metadata)
+        # Only a normal finish passes: max_tokens, for one, leaves cut-off JSON.
         if stop_reason != ("tool_use" if self.structured_mode == "tool" else "end_turn"):
             raise ProviderResponseError("Provider response was incomplete or failed.", metadata)
         if not raw:

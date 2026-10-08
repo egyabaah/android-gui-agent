@@ -6,6 +6,10 @@ from .http import ACTION_NAME, DEFAULT_TIMEOUT, ProviderResponseError, _endpoint
 
 
 def _openai_content(messages, image_data_url):
+    """The Responses ``input``: one user message with the text and, if given, the screenshot after it.
+
+    The system message is not part of ``input``; complete() sends it as ``instructions``.
+    """
     content = [{"type": "input_text", "text": messages[1]["content"]}]
     if image_data_url:
         content.append({"type": "input_image", "image_url": image_data_url})
@@ -13,6 +17,8 @@ def _openai_content(messages, image_data_url):
 
 
 class OpenAIResponses:
+    """OpenAI Responses API with a strict JSON-schema output format; keyed, and nothing stored server-side."""
+
     name = "openai"
 
     def __init__(
@@ -31,6 +37,7 @@ class OpenAIResponses:
         self.url = _endpoint(base_url, "/responses", keyed=True, allow_insecure_http=allow_insecure_http)
 
     def preflight(self):
+        """Run-record facts, no request: provider, model and whether the key variable is set."""
         return {
             "provider": self.name,
             "model": self.model,
@@ -39,6 +46,12 @@ class OpenAIResponses:
         }
 
     def complete(self, messages, schema, image_data_url, metadata):
+        """One /responses request; the contract and the metadata keys are in the package docstring.
+
+        The action is every ``output_text`` part joined. A complete reply needs status "completed"; a
+        ``refusal`` part and an empty reply are their own errors. ``raw_output`` is the text, else the
+        refusals, else the raw output items, so a failed reply still leaves evidence.
+        """
         key = os.environ.get(self.api_key_env)
         if not key:
             raise ProviderResponseError(
@@ -50,10 +63,14 @@ class OpenAIResponses:
             "instructions": messages[0]["content"],
             "input": _openai_content(messages, image_data_url),
             "text": {
+                # strict: the provider enforces the schema itself instead of treating it as a hint.
                 "format": {"type": "json_schema", "name": ACTION_NAME, "strict": True, "schema": schema}
             },
+            # No stored conversation and no server-side tools: every step sends its whole context, and
+            # the only output is the JSON action.
             "store": False,
             "tools": [],
+            # The same name as our option; Chat Completions and Anthropic call it max_tokens.
             "max_output_tokens": self.max_output_tokens,
         }
         if self.reasoning_effort:
