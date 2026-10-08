@@ -102,6 +102,7 @@ Details: [results](docs/results.md), [failure analysis](docs/failure-analysis.md
 | Failure analysis and the before/after improvement | [docs/failure-analysis.md](docs/failure-analysis.md) |
 | Model, configuration, cost, latency | [docs/model-card.md](docs/model-card.md) |
 | The requirements checklist: course deliverables, our extra protocol, open items | [docs/evaluation.md](docs/evaluation.md#requirements-checklist) |
+| The course submission (Moodle): what each uploaded file holds | [SUBMISSION.md](SUBMISSION.md) |
 | Protocol: tasks, seeds, freeze, counting | [docs/evaluation.md](docs/evaluation.md) |
 | How the agent works | [docs/architecture.md](docs/architecture.md) |
 | Slides | [docs/slides/slides.pdf](docs/slides/slides.pdf) (source: [slides.md](docs/slides/slides.md)) |
