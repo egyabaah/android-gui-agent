@@ -72,14 +72,14 @@ its SMS check, so one of the two passed. It counts as not passed.
   `MarkorCreateNote` 201). Confirmation: 3 of 3 each. Three cases per cell cannot show a
   difference either way.
 - **`evidence_state` noticed, but did not fix.** In v1.0.0 its evidence register flagged the
-  wrong file name in all three of its composite episodes; it still declared success. The
-  register is advice to the model, not a gate on `complete`.
+  wrong file name in all three of its composite episodes; it still declared success. In every
+  release up to v1.3.1 the register is advice to the model, not a gate on `complete`.
 - **A completion gate would not have stopped the recorded failures.** All five failed
   `evidence_state` episodes (v1.0.0 composite 201, 202, 203; series-2 `MarkorCreateNote` 201;
   development `MarkorCreateNote` 101) ended with the register's verdict on its previous step
   `"met"`. The two `MarkorCreateNote` failures contain no `not_met` verdict at all
-  ([why](docs/failure-analysis.md#would-a-completion-gate-have-stopped-these-failures)). The code after
-  v1.1.0 builds the gate (issue #17) and Emmanuel Gyabaah's changes to agent context and
+  ([why](docs/failure-analysis.md#would-a-completion-gate-have-stopped-these-failures)). The branch
+  after v1.3.1 builds the gate (issue #17) and Emmanuel Gyabaah's changes to agent context and
   completion (issue #41) differently: open issues stay open until resolved, and a checklist is
   checked against current screen elements ([architecture](docs/architecture.md#policy-variants-policypy)).
   So far it is measured only in a development replication on one Mac

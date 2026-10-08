@@ -151,7 +151,7 @@ def _valid_checklist_item(item):
 def action_schema(*, evidence_state=False):
     """The strict JSON schema of one model answer: every field required, the unused ones nullable.
 
-    evidence_state adds the evidence register. The schema is the same on every step: up to v1.1.0 it pinned
+    evidence_state adds the evidence register. The schema is the same on every step: up to v1.3.1 it pinned
     the register's observation_id to the current observation, which changed it per step and so voided the
     provider's prompt cache on every request (seen live on 8 Oct 2026: cache writes, no reads).
     normalize_action rejects a register that cites another observation instead.

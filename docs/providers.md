@@ -84,7 +84,7 @@ be served from a provider's cache.
 | vLLM, LM Studio, Ollama | the server reuses a repeated prefix if it is set up to | nothing |
 
 The action schema is the same on every step for the same reason: a schema that changes with each
-request voids the cache. (Up to v1.1.0 the `evidence_state` schema pinned the current
+request voids the cache. (Up to v1.3.1 the `evidence_state` schema pinned the current
 `observation_id`; the policy now checks the cited ID itself.)
 
 Every step records `cached_input_tokens` in its trace metadata: the prompt tokens the provider

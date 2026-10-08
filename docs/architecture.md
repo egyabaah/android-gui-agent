@@ -47,7 +47,7 @@ cache rewrite, not one per step. Recorded steps take about 2.3k characters each,
 reaches the budget only near the default limit of 80 steps; the longest counted episode so far
 took 34.
 
-Up to v1.1.0 every request was a fresh `[system, user]` pair whose user message held only the
+Up to v1.3.1 every request was a fresh `[system, user]` pair whose user message held only the
 last 12 steps, without the model's earlier answers. In v1.0.0 composite seed 203
 (`evidence_state`) the SMS sent at step 17 had left that window by step 30, and the agent sent it
 again at step 33.
@@ -173,9 +173,10 @@ and the agent gave up.
 
 Every file name (a name, a dot, an extension) and every `+` phone number in the goal must also
 appear in some item's value (`goal_values`). In the first gated composite run the model listed
-the name without its extension, so the dot went unchecked; now that item is required. Markor
-never shows `name.ext` in one element (the new-file dialog has a name field and an extension
-field; the editor title shows the name alone), so a file name may also be two items: the name,
+the name without its extension, so the dot went unchecked; now that item is required. Markor's
+new-file dialog and editor never show `name.ext` in one element (the dialog has a name field and
+an extension field; the editor title shows the name alone; only the file list shows both), so a
+file name may also be two items: the name,
 and the extension with its dot, each checked against the element it cites. A dotless extension
 field still fails: it shows `md`, and its hint `.md` is placeholder text, which never counts as
 evidence. Evidence must also be current: if a later screen shows the same editable field (same
@@ -193,7 +194,7 @@ parameters or verifier state. It makes a false claim harder and visible; it is n
 The model chooses the requirements, so one it leaves out is not checked, and an item without a
 value is checked only for a valid citation.
 
-Up to v1.1.0 the register did not gate `complete`: the model could declare success while its own
+Up to v1.3.1 the register did not gate `complete`: the model could declare success while its own
 register reported an unmet postcondition. A gate on that last verdict alone would not have
 helped: all 5 failed `evidence_state` episodes with Claude Haiku 5.5 (3 in v1.0.0, 1 in series
 2, 1 in the development round) ended with `previous_postcondition: met`

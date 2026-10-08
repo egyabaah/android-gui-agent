@@ -25,7 +25,7 @@ class Observation:
     index. `image_bytes` is not part of as_dict(): it is saved with the trace and, when images are on,
     sent to the model. `element_ids` (one Android view ID or None per element) is not part of as_dict()
     either: the trace keeps it for the completion gate, and the model never sees it, so its input is
-    the same as up to v1.1.0.
+    the same as up to v1.3.1.
     """
 
     elements: list[dict]
@@ -187,7 +187,7 @@ def harness_status(trace):
     """The status the harness keeps across the whole episode, rebuilt from the trace (not from the model).
 
     `progress`: every non-empty `progress_note` the model wrote, with its step. Unlike the transcript,
-    which drops its oldest steps past a size budget, this list is never cut. (Up to v1.1.0 the history
+    which drops its oldest steps past a size budget, this list is never cut. (Up to v1.3.1 the history
     held only the last 12 steps, and v1.0.0 composite seed 203 re-sent an SMS it had sent 16 steps
     earlier.) `open_issues` (evidence_state only): one entry per `not_met` verdict, naming the
     expectation that failed, until a later register lists it under `resolved_issues`. A verdict on a

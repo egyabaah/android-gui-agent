@@ -177,7 +177,7 @@ Two stricter versions of the gate would not help either:
   201, 202 and 203 with 2, 3 and 1; confirmation 302 and 303 with 2 each) and still passed.
 
 So a gate on the register as it is would not have fixed these failures. The gate built after
-v1.1.0 (issue #17, and Emmanuel Gyabaah's issue #41;
+v1.3.1 (issue #17, and Emmanuel Gyabaah's issue #41;
 [architecture](architecture.md#policy-variants-policypy)) therefore relies on neither: a
 `not_met` opens an issue that the model can close only by citing a screen that shows the fix,
 so recovered episodes are not blocked, and `complete` needs a checklist whose values, including
@@ -288,9 +288,9 @@ The series-2 cases also ran on one Apple Silicon Mac with the series-2 and the s
 classes pending video review, are in [mac-replication.md](mac-replication.md#failures). In short:
 with animations on, slow screen transitions made both code versions repeat taps until the error
 budget ran out (`too_early`). With animations off, series 2 lost three composite episodes to
-coordinate taps the pixel guard refused (`grounding`). Series 3 lost one: the agent claimed done,
-every screen showed the expected file, text and sent SMS, and the gate passed the claim, but
-AndroidWorld scored 0.5 (`false_done`; which check failed is still open).
+coordinate taps the pixel guard refused (`grounding`). Series 3 lost one: after sending the SMS
+the agent went back to Markor to show the full file name for the gate's checklist, and
+AndroidWorld's SMS check requires Simple SMS Messenger in the foreground (`wrong_app`).
 
 ## Development: declared done before saving
 
