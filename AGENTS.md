@@ -20,6 +20,7 @@ GUI agent for AndroidWorld. The tasks are `ContactsAddContact`, `MarkorCreateNot
   recording and review stay separate fields. After the freeze, a change to code, model or
   parameters starts a new, separately labelled series.
 - **Results:** a result needs a real recorded episode and the official verifier; fixture
-  success is not a result. Every reported number comes from `gui-agent report`.
+  success is not a result. Every outcome number comes from `gui-agent report`; cost and
+  latency come from `scripts/episode_pages.py` (`results/usage.md`).
 - **Commits:** Conventional Commits, merged into `main` through pull requests. An independent
   read-only review follows editing.

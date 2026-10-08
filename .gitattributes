@@ -7,3 +7,6 @@
 *.mp4 binary
 *.gif binary
 *.pdf binary
+
+# Run files are evidence: keep them byte for byte (results.csv uses CRLF).
+results/raw/** -text

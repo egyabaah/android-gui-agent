@@ -1,0 +1,2 @@
+attempt_id,case_id,variant,task,trial,seed,status,verifier_score,verifier_success,agent_claimed_complete,steps,real_model_calls,cleanup_status
+7093a699f522439da9cfc1903272bf00,development-ContactsAddContact-101,evidence_state,ContactsAddContact,1,101,evaluated,1.0,True,True,7,7,complete

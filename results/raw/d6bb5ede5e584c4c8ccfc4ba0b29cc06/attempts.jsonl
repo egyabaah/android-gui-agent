@@ -1,0 +1,2 @@
+{"attempt_id": "6bce9ac6871c4081b3aa64cd215407a9", "case_id": "development-MarkorCreateNote-101", "event": "started", "utc": "2026-10-07T21:13:31.831479+00:00", "variant": "baseline"}
+{"attempt_id": "6bce9ac6871c4081b3aa64cd215407a9", "event": "finished", "status": "evaluated", "utc": "2026-10-07T21:15:28.825534+00:00", "verifier_score": 1.0}

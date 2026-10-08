@@ -1,0 +1,5 @@
+attempt_id,case_id,variant,task,trial,seed,status,verifier_score,verifier_success,agent_claimed_complete,steps,real_model_calls,cleanup_status
+6205f9e4eb42465f97d6ebc265ed4e29,development-MarkorCreateNote-101,evidence_state,MarkorCreateNote,1,101,evaluated,0.0,False,True,6,6,complete
+0982d0dd6fd048b3be8dad6697629b4c,development-MarkorCreateNote-101,baseline,MarkorCreateNote,1,101,evaluated,1.0,True,True,8,8,complete
+2174265a7a4540488fdd0bf3f5383879,development-MarkorCreateNoteAndSms-101,baseline,MarkorCreateNoteAndSms,1,101,evaluated,1.0,True,True,13,13,complete
+d928a586162548d4be2c0c8cdb631b6d,development-MarkorCreateNoteAndSms-101,evidence_state,MarkorCreateNoteAndSms,1,101,evaluated,1.0,True,True,14,14,complete

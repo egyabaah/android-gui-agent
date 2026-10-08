@@ -25,7 +25,8 @@ uvx ruff@0.16.10 check . && uvx ruff@0.16.10 format --check .   # or: pip instal
 - **One writer per emulator.** Only one `gui-agent run` may use an AVD at a time, and a lock
   enforces this. Never delete a quarantined lock without the review described in
   [docs/setup.md](docs/setup.md#troubleshooting).
-- **Numbers come only from `gui-agent report`.** Never edit result numbers by hand.
+- **Numbers come only from tools.** Outcomes from `gui-agent report`, cost and latency from
+  `scripts/episode_pages.py`. Never edit result numbers by hand.
 - **The freeze is final.** After it, any change to code, prompts, model or budgets starts a
   new, separately labelled series.
 - **Tests stay offline.** They use the standard library's `unittest`, with no network, no

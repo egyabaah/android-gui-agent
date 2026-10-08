@@ -1,0 +1,8 @@
+{"attempt_id": "6205f9e4eb42465f97d6ebc265ed4e29", "case_id": "development-MarkorCreateNote-101", "event": "started", "utc": "2026-10-07T21:56:25.362801+00:00", "variant": "evidence_state"}
+{"attempt_id": "6205f9e4eb42465f97d6ebc265ed4e29", "event": "finished", "status": "evaluated", "utc": "2026-10-07T21:57:45.375578+00:00", "verifier_score": 0.0}
+{"attempt_id": "0982d0dd6fd048b3be8dad6697629b4c", "case_id": "development-MarkorCreateNote-101", "event": "started", "utc": "2026-10-07T21:57:45.377731+00:00", "variant": "baseline"}
+{"attempt_id": "0982d0dd6fd048b3be8dad6697629b4c", "event": "finished", "status": "evaluated", "utc": "2026-10-07T21:58:53.386473+00:00", "verifier_score": 1.0}
+{"attempt_id": "2174265a7a4540488fdd0bf3f5383879", "case_id": "development-MarkorCreateNoteAndSms-101", "event": "started", "utc": "2026-10-07T21:58:53.388645+00:00", "variant": "baseline"}
+{"attempt_id": "2174265a7a4540488fdd0bf3f5383879", "event": "finished", "status": "evaluated", "utc": "2026-10-07T22:00:45.706523+00:00", "verifier_score": 1.0}
+{"attempt_id": "d928a586162548d4be2c0c8cdb631b6d", "case_id": "development-MarkorCreateNoteAndSms-101", "event": "started", "utc": "2026-10-07T22:00:45.708786+00:00", "variant": "evidence_state"}
+{"attempt_id": "d928a586162548d4be2c0c8cdb631b6d", "event": "finished", "status": "evaluated", "utc": "2026-10-07T22:03:41.769757+00:00", "verifier_score": 1.0}

@@ -8,5 +8,7 @@
 !src/
 !src/gui_agent/
 !src/gui_agent/**/*.py
+!scripts/
+!scripts/episode_pages.py
 !tests/
 !tests/*.py

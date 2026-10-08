@@ -11,6 +11,7 @@ WORKDIR /workspace
 # deliberately absent (live runs use the pinned Linux environment).
 COPY --chown=10001:10001 pyproject.toml README.md .env.example ./
 COPY --chown=10001:10001 src/ ./src/
+COPY --chown=10001:10001 scripts/ ./scripts/
 COPY --chown=10001:10001 tests/ ./tests/
 
 RUN mkdir -p /workspace/tests/.tmp && chown -R 10001:10001 /workspace

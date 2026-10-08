@@ -1,0 +1,2 @@
+attempt_id,case_id,variant,task,trial,seed,status,verifier_score,verifier_success,agent_claimed_complete,steps,real_model_calls,cleanup_status
+6bce9ac6871c4081b3aa64cd215407a9,development-MarkorCreateNote-101,baseline,MarkorCreateNote,1,101,evaluated,1.0,True,True,7,7,complete

@@ -1,0 +1,2 @@
+{"attempt_id": "e90f47f2176540e892b0b8a6e6e64fde", "case_id": "development-ContactsAddContact-101", "event": "started", "utc": "2026-10-07T21:53:53.238241+00:00", "variant": "baseline"}
+{"attempt_id": "e90f47f2176540e892b0b8a6e6e64fde", "event": "finished", "status": "evaluated", "utc": "2026-10-07T21:55:03.743365+00:00", "verifier_score": 1.0}

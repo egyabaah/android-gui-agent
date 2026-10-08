@@ -12,13 +12,13 @@ privately and are not redistributed here.
 | --- | --- | --- |
 | One GUI agent exposing `step()` | `src/gui_agent/agent.py` (`GuiAgent.step`) | done |
 | Three tasks covering the three difficulty rows | [tasks](#tasks) | done |
-| Three recorded, evaluated runs per task | final collection, 18 episodes | pending |
-| The exact model is named | Claude Haiku 5.5 (`claude-haiku-5-5`) at effort `high`; frozen configuration and `docs/model-card.md` | chosen and probed; freeze pending |
-| Working implementation and a demo | [development runs](#development-runs-so-far) on all three tasks, fully recorded; demo clip | partly done |
-| A run-log row per run, with failure classes | `gui-agent report` → `results/run-log.md` | tooling done; rows pending |
-| At least one genuine failure analysed | dev runs: rejected actions, never claiming done, the Markor file-name loop; final failures | partly done |
-| A documented improvement with before/after | dev runs 1 → 3 (Contacts) and 4–5 → 6–7 (both Markor tasks), on identical inputs; baseline vs `evidence_state` | partly done |
-| Presentation and Q&A | [presentation.md](presentation.md) | pending |
+| Three recorded, evaluated runs per task | 18 final episodes, 6 per task: [results.md](results.md), [episodes](../results/episodes/README.md), videos in the release | done |
+| The exact model is named | Claude Haiku 5.5 (`claude-haiku-5-5`, effort `high`), returned ID checked on every request: [model-card.md](model-card.md) | done |
+| Working implementation and a demo | the code; every episode recorded; demo GIF in the [README](../README.md) | done |
+| A run-log row per run, with failure classes | [results/run-log.md](../results/run-log.md) from `gui-agent report`; classes proposed in [failure-analysis.md](failure-analysis.md) | rows done; human review of the classes pending |
+| At least one genuine failure analysed | [failure-analysis.md](failure-analysis.md): the lost dot and the leftover extension (final), done declared before saving (development) | done |
+| A documented improvement with before/after | Qwen runs 4–5 → 6–7 on identical inputs (the action guide), Contacts runs 1 → 3: [failure-analysis.md](failure-analysis.md#development-the-input-loop-qwen38-27b-before-and-after) | done |
+| Presentation and Q&A | [presentation.md](presentation.md), [slides](slides/slides.pdf) | slides done; talk on 9 Oct |
 
 ## Tasks
 
@@ -79,6 +79,10 @@ every case.
    gui-agent report runs/<collection> [runs/<rerun> ...]
    ```
 
+The final collection ran on 8 Oct 2026 without a stop: 18 started, 18 evaluated, nothing
+re-run. Its results are in [results.md](results.md). The proposed failure classes are in
+[failure-analysis.md](failure-analysis.md) and wait for the review in step 4.
+
 ## Outcomes and counting
 
 - **Primary outcome:** verifier PASS (score 1.0), counted for the first started attempt of each
@@ -115,16 +119,36 @@ Before the freeze:
    `enum` combined with a type list; nullable fields are now `anyOf` [type, null]. The second
    probe returned a valid action in 2.8 s from `claude-haiku-5-5` (exact match).
 2. **Development runs.** Seed 101 of all three tasks on both variants, end to end on the
-   emulator, with the same code and flags as the final runs.
-3. **Freeze.** The configuration is frozen with the final inputs and recorded in
-   `docs/model-card.md`. The model never changes between variants or after final results have
-   been seen.
+   emulator, with the same code and flags as the final runs: 5 of 6 passed (below).
+3. **Freeze.** On 7 Oct 2026 at 22:07 UTC the configuration was frozen with the final inputs.
+   It is recorded in [model-card.md](model-card.md). The model never changed between variants
+   or after final results had been seen.
 
-## Development runs (so far)
+## Development runs
 
-All runs used a local Qwen3.8-27B (`qwen3.8-27b` on vLLM), the baseline variant and
-development seeds. The numbers come from `gui-agent report`. Runs on the same task and seed had identical task
-parameters (same parameter hash).
+Development runs use seeds 101–103 and never enter the final tables. Each one is recorded and
+has an episode page in [results/episodes](../results/episodes/README.md).
+
+### Claude Haiku 5.5, before the freeze
+
+Seed 101, both variants, the same code and flags as the final runs
+([results/development](../results/development/summary.md)):
+
+| Task | `baseline` | `evidence_state` |
+| --- | --- | --- |
+| `ContactsAddContact` | PASS, 9 steps, 51 s | PASS, 7 steps, 63 s |
+| `MarkorCreateNote` | PASS, 8 steps, 46 s | FAIL: declared done before the note was saved, 6 steps, 58 s |
+| `MarkorCreateNoteAndSms` | PASS, 13 steps, 84 s | PASS, 14 steps, 147 s |
+
+The failure is analysed in
+[failure-analysis.md](failure-analysis.md#development-declared-done-before-saving). The round
+cost $0.09.
+
+### Qwen3.8-27B, before the model choice
+
+All runs used `qwen3.8-27b` on vLLM, the baseline variant and development seeds. The numbers
+come from `gui-agent report`. Runs on the same task and seed had identical task parameters
+(same parameter hash).
 
 | Run | Task | Seed | Verifier | Claimed done | Stop | Steps | Requests | Time | Tokens in / out |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |

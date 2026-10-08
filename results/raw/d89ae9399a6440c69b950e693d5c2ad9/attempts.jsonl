@@ -1,0 +1,2 @@
+{"attempt_id": "911bc0a3f8074afea5119a80d6018968", "case_id": "development-MarkorCreateNoteAndSms-102", "event": "started", "utc": "2026-10-07T21:01:58.589428+00:00", "variant": "baseline"}
+{"attempt_id": "911bc0a3f8074afea5119a80d6018968", "event": "finished", "status": "evaluated", "utc": "2026-10-07T21:04:10.799403+00:00", "verifier_score": 0.0}

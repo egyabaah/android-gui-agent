@@ -1,0 +1,81 @@
+# Results: the evidence
+
+Everything the final study produced, and how to check any number yourself. The interpretation
+is in [docs/results.md](../docs/results.md) and [docs/failure-analysis.md](../docs/failure-analysis.md).
+
+## Start here
+
+| File | What it is |
+| --- | --- |
+| [summary.md](summary.md) | Task × variant table: verifier PASS out of 3, partial, fail, unverified, steps, time, tokens |
+| [run-log.md](run-log.md) | One course run-log row per counted episode (course brief D1 format) |
+| [episodes/](episodes/README.md) | **One page per episode:** goal, outcome, video, every screen the model saw, every step |
+| [usage.md](usage.md) | Model requests, tokens, cost and request latency |
+| [annotations.csv](annotations.csv) | Human review: failure class, first divergence step, video time, reviewer (empty until the review) |
+| [index.csv](index.csv), [index.json](index.json) | All counted rows, machine-readable |
+| [raw/](raw/) | The original run files, unchanged: per collection `inputs.json`, `attempts.jsonl`, `results.json`, `results.csv`; per attempt `result.json` and `trace.jsonl` |
+| [development/](development/) | The same report for the Claude Haiku 5.5 development round (seed 101) |
+| [development-qwen/](development-qwen/) | The four Qwen3.8-27B development runs of the before/after improvement |
+
+Videos and full-size screenshots are too large for git. They are assets of the
+[v1.0.0 release](https://github.com/felixapel/agentic-ai-group-project/releases/tag/v1.0.0):
+
+- `<phase>-<task>-<seed>-<variant>.webm`: the full screen recording of one episode;
+- `<phase>-<task>-<seed>-<variant>-screens.zip`: every screenshot the model saw, full size;
+- `SHA256SUMS`: check your downloads with `sha256sum -c --ignore-missing SHA256SUMS` (macOS:
+  `shasum -a 256 -c SHA256SUMS`, which also lists the files you did not download).
+
+The repository is private. Ask Felix for access if a link does not open.
+
+## Check one episode in five minutes
+
+1. Open its page from [episodes/](episodes/README.md). The header gives the verifier score,
+   whether the agent claimed it was done, why it stopped, steps, time and cost.
+2. Look at the screenshot sheet: every screen the model saw, numbered by step. The last tile is
+   the screen after the episode ended.
+3. Play the video. The step table gives each step's video time, so you can jump to any action.
+4. For the details of one step, open the attempt's `trace.jsonl` (linked from the page). Each
+   line is one step:
+
+   | Field | Content |
+   | --- | --- |
+   | `observation.elements` | the accessibility elements the model saw, with their `index` |
+   | `screenshot` | the screenshot file of that step (in the release zip) |
+   | `model.raw_output` | the model's JSON action, unedited |
+   | `model.actual_model`, `model.identity_match` | the model ID the API returned, and whether it matched |
+   | `model.usage` | input, output and thinking tokens of that request |
+   | `model.wall_seconds` | how long the request took |
+   | `action`, `status`, `result` | the validated action, and whether it was executed or rejected (with the reason) |
+
+5. The score comes from AndroidWorld's official task verifier, run after the episode ended. It
+   is `verifier_score` in the attempt's `result.json`. The agent never sees it.
+
+## How runs are counted
+
+The first started attempt of each frozen case and variant counts. Nothing was re-run or
+replaced: `raw/<collection>/attempts.jsonl` lists every start and finish in order. Outcomes stay
+apart: `PASS` (1.0), `PARTIAL` (0.5, the composite task's note or SMS half), `FAIL` (0),
+`UNVERIFIED` (no score) and `NOT_RUN`. The protocol is in
+[docs/evaluation.md](../docs/evaluation.md#protocol).
+
+## Regenerate these files
+
+With the run directories on the host that ran them (`runs/` is not in git):
+
+```bash
+gui-agent report runs/final/d1e76b71df9d42839743a68054acd00a --output-dir results
+gui-agent report runs/dev-haiku/81c388b1f52e4f9fb063af3557d3e8b8 \
+  runs/dev-haiku/c9f2cad6f0544c5c9fe9a834d3753428 runs/dev-haiku/f903cf60b3964696a7f378e10ade33e9 \
+  --output-dir results/development
+python scripts/episode_pages.py \
+  --report results/index.json results/development/index.json results/development-qwen/index.json \
+  --runs runs/final runs/dev-haiku runs/dev-pilots --out results \
+  --release-url https://github.com/felixapel/agentic-ai-group-project/releases/download/v1.0.0 \
+  --price claude-haiku-5-5 0.10 0.50 --stage-release dist/
+```
+
+`--stage-release` copies the videos and zipped screenshots under their release names and
+writes `SHA256SUMS`; those files are what the release holds.
+
+`gui-agent report` is the only source of outcome numbers in the docs and slides.
+`scripts/episode_pages.py` only reformats its rows and the traces into pages.
