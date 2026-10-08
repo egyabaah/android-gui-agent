@@ -37,7 +37,7 @@ Checked against both on 8 Oct 2026. "Open" items need people, not code.
 | Screen recording during every evaluation run (D1 p. 6) | all 42 counted episodes have a recording and an official score; videos in the [v1.0.0](https://github.com/felixapel/agentic-ai-group-project/releases/tag/v1.0.0) and [v1.1.0](https://github.com/felixapel/agentic-ai-group-project/releases/tag/v1.1.0) releases | done |
 | Scores from AndroidWorld's own task checks | the runner uses AndroidWorld's registry at a pinned commit, its seeded `generate_random_params()`, `env.reset`, `initialize_task`, then `is_successful` after the episode (never shown to the agent) and `tear_down` (`src/gui_agent/runner.py`, `android_env.py`). PARTIAL 0.5 is AndroidWorld's own score for the composite task: the mean of its note and SMS checks | done |
 | A run log, one row per run: task, run, model, observation, grounding, steps and budget, verifier, failure class, recording, note (D1 p. 49) | [results/run-log.md](../results/run-log.md), series 2: [final](../results/series2/final/run-log.md), [confirmation](../results/series2/confirmation/run-log.md), all from `gui-agent report` | rows done |
-| One failure class per run, from the fixed five (D1 p. 50) | proposed for every run that did not pass in [failure-analysis.md](failure-analysis.md#proposed-annotations); the run log says "pending review" until a teammate confirms them in `annotations.csv` | **open:** human review, issue #4 |
+| One failure class per run, from the fixed five (D1 p. 50) | recorded for the 7 counted runs that did not pass (6 v1.0.0 `lost_value`, 1 series-2 `false_done`) and the one Haiku development failure (`false_done`) by Fiorella Medina in the annotations CSVs (PR #40), and shown in the run logs; passing runs carry `—`, as in D1's example. See [failure-analysis.md](failure-analysis.md#recorded-annotations) | done |
 | Re-run the evaluation when the model or provider changes (D1 p. 48) | one model and provider for all counted runs; the Qwen development runs are reported apart and never counted | done |
 | Working implementation (syllabus) | the package, the offline test suite on Linux, macOS and Windows, Docker | done |
 | Evaluation results (syllabus) | [results.md](results.md), [results/summary.md](../results/summary.md), [series 2](../results/series2/README.md) | done |
@@ -105,7 +105,8 @@ every case.
    overwritten.
 4. **Review.** Teammates watch every full video and fill `results/annotations.csv`. For each
    failure that means: the first divergence step, its video timestamp, one of the five failure
-   classes, and the reviewer's name. Then generate the tables:
+   classes, and the reviewer's name. (Full playback is this project's rule; the course asks for
+   the recordings and one class per run.) Then generate the tables:
 
    ```bash
    gui-agent report runs/<collection> [runs/<rerun> ...]
@@ -136,8 +137,10 @@ every case.
    The code for a series-2 rerun is tag `v1.1.0`.
 
 The final collection ran on 8 Oct 2026 without a stop: 18 started, 18 evaluated, nothing
-re-run. Its results are in [results.md](results.md). The proposed failure classes are in
-[failure-analysis.md](failure-analysis.md) and wait for the review in step 4.
+re-run. Its results are in [results.md](results.md). The failure classes of the six PARTIAL
+episodes are recorded (PR #40) and explained in
+[failure-analysis.md](failure-analysis.md#recorded-annotations); full playback of every video
+(step 4) is not complete.
 
 Series 2 ran the same morning, 06:11–07:00 CEST: 24 started, 24 evaluated, nothing re-run. The
 first launch of the confirmation was refused by the runner before any attempt started, because

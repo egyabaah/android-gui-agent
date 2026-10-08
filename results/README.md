@@ -16,7 +16,7 @@ source hash, and the runner refuses the frozen manifest.
 | [run-log.md](run-log.md) | One course run-log row per counted episode (course brief D1 format) |
 | [episodes/](episodes/README.md) | **One page per episode:** goal, outcome, video, every screen the model saw, every step |
 | [usage.md](usage.md) | Model requests, tokens, cost and request latency |
-| [annotations.csv](annotations.csv) | Human review: failure class, first divergence step, video time, reviewer (empty until the review) |
+| [annotations.csv](annotations.csv) | Human review: failure class, first divergence step, video time, reviewer, note (filled for the six PARTIAL episodes, PR #40; empty for passing episodes) |
 | [index.csv](index.csv), [index.json](index.json) | All counted rows, machine-readable |
 | [raw/](raw/) | The original run files, unchanged: per collection `inputs.json`, `attempts.jsonl`, `results.json`, `results.csv`; per attempt `result.json` and `trace.jsonl` |
 | [series2/](series2/README.md) | **Series 2:** the 18 final cases again after the v1.0.0 fixes, plus the composite task on held-out seeds 301–303. Same layout as this folder; videos in the [v1.1.0 release](https://github.com/felixapel/agentic-ai-group-project/releases/tag/v1.1.0) |

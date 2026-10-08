@@ -239,8 +239,9 @@ work.
 
 **AI assistance.** The code and docs were written with AI coding assistants (Claude Code,
 Codex), directed and reviewed by the team. Every reported result comes from a recorded
-AndroidWorld episode scored by the official verifier. Failure classes are proposed from the
-traces and confirmed by human review of the videos (pending for the final study).
+AndroidWorld episode scored by the official verifier. Failure classes were proposed from the
+traces; a teammate recorded the class of every episode that did not pass after checking the
+videos (one watched in full, the key steps of the others).
 
 ## Citation
 

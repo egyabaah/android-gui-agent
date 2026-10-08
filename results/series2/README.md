@@ -66,9 +66,9 @@ prefix keeps them apart from the v1.0.0 files of the same cases.
 | Model identity | 273 of 273 requests returned `claude-haiku-5-5` (`identity_match: exact`) |
 | Cost | $0.29 for the final cases, $0.17 for the confirmation, at list price ([usage.md](usage.md)) |
 
-The first started attempt of each frozen case and variant counts, as in v1.0.0. The failure
-class of the one failure is proposed in the failure analysis and waits for human review in
-[final/annotations.csv](final/annotations.csv).
+The first started attempt of each frozen case and variant counts, as in v1.0.0. The class of
+the one failure, `false_done`, is recorded in [final/annotations.csv](final/annotations.csv)
+(PR #40).
 
 ## Regenerate these files
 

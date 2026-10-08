@@ -161,9 +161,10 @@ request.
   Series 2 removes this confound.
 - **One model, one effort level, one prompt per series.** Series 2 changed two things at once,
   so it cannot attribute its result to either.
-- **Failure classes are proposed, not yet reviewed.** The protocol asks a teammate to watch each
-  failed episode in full and confirm the class in
-  [results/annotations.csv](../results/annotations.csv). Until then the run log shows
-  `pending review`.
+- **Failure classes are recorded; full playback is not complete.** A teammate recorded the class
+  of all eight episodes that did not pass (PR #40), after watching one of them in full and the
+  key steps of the other seven. The project's protocol of watching every video in full (a
+  stricter rule than the course's) is not done for the rest. See
+  [failure-analysis.md](failure-analysis.md#recorded-annotations).
 - **"Agent claimed done" is not success.** All 18 v1.0.0 episodes claimed completion; 12 were
   complete. In series 2, 24 claimed it and 23 were.
