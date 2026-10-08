@@ -107,6 +107,8 @@ class TranscriptTransportTests(unittest.TestCase):
         )
         self.assertEqual([("images" in m) for m in body["messages"]], [False] * 5 + [True])
         self.assertIsNone(metadata["cached_input_tokens"])
+        # Ollama's default 4096-token window is smaller than one step's prompt; every request asks for more.
+        self.assertEqual(body["options"]["num_ctx"], 32768)
 
     def test_the_answer_to_replay_is_redacted_like_raw_output(self):
         echoed = ACTION[:-1] + ', "note": "secret"}'

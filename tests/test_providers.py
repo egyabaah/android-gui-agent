@@ -720,7 +720,8 @@ class ProviderTests(unittest.TestCase):
         ) as urlopen:
             policy.decide("Goal", OBS, [])
         self.assertEqual(
-            json.loads(urlopen.call_args.args[0].data)["options"], {"num_predict": 777, "temperature": 0}
+            json.loads(urlopen.call_args.args[0].data)["options"],
+            {"num_predict": 777, "num_ctx": 32768, "temperature": 0},
         )
 
 

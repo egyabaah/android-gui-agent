@@ -2,6 +2,12 @@
 
 from .http import DEFAULT_TIMEOUT, ProviderResponseError, _endpoint, _post_json, conversation
 
+# 32k tokens keeps a small model's KV cache at a few GB beside the emulator. It is about half the
+# transcript budget in agent.py (~60k tokens), so a long episode can outgrow it before any step is
+# dropped; current Ollama then refuses the request (HTTP 400, exceed_context_size_error), which ends as a
+# recorded agent error. Sent with every request, it overrides the server's OLLAMA_CONTEXT_LENGTH.
+OLLAMA_CONTEXT_TOKENS = 32768
+
 
 class OllamaNative:
     """Ollama native /api/chat: no key, and the action schema is passed as ``format``."""
@@ -22,6 +28,9 @@ class OllamaNative:
         self.options = {
             # Ollama's name for the output cap (max_tokens in the OpenAI-style APIs).
             "num_predict": max_output_tokens,
+            # The context window. Ollama's default (4096 tokens) is smaller than one step's prompt (system
+            # prompt, schema, screen, screenshot: about 5k), and the transcript grows from there.
+            "num_ctx": OLLAMA_CONTEXT_TOKENS,
             "temperature": 0 if temperature is None else temperature,
         }
         self.url = _endpoint(base_url, "/api/chat")

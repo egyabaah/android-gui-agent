@@ -63,6 +63,7 @@ next mode to try.
 | --- | --- | --- |
 | `--reasoning-effort` | provider default | OpenAI `reasoning.effort`; Anthropic `output_config.effort` (`low` … `max`) |
 | `--temperature` | provider default | chat, Ollama, Anthropic; Ollama defaults to 0; leave it unset for Claude Haiku 5.5, which rejects it |
+| (Ollama context window) | 32,768 tokens | sent as `num_ctx` on every request, so it overrides the server's `OLLAMA_CONTEXT_LENGTH`: Ollama's 4,096-token default is smaller than one step's prompt. It is about half the transcript budget, so a very long episode on Ollama ends in an HTTP 400 (a recorded agent error) before old steps are dropped |
 | `--max-output-tokens` | 8192 | thinking models need room before the JSON |
 | `--request-timeout` | 60 s | per network operation (connect, each socket read), not a total deadline; a timeout is an agent error, not a retry |
 | `--text-only` | off | no screenshot, accessibility tree only (DeepSeek preset sets it) |
