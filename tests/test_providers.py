@@ -8,19 +8,20 @@ import unittest
 import urllib.error
 import urllib.request
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from gui_agent.agent import Observation
 from gui_agent.policy import SYSTEM, action_schema, create_policy, model_identity, observation_id
-from gui_agent.providers import ProviderResponseError
-from gui_agent.providers.http import _NoRedirect
+from gui_agent.providers import AnthropicMessages, OpenAIChat, OpenAIResponses, ProviderResponseError
+from gui_agent.providers.http import DEFAULT_TIMEOUT, _NoRedirect, _safe_raw
 
 
 class FakeResponse:
     def __init__(self, payload):
-        self.payload = json.dumps(payload).encode("utf-8")
+        self.payload = payload if isinstance(payload, bytes) else json.dumps(payload).encode("utf-8")
 
     def __enter__(self):
         return self
@@ -690,6 +691,182 @@ class ProviderTests(unittest.TestCase):
         self.assertEqual(
             json.loads(urlopen.call_args.args[0].data)["options"], {"num_predict": 777, "temperature": 0}
         )
+
+
+MESSAGES = [{"role": "system", "content": "s"}, {"role": "user", "content": "u"}]
+SECRET = "do-not-log"
+
+
+def chat_reply(content="{}", finish_reason="stop", **message):
+    return {"choices": [{"message": {"content": content, **message}, "finish_reason": finish_reason}]}
+
+
+class ProviderErrorPathTests(unittest.TestCase):
+    """Failure shapes: each must be a ProviderResponseError that says what happened and the fix."""
+
+    def complete(self, transport, *, reply=None, error=None):
+        metadata = {}
+        with (
+            patch.dict("os.environ", {"TEST_GUI_API_KEY": SECRET}),
+            patch("gui_agent.providers.http._open_no_redirect", return_value=reply, side_effect=error),
+        ):
+            with self.assertRaises(ProviderResponseError) as raised:
+                transport.complete(MESSAGES, {}, None, metadata)
+        self.assertNotIn(SECRET, str(raised.exception) + json.dumps(raised.exception.metadata))
+        return raised.exception
+
+    def chat(self):
+        return OpenAIChat("m", base_url="https://api.example/v1", api_key_env="TEST_GUI_API_KEY")
+
+    def test_chat_missing_key_refusal_incomplete_and_empty_content(self):
+        cases = [
+            ("refusal", chat_reply(None, refusal="no"), "refused"),
+            ("length", chat_reply("{", finish_reason="length"), "incomplete"),
+            ("empty", chat_reply(""), "no action text"),
+            ("null", chat_reply(None), "no action text"),
+            ("no choices", {"choices": []}, "incomplete"),
+        ]
+        for name, payload, fragment in cases:
+            with self.subTest(name):
+                error = self.complete(self.chat(), reply=FakeResponse(payload))
+                self.assertIn(fragment, str(error))
+                self.assertEqual(error.metadata["request_count"], 1)
+        with (
+            patch.dict("os.environ", {}, clear=True),
+            self.assertRaisesRegex(ProviderResponseError, "TEST_GUI_API_KEY"),
+        ):
+            self.chat().complete(MESSAGES, {}, None, {})
+
+    def test_http_failures_say_what_happened_and_the_fix(self):
+        def http(code):
+            return urllib.error.HTTPError(
+                "https://api.example/v1/chat/completions", code, "x", None, io.BytesIO(b"{}")
+            )
+
+        cases = [
+            (http(401), ["HTTP 401", "api.example", "TEST_GUI_API_KEY"]),
+            (http(400), ["HTTP 400", "rejected the request", "metadata.raw_output"]),
+            (http(429), ["HTTP 429", "rate"]),
+            (http(500), ["HTTP 500", "request failed"]),
+            (TimeoutError(SECRET), ["timed out after", "--request-timeout"]),
+            (urllib.error.URLError(TimeoutError(SECRET)), ["timed out after", "--request-timeout"]),
+            (ConnectionRefusedError(SECRET), ["transport error ConnectionRefusedError"]),
+        ]
+        for failure, fragments in cases:
+            with self.subTest(type(failure).__name__, fragments=fragments):
+                message = str(self.complete(self.chat(), error=failure))
+                for fragment in fragments:
+                    self.assertIn(fragment, message)
+
+    def test_default_timeout_is_one_constant(self):
+        transports = [
+            OpenAIChat("m", base_url="https://api.example/v1"),
+            OpenAIResponses("m"),
+            AnthropicMessages("m", base_url="https://api.example"),
+        ]
+        self.assertEqual({transport.timeout for transport in transports}, {DEFAULT_TIMEOUT})
+
+    def test_unreadable_non_json_and_non_object_http_bodies(self):
+        class Unreadable(io.BytesIO):
+            def read(self, *_):
+                raise OSError("reset")
+
+        failing = urllib.error.HTTPError("https://api.example/v1", 500, "x", None, Unreadable())
+        error = self.complete(self.chat(), error=failing)
+        self.assertIsNone(error.metadata["raw_output"])
+        cases = [
+            ("non-JSON", FakeResponse(b"<html>" + SECRET.encode() + b"</html>"), "[REDACTED]"),
+            ("not an object", FakeResponse(["a", SECRET]), "[REDACTED]"),
+        ]
+        for name, reply, redacted in cases:
+            with self.subTest(name):
+                error = self.complete(self.chat(), reply=reply)
+                self.assertIn(redacted, json.dumps(error.metadata["raw_output"]))
+
+    def test_safe_raw_redacts_a_key_nested_in_dicts_and_lists(self):
+        value = {"a": [SECRET, {"b": f"x {SECRET} y"}], "n": 3, "none": None}
+        self.assertEqual(
+            _safe_raw(value, SECRET), {"a": ["[REDACTED]", {"b": "x [REDACTED] y"}], "n": 3, "none": None}
+        )
+        self.assertEqual(_safe_raw(value, None), value)
+
+    def test_responses_tolerates_null_output_and_content(self):
+        base = {"id": "r", "model": "m", "status": "completed"}
+        cases = [
+            ("null output", {**base, "output": None}),
+            ("null content", {**base, "output": [{"content": None}]}),
+            ("output not a list", {**base, "output": "text"}),
+            ("content not a list", {**base, "output": [{"content": "text"}]}),
+        ]
+        transport = OpenAIResponses("m", api_key_env="TEST_GUI_API_KEY")
+        for name, payload in cases:
+            with self.subTest(name):
+                error = self.complete(transport, reply=FakeResponse(payload))
+                self.assertIn("no action text", str(error))
+                self.assertEqual(error.metadata["request_count"], 1)
+
+    def test_response_fields_copied_into_metadata_are_redacted_too(self):
+        echo = f"id-{SECRET}"
+        base = {"id": echo, "model": echo, "usage": {"note": echo}}
+        responses = {
+            **base,
+            "status": echo,
+            "incomplete_details": {"reason": echo},
+            "output": [{"content": [{"type": "output_text", "text": "x"}]}],
+        }
+        chat = {**base, **chat_reply("x", finish_reason=echo)}
+        reply = SimpleNamespace(
+            content=[],
+            stop_reason=echo,
+            id=echo,
+            model=echo,
+            usage=SimpleNamespace(model_dump=lambda **_: {"n": echo}),
+        )
+        client = SimpleNamespace(messages=SimpleNamespace(create=lambda **_: reply))
+        for name, transport, payload in [
+            ("responses", OpenAIResponses("m", api_key_env="TEST_GUI_API_KEY"), responses),
+            ("chat", self.chat(), chat),
+        ]:
+            with self.subTest(name):
+                error = self.complete(transport, reply=FakeResponse(payload))
+                self.assertIn("[REDACTED]", json.dumps(error.metadata))
+        with (
+            self.subTest("anthropic"),
+            patch("gui_agent.providers.anthropic_messages._make_client", return_value=client),
+        ):
+            transport = AnthropicMessages("m", base_url="https://api.example", api_key_env="TEST_GUI_API_KEY")
+            error = self.complete(transport)
+            self.assertIn("[REDACTED]", json.dumps(error.metadata))
+
+    def test_anthropic_missing_key_and_empty_text_and_key_reuse(self):
+        def client(*blocks):
+            reply = SimpleNamespace(
+                content=list(blocks), stop_reason="end_turn", id="i", model="m", usage=None
+            )
+            return SimpleNamespace(messages=SimpleNamespace(create=lambda **_: reply))
+
+        transport = AnthropicMessages("m", base_url="https://api.example", api_key_env="TEST_GUI_API_KEY")
+        with (
+            patch.dict("os.environ", {}, clear=True),
+            self.assertRaisesRegex(ProviderResponseError, "TEST_GUI_API_KEY"),
+        ):
+            transport.complete(MESSAGES, {}, None, {})
+        empty = SimpleNamespace(type="text", text="")
+        with (
+            patch.dict("os.environ", {"TEST_GUI_API_KEY": SECRET}),
+            patch("gui_agent.providers.anthropic_messages._make_client", return_value=client(empty)) as make,
+        ):
+            for _ in range(2):
+                with self.assertRaisesRegex(ProviderResponseError, "no action text"):
+                    transport.complete(MESSAGES, {}, None, {})
+            # Built once with the first key; a later change of the variable does not rebuild it.
+            with (
+                patch.dict("os.environ", {"TEST_GUI_API_KEY": "rotated"}),
+                self.assertRaises(ProviderResponseError),
+            ):
+                transport.complete(MESSAGES, {}, None, {})
+        make.assert_called_once()
+        self.assertEqual(make.call_args.args[0], SECRET)
 
 
 if __name__ == "__main__":

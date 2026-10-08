@@ -7,6 +7,12 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+# Seconds per network operation (connect, each socket read), not a total deadline: a slow
+# reply that keeps trickling bytes can outlast it. Every transport defaults to this value.
+DEFAULT_TIMEOUT = 60
+# Name of the one forced action tool / JSON schema every transport asks the model to fill.
+ACTION_NAME = "gui_action"
+
 
 class ProviderResponseError(ValueError):
     """Safe message plus inspectable model evidence for the episode trace."""
@@ -25,6 +31,24 @@ def _safe_raw(value, api_key):
     if isinstance(value, dict):
         return {key: _safe_raw(item, api_key) for key, item in value.items()}
     return value
+
+
+def failure_message(host, key_env, timeout, *, status=None, error=None):
+    """What went wrong and the fix, from the status or exception type only (never a body or key)."""
+    if status in (401, 403):
+        fix = f"check {key_env}" if key_env else "the endpoint rejected the credential"
+        return f"HTTP {status} from {host}: {fix}"
+    if status in (400, 422):
+        return f"HTTP {status}: the endpoint rejected the request (see metadata.raw_output)"
+    if status == 404:
+        return f"HTTP {status} from {host}: check --model and --base-url"
+    if status == 429:
+        return f"HTTP {status} from {host}: rate limited or out of credit"
+    if status:
+        return f"Provider request failed: HTTP {status} from {host} (see metadata.raw_output)"
+    if isinstance(error, TimeoutError) or isinstance(getattr(error, "reason", None), TimeoutError):
+        return f"Provider request timed out after {timeout:g} s: raise --request-timeout"
+    return f"Provider request failed: transport error {type(error).__name__} (is {host} reachable?)"
 
 
 def _endpoint(base_url, suffix, *, keyed=False, allow_insecure_http=False):
@@ -51,6 +75,7 @@ def _endpoint(base_url, suffix, *, keyed=False, allow_insecure_http=False):
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    # A redirect could forward the Authorization header (the key) to another host.
     def redirect_request(self, request, fp, code, msg, headers, newurl):
         return None
 
@@ -59,15 +84,16 @@ def _open_no_redirect(request, timeout):
     return urllib.request.build_opener(_NoRedirect()).open(request, timeout=timeout)
 
 
-def _post_json(url, body, *, api_key, timeout, metadata):
+def _post_json(url, body, *, api_key, timeout, metadata, key_env=None):
     headers = {"Content-Type": "application/json"}
     if api_key:
         headers["Authorization"] = "Bearer " + api_key
     request = urllib.request.Request(
         url, data=json.dumps(body, ensure_ascii=False).encode("utf-8"), headers=headers, method="POST"
     )
+    host = urllib.parse.urlsplit(url).hostname
     started = time.perf_counter()
-    metadata["request_count"] = 1
+    metadata["request_count"] = 1  # one decision = one request, recorded; there is no retry
     try:
         with _open_no_redirect(request, timeout) as response:
             payload = response.read()
@@ -88,12 +114,12 @@ def _post_json(url, body, *, api_key, timeout, metadata):
             metadata["raw_output"] = None
         exc.close()
         raise ProviderResponseError(
-            "Provider HTTP request failed; inspect status in metadata.", metadata
+            failure_message(host, key_env, timeout, status=exc.code), metadata
         ) from None
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
         metadata["wall_seconds"] = time.perf_counter() - started
         metadata["transport_error_type"] = type(exc).__name__
-        raise ProviderResponseError("Provider transport failed or timed out.", metadata) from None
+        raise ProviderResponseError(failure_message(host, key_env, timeout, error=exc), metadata) from None
     metadata["wall_seconds"] = time.perf_counter() - started
     try:
         data = json.loads(payload)

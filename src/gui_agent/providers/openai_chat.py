@@ -3,6 +3,8 @@
 import os
 
 from .http import (
+    ACTION_NAME,
+    DEFAULT_TIMEOUT,
     ProviderResponseError,
     _endpoint,
     _post_json,
@@ -20,7 +22,7 @@ class OpenAIChat:
         model,
         *,
         base_url,
-        timeout=30,
+        timeout=DEFAULT_TIMEOUT,
         api_key_env=None,
         allow_insecure_http=False,
         structured_mode="json_schema",
@@ -47,7 +49,10 @@ class OpenAIChat:
     def complete(self, messages, schema, image_data_url, metadata):
         key = os.environ.get(self.api_key_env) if self.api_key_env else None
         if self.api_key_env and not key:
-            raise ProviderResponseError("Provider API key is not configured.", metadata)
+            raise ProviderResponseError(
+                f"Provider API key is not configured: set {self.api_key_env} (in .env or the environment).",
+                metadata,
+            )
         user_content = [{"type": "text", "text": messages[1]["content"]}]
         if image_data_url:
             user_content.append({"type": "image_url", "image_url": {"url": image_data_url}})
@@ -63,19 +68,27 @@ class OpenAIChat:
         if self.structured_mode == "json_schema":
             body["response_format"] = {
                 "type": "json_schema",
-                "json_schema": {"name": "gui_action", "strict": True, "schema": schema},
+                "json_schema": {"name": ACTION_NAME, "strict": True, "schema": schema},
             }
         elif self.structured_mode == "json_object":
             body["response_format"] = {"type": "json_object"}
         if self.temperature is not None:
             body["temperature"] = self.temperature
-        data = _post_json(self.url, body, api_key=key, timeout=self.timeout, metadata=metadata)
-        metadata.update(response_id=data.get("id"), actual_model=data.get("model"), usage=data.get("usage"))
+        data = _post_json(
+            self.url, body, api_key=key, timeout=self.timeout, metadata=metadata, key_env=self.api_key_env
+        )
+        metadata.update(
+            response_id=_safe_raw(data.get("id"), key),
+            actual_model=_safe_raw(data.get("model"), key),
+            usage=_safe_raw(data.get("usage"), key),
+        )
         choices = data.get("choices")
         choice = choices[0] if isinstance(choices, list) and choices and isinstance(choices[0], dict) else {}
         message = choice.get("message") if isinstance(choice.get("message"), dict) else {}
         raw = message.get("content")
-        metadata.update(raw_output=_safe_raw(raw, key), finish_reason=choice.get("finish_reason"))
+        metadata.update(
+            raw_output=_safe_raw(raw, key), finish_reason=_safe_raw(choice.get("finish_reason"), key)
+        )
         if message.get("refusal"):
             metadata["refusal"] = _safe_raw(message["refusal"], key)
             raise ProviderResponseError("Provider refused the action request.", metadata)

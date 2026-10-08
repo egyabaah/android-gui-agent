@@ -8,10 +8,18 @@ server-side fallback model, and only the configured credential.
 import json
 import os
 import time
+import urllib.parse
 
-from .http import ProviderResponseError, _endpoint, _safe_raw, extract_json_object, schema_instruction
-
-TOOL_NAME = "gui_action"
+from .http import (
+    ACTION_NAME,
+    DEFAULT_TIMEOUT,
+    ProviderResponseError,
+    _endpoint,
+    _safe_raw,
+    extract_json_object,
+    failure_message,
+    schema_instruction,
+)
 
 
 def _make_client(api_key, base_url, timeout):
@@ -27,8 +35,9 @@ def _make_client(api_key, base_url, timeout):
         api_key=api_key or "",
         base_url=base_url,
         timeout=timeout,
-        max_retries=0,
+        max_retries=0,  # one decision = one request, recorded
         default_headers={} if api_key else {"X-Api-Key": anthropic.omit},
+        # No redirects: one could forward the key to another host.
         http_client=anthropic.DefaultHttpxClient(follow_redirects=False),
     )
 
@@ -45,7 +54,7 @@ class AnthropicMessages:
         model,
         *,
         base_url,
-        timeout=60,
+        timeout=DEFAULT_TIMEOUT,
         api_key_env=None,
         allow_insecure_http=False,
         structured_mode="json_schema",
@@ -63,7 +72,8 @@ class AnthropicMessages:
             max_output_tokens,
             temperature,
         )
-        self._client = None
+        # Built on the first request and reused; _client_key is the key it was built with.
+        self._client = self._client_key = None
 
     def preflight(self):
         return {
@@ -94,9 +104,13 @@ class AnthropicMessages:
             output_config["format"] = {"type": "json_schema", "schema": schema}
         elif self.structured_mode == "tool":
             body["tools"] = [
-                {"name": TOOL_NAME, "description": "Perform exactly one GUI action.", "input_schema": schema}
+                {
+                    "name": ACTION_NAME,
+                    "description": "Perform exactly one GUI action.",
+                    "input_schema": schema,
+                }
             ]
-            body["tool_choice"] = {"type": "tool", "name": TOOL_NAME}
+            body["tool_choice"] = {"type": "tool", "name": ACTION_NAME}
         else:
             body["system"] += schema_instruction(schema)
         if self.reasoning_effort:
@@ -108,11 +122,15 @@ class AnthropicMessages:
         return body
 
     def complete(self, messages, schema, image_data_url, metadata):
-        key = os.environ.get(self.api_key_env) if self.api_key_env else None
-        if self.api_key_env and not key:
-            raise ProviderResponseError("Provider API key is not configured.", metadata)
         if self._client is None:
-            self._client = _make_client(key, self.base_url, self.timeout)
+            key = os.environ.get(self.api_key_env) if self.api_key_env else None
+            if self.api_key_env and not key:
+                raise ProviderResponseError(
+                    f"Provider API key is not configured: set {self.api_key_env} (in .env or the environment).",
+                    metadata,
+                )
+            self._client, self._client_key = _make_client(key, self.base_url, self.timeout), key
+        key = self._client_key  # redact the key the client actually sends
         body = self.request(messages, schema, image_data_url)
         started = time.perf_counter()
         metadata["request_count"] = 1
@@ -134,16 +152,21 @@ class AnthropicMessages:
                     body_text = json.dumps(body_text, ensure_ascii=False, default=str)
                 metadata["raw_output"] = _safe_raw(body_text[:4096], key)
                 metadata["raw_output_truncated"] = len(body_text) > 4096
-            raise ProviderResponseError(
-                "Provider request failed; inspect status in metadata.", metadata
-            ) from None
+            message = failure_message(
+                urllib.parse.urlsplit(self.base_url).hostname,
+                self.api_key_env,
+                self.timeout,
+                status=status if isinstance(status, int) else None,
+                error=TimeoutError() if "Timeout" in type(exc).__name__ else exc,
+            )
+            raise ProviderResponseError(message, metadata) from None
         metadata["wall_seconds"] = time.perf_counter() - started
         stop_reason = getattr(response, "stop_reason", None)
         metadata.update(
-            response_id=getattr(response, "id", None),
-            actual_model=getattr(response, "model", None),
-            usage=_dump(getattr(response, "usage", None)),
-            stop_reason=stop_reason,
+            response_id=_safe_raw(getattr(response, "id", None), key),
+            actual_model=_safe_raw(getattr(response, "model", None), key),
+            usage=_safe_raw(_dump(getattr(response, "usage", None)), key),
+            stop_reason=_safe_raw(stop_reason, key),
         )
         blocks = list(getattr(response, "content", None) or [])
         if self.structured_mode == "tool":
@@ -153,7 +176,7 @@ class AnthropicMessages:
             raw = next((block.text for block in blocks if getattr(block, "type", None) == "text"), None)
         metadata["raw_output"] = _safe_raw(raw, key)
         if stop_reason == "refusal":
-            metadata["stop_details"] = _dump(getattr(response, "stop_details", None))
+            metadata["stop_details"] = _safe_raw(_dump(getattr(response, "stop_details", None)), key)
             raise ProviderResponseError("Provider refused the action request.", metadata)
         if stop_reason != ("tool_use" if self.structured_mode == "tool" else "end_turn"):
             raise ProviderResponseError("Provider response was incomplete or failed.", metadata)

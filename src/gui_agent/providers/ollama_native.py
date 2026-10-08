@@ -2,7 +2,7 @@
 
 import json
 
-from .http import ProviderResponseError, _endpoint, _post_json
+from .http import DEFAULT_TIMEOUT, ProviderResponseError, _endpoint, _post_json
 
 
 class OllamaNative:
@@ -12,7 +12,7 @@ class OllamaNative:
         self,
         model,
         *,
-        timeout=30,
+        timeout=DEFAULT_TIMEOUT,
         base_url="http://localhost:11434",
         max_output_tokens=8192,
         temperature=None,

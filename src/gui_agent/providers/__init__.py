@@ -42,45 +42,17 @@ def build_backend(
         raise ValueError(f"Provider {provider} has no reasoning-effort setting; remove --reasoning-effort.")
     if temperature is not None and protocol == "openai_responses":
         raise ValueError(f"Provider {provider} does not take a temperature; remove --temperature.")
+    common = {"timeout": timeout, "base_url": base_url, "max_output_tokens": max_output_tokens}
+    keyed = {**common, "api_key_env": api_key_env, "allow_insecure_http": allow_insecure_http}
+    mode = resolved["structured_mode"]
     if protocol == "openai_responses":
-        return OpenAIResponses(
-            model,
-            timeout=timeout,
-            api_key_env=api_key_env,
-            base_url=base_url,
-            allow_insecure_http=allow_insecure_http,
-            reasoning_effort=reasoning_effort,
-            max_output_tokens=max_output_tokens,
-        )
+        return OpenAIResponses(model, **keyed, reasoning_effort=reasoning_effort)
     if protocol == "openai_chat":
-        return OpenAIChat(
-            model,
-            timeout=timeout,
-            base_url=base_url,
-            api_key_env=api_key_env,
-            allow_insecure_http=allow_insecure_http,
-            structured_mode=resolved["structured_mode"],
-            max_output_tokens=max_output_tokens,
-            temperature=temperature,
-        )
+        return OpenAIChat(model, **keyed, structured_mode=mode, temperature=temperature)
     if protocol == "anthropic_messages":
         return AnthropicMessages(
-            model,
-            timeout=timeout,
-            base_url=base_url,
-            api_key_env=api_key_env,
-            allow_insecure_http=allow_insecure_http,
-            structured_mode=resolved["structured_mode"],
-            reasoning_effort=reasoning_effort,
-            max_output_tokens=max_output_tokens,
-            temperature=temperature,
+            model, **keyed, structured_mode=mode, reasoning_effort=reasoning_effort, temperature=temperature
         )
     if protocol == "ollama_native":
-        return OllamaNative(
-            model,
-            timeout=timeout,
-            base_url=base_url,
-            max_output_tokens=max_output_tokens,
-            temperature=temperature,
-        )
+        return OllamaNative(model, **common, temperature=temperature)
     raise ValueError(f"Provider {provider} uses the {protocol} transport, which is not available.")

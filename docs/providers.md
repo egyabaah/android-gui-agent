@@ -64,7 +64,7 @@ next mode to try.
 | `--reasoning-effort` | provider default | OpenAI `reasoning.effort`; Anthropic `output_config.effort` (`low` … `max`) |
 | `--temperature` | provider default | chat, Ollama, Anthropic; Ollama defaults to 0; leave it unset for Claude Haiku 5.5, which rejects it |
 | `--max-output-tokens` | 8192 | thinking models need room before the JSON |
-| `--request-timeout` | 60 s | one request; a timeout is an agent error, not a retry |
+| `--request-timeout` | 60 s | per network operation (connect, each socket read), not a total deadline; a timeout is an agent error, not a retry |
 | `--text-only` | off | no screenshot, accessibility tree only (DeepSeek preset sets it) |
 | `--expected-returned-model` | none | see identity below |
 | `--allow-insecure-http` | off | needed to send a key over plain HTTP to a non-loopback host |
@@ -74,8 +74,8 @@ next mode to try.
 - **One request per decision.** There are no client retries (the Anthropic SDK is built with
   `max_retries=0`), no redirects and no fallback model. A failure becomes a recorded agent
   error, with its HTTP status, request ID and a bounded, redacted copy of the response.
-- **Only the configured key is sent.** The key variable is read at request time and redacted
-  from every recorded field. For Anthropic-compatible endpoints the SDK is given an explicit
+- **Only the configured key is sent.** The key variable is read on the first request of a run (the
+  Anthropic client is built then and reused) and redacted from every recorded field. For Anthropic-compatible endpoints the SDK is given an explicit
   key, or none, so it never picks up `ANTHROPIC_*` credentials from the environment or profile
   files.
 - **The model identity is checked on every response.** The returned model must be one of:

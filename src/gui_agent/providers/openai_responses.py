@@ -2,7 +2,7 @@
 
 import os
 
-from .http import ProviderResponseError, _endpoint, _post_json, _safe_raw
+from .http import ACTION_NAME, DEFAULT_TIMEOUT, ProviderResponseError, _endpoint, _post_json, _safe_raw
 
 
 def _openai_content(messages, image_data_url):
@@ -19,7 +19,7 @@ class OpenAIResponses:
         self,
         model,
         *,
-        timeout=30,
+        timeout=DEFAULT_TIMEOUT,
         api_key_env="OPENAI_API_KEY",
         base_url="https://api.openai.com/v1",
         allow_insecure_http=False,
@@ -41,13 +41,16 @@ class OpenAIResponses:
     def complete(self, messages, schema, image_data_url, metadata):
         key = os.environ.get(self.api_key_env)
         if not key:
-            raise ProviderResponseError("Provider API key is not configured.", metadata)
+            raise ProviderResponseError(
+                f"Provider API key is not configured: set {self.api_key_env} (in .env or the environment).",
+                metadata,
+            )
         body = {
             "model": self.model,
             "instructions": messages[0]["content"],
             "input": _openai_content(messages, image_data_url),
             "text": {
-                "format": {"type": "json_schema", "name": "gui_action", "strict": True, "schema": schema}
+                "format": {"type": "json_schema", "name": ACTION_NAME, "strict": True, "schema": schema}
             },
             "store": False,
             "tools": [],
@@ -55,13 +58,22 @@ class OpenAIResponses:
         }
         if self.reasoning_effort:
             body["reasoning"] = {"effort": self.reasoning_effort}
-        data = _post_json(self.url, body, api_key=key, timeout=self.timeout, metadata=metadata)
-        metadata.update(response_id=data.get("id"), actual_model=data.get("model"), usage=data.get("usage"))
+        data = _post_json(
+            self.url, body, api_key=key, timeout=self.timeout, metadata=metadata, key_env=self.api_key_env
+        )
+        metadata.update(
+            response_id=_safe_raw(data.get("id"), key),
+            actual_model=_safe_raw(data.get("model"), key),
+            usage=_safe_raw(data.get("usage"), key),
+        )
         chunks, refusals = [], []
-        for item in data.get("output", []):
+        # `or []`: a provider may send an explicit null, which .get(key, []) would pass through.
+        output = data.get("output") or []
+        for item in output if isinstance(output, list) else []:
             if not isinstance(item, dict):
                 continue
-            for content in item.get("content", []):
+            contents = item.get("content") or []
+            for content in contents if isinstance(contents, list) else []:
                 if not isinstance(content, dict):
                     continue
                 if content.get("type") == "output_text" and isinstance(content.get("text"), str):
@@ -70,8 +82,8 @@ class OpenAIResponses:
                     refusals.append(content.get("refusal", ""))
         raw = "".join(chunks)
         metadata["raw_output"] = _safe_raw(raw if raw else refusals or data.get("output"), key)
-        metadata["response_status"] = data.get("status")
-        metadata["incomplete_details"] = data.get("incomplete_details")
+        metadata["response_status"] = _safe_raw(data.get("status"), key)
+        metadata["incomplete_details"] = _safe_raw(data.get("incomplete_details"), key)
         if data.get("status") != "completed":
             raise ProviderResponseError("Provider response was incomplete or failed.", metadata)
         if refusals:
