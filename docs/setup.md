@@ -71,9 +71,38 @@ Requirements:
 - about 15 GB of free disk
 - git and [uv](https://docs.astral.sh/uv/)
 
-If the Android SDK pieces or the AVD are still missing, you also need the
-[Android command-line tools](https://developer.android.com/studio#command-line-tools-only) in
-`~/Android/Sdk/cmdline-tools/latest` and Java 17 or newer.
+### 0. Prerequisites (once)
+
+Packages: git, unzip, Java 17 or newer (for the SDK manager) and uv.
+
+```bash
+sudo apt install git unzip openjdk-17-jre-headless      # Debian, Ubuntu
+sudo dnf install git unzip java-17-openjdk-headless     # Fedora
+sudo pacman -S git unzip jre17-openjdk uv               # Arch, CachyOS
+curl -LsSf https://astral.sh/uv/install.sh | sh         # uv, if your distro has no package
+```
+
+KVM access, then log out and in again:
+
+```bash
+sudo usermod -aG kvm "$USER"
+```
+
+The Android command-line tools: download "Command line tools only" for Linux from
+[developer.android.com/studio](https://developer.android.com/studio#command-line-tools-only),
+then:
+
+```bash
+mkdir -p ~/Android/Sdk/cmdline-tools
+unzip commandlinetools-linux-*_latest.zip -d ~/Android/Sdk/cmdline-tools
+mv ~/Android/Sdk/cmdline-tools/cmdline-tools ~/Android/Sdk/cmdline-tools/latest
+```
+
+The API key, in the repository folder:
+
+```bash
+cp .env.example .env    # then set ANTHROPIC_API_KEY in .env
+```
 
 ### 1. Install
 
@@ -94,6 +123,9 @@ or `AVD_NAME`. It installs or checks:
   every run;
 - the disposable AVD `AgenticTum_Disposable` (Pixel 6, API 33).
 
+On the reference host this takes about 12 GB: 8.2 GB for the system image, 2 GB for the AVD,
+0.9 GB for the emulator and 0.7 GB for the Python environment.
+
 ### 2. Start the emulator
 
 Keep it running in its own terminal:
@@ -103,7 +135,17 @@ Keep it running in its own terminal:
   -grpc localhost:8554 -no-window -no-audio
 ```
 
-It boots in about 12 s on the reference host. Drop `-no-window` to watch it.
+It boots in about 12 s on the reference host. To check that it is ready (prints `1`):
+
+```bash
+~/Android/Sdk/platform-tools/adb -s emulator-5554 shell getprop sys.boot_completed
+```
+
+- **Watch the phone screen.** Drop `-no-window` and a phone window opens. For a headless
+  emulator, mirror it instead: `scrcpy -s emulator-5554`.
+- **Run it in the background.** `tmux new-session -d -s aw-emulator '<the command above>'`.
+- **Stop it** cleanly before a reboot:
+  `~/Android/Sdk/platform-tools/adb -s emulator-5554 emu kill`.
 
 ### 3. Set up the task apps (once)
 
@@ -135,6 +177,16 @@ gui-agent report runs/<collection-id> --output-dir runs/<collection-id>/report
 - `--emulator-only --allow-task-data-reset` acknowledges that AndroidWorld resets the task apps'
   data, on the named disposable AVD only.
 - Watch the first run's video before you start anything longer.
+- A good run ends like this; the folder is your `<collection-id>`:
+
+  ```text
+  Recorded attempts: /home/you/agentic-ai-group-project/runs/163e1d7b1f844e1abde6d525da26ab6a
+  Official verifiers completed: True
+  Recording files collected: True
+  ```
+
+  The report's `summary.md` then shows `verifier PASS` 1 of 1. A `ContactsAddContact` episode
+  takes about a minute and costs about $0.01.
 - The final protocol (freeze, then 18 runs, then review) is in [evaluation.md](evaluation.md).
 
 ### Run outputs
@@ -155,6 +207,17 @@ Videos and screenshots never go into git. They are published with a release inst
 
 ## Troubleshooting
 
+- **`gui-agent: command not found`.** Activate the environment you installed into
+  (`source .venv/bin/activate`), or, on the live host, run
+  `export PATH="$HOME/.local/share/androidworld/venv/bin:$PATH"`. Without activation,
+  `python -m gui_agent` works too.
+- **`/dev/kvm is not usable`.** Enable virtualization (SVM or VT-x) in the firmware, run
+  `sudo usermod -aG kvm "$USER"`, then log out and in again.
+- **Docker: `Cannot connect to the Docker daemon`.** Start Docker Desktop or the Docker service.
+- **Docker: `overlay … invalid argument` or `not supported as upperdir`.** Docker's data
+  directory sits on a filesystem that overlayfs cannot stack on, for example a live system or a
+  read-only snapshot booted with a RAM overlay. Boot the normal system, or use the Python route
+  in the meantime. CI runs the Docker check on every pull request.
 - **Something fails in `doctor`.** Follow its `fix:` line. `doctor --live` checks:
   - the AndroidWorld commit and task registry;
   - adb;

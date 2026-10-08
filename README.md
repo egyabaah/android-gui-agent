@@ -77,28 +77,72 @@ Details: [results](docs/results.md), [failure analysis](docs/failure-analysis.md
 | How the agent works | [docs/architecture.md](docs/architecture.md) |
 | Slides | [docs/slides/slides.pdf](docs/slides/slides.pdf) (source: [slides.md](docs/slides/slides.md)) |
 | Talk plan and Q&A preparation | [docs/presentation.md](docs/presentation.md) |
-| Run it yourself | [docs/setup.md](docs/setup.md) and the quickstart below |
+| Run it yourself | [Get started](#get-started) below, details in [docs/setup.md](docs/setup.md) |
 | Use another model or endpoint | [docs/providers.md](docs/providers.md) |
 | How we work, how to review a video | [CONTRIBUTING.md](CONTRIBUTING.md) |
 | Who does what | [issues](https://github.com/felixapel/agentic-ai-group-project/issues) |
 
-## Quickstart
+## Get started
 
-**1. Offline, any OS, Python 3.11+.** No emulator, no model, no key.
+Pick what you want to do. Everything except live runs works on Windows, macOS and Linux.
+
+| I want to | Needs | Time | How |
+| --- | --- | --- | --- |
+| Run the tests and see the plan | Python 3.11+ (or uv) | 2 min | [A](#a-run-the-tests-any-os) |
+| Check the published numbers myself | the same | 1 min | [B](#b-check-the-published-numbers) |
+| Use Docker instead of a local Python | Docker | 3 min | [C](#c-docker-any-os) |
+| Look at the recorded episodes | a browser | – | [episodes](results/episodes/README.md), [releases](https://github.com/felixapel/agentic-ai-group-project/releases) |
+| Run a live episode on the emulator | Linux x86-64 with KVM, 16 GB RAM, 15 GB disk, an Anthropic key | first setup, then ~1 min and ~$0.01 per episode | [D](#d-live-episode-linux-with-kvm) |
+| Reproduce the whole study | the same | ~45 min, ~$0.45 for 18 episodes | [evaluation.md](docs/evaluation.md#protocol) |
+
+### A. Run the tests (any OS)
+
+No emulator, model or key. macOS and Linux:
 
 ```bash
 git clone https://github.com/felixapel/agentic-ai-group-project.git
 cd agentic-ai-group-project
-python -m venv .venv
-source .venv/bin/activate                # Windows: .venv\Scripts\activate
+python3 -m venv .venv
+source .venv/bin/activate
 python -m pip install -e ".[anthropic]"
-python -B -m unittest discover -s tests  # no emulator, network or key needed
-gui-agent plan --phase final             # the 18 final episodes, without emulator or model calls
+python -B -m unittest discover -s tests
+gui-agent plan --phase final
 ```
 
-With [uv](https://docs.astral.sh/uv/): `uv sync --all-extras`, then prefix commands with `uv run`.
+Windows (PowerShell):
 
-**2. Docker, any OS.** The image has no network access and contains no keys.
+```powershell
+git clone https://github.com/felixapel/agentic-ai-group-project.git
+cd agentic-ai-group-project
+py -3.13 -m venv .venv
+.venv\Scripts\Activate.ps1
+python -m pip install -e ".[anthropic]"
+python -B -m unittest discover -s tests
+gui-agent plan --phase final
+```
+
+Or, with [uv](https://docs.astral.sh/uv/) on any OS (it fetches Python 3.11 itself):
+`uv sync --all-extras`, then `uv run python -B -m unittest discover -s tests` and
+`uv run gui-agent plan --phase final`.
+
+**It worked if** the tests end with `Ran 137 tests … OK` and the plan prints
+`18 pending rows; 0 model/emulator calls.` Problems: [setup.md](docs/setup.md#troubleshooting).
+
+### B. Check the published numbers
+
+After A, rebuild a report from the raw run files in git and compare it with the published one:
+
+```bash
+gui-agent report results/raw/d1e76b71df9d42839743a68054acd00a --output-dir runs/check
+git diff --no-index results/summary.md runs/check/summary.md   # no output: identical
+```
+
+More in [results/README.md](results/README.md#check-the-numbers-yourself).
+
+### C. Docker (any OS)
+
+Docker Desktop (Windows, macOS) or Docker Engine (Linux) must be running. The image has no
+network access and contains no keys.
 
 ```bash
 docker compose build
@@ -106,15 +150,22 @@ docker compose run --rm check   # the test suite
 docker compose run --rm plan    # a plan, without emulator or model calls
 ```
 
-**3. Live runs** need a Linux host with KVM: `scripts/setup_androidworld.sh`, then
-[docs/setup.md](docs/setup.md). Copy `.env.example` to `.env` and set `ANTHROPIC_API_KEY`:
+### D. Live episode (Linux with KVM)
+
+Follow [docs/setup.md](docs/setup.md#live-host-linux) once: install the prerequisites, run
+`scripts/setup_androidworld.sh`, start the emulator, set up the task apps, and put your
+`ANTHROPIC_API_KEY` in `.env`. After that, each live episode is:
 
 ```bash
-gui-agent doctor --live --probe   # every check, plus one real request to Claude Haiku 5.5
+export PATH="$HOME/.local/share/androidworld/venv/bin:$PATH"
+gui-agent doctor --live            # every check must say [ok]
 gui-agent run --phase development --tasks ContactsAddContact --trials 1 --variants baseline \
   --reasoning-effort high --emulator-only --allow-task-data-reset
-gui-agent report runs/<collection-id>
+gui-agent report runs/<collection-id> --output-dir runs/<collection-id>/report
 ```
+
+The run prints its folder (`Recorded attempts: …/runs/<collection-id>`). The video, the
+screenshots the model saw and the step trace are in its `attempts/` folder.
 
 ## Model providers
 
