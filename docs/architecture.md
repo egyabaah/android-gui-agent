@@ -9,6 +9,9 @@ flowchart LR
   P --> V[validate and canonicalize the action]
   V --> A[execute one UI action]
   A --> O
+  P -->|complete: evidence_state only| G[completion gate]
+  G -->|refused: reasons become the step's result| O
+  G -->|passed, or overridden after 2 refusals| S
   P -->|complete, infeasible or a budget| S[stop]
   S --> E[official verifier]
   E --> T[teardown, recording stops, result saved]
@@ -18,16 +21,44 @@ flowchart LR
 ## The step loop (`agent.py`)
 
 Each `GuiAgent.step(goal)` call does four things: observe, ask the policy for one action,
-validate it, and execute it. The policy sees:
+validate it, and execute it. The policy sends the model a conversation, the transcript
+(`transcript_messages` in `policy.py`):
 
-- the goal;
-- the current observation in full: every accessibility element of the current screen, plus the
-  current screenshot;
-- the last 12 history entries: actions, their outcomes and an earlier observation text. Only
-  the history is text-only and capped: at most 30 elements per step and 6,000 characters
-  (`observation_text` in `agent.py`).
+- the system prompt;
+- for every earlier step, a user turn with its compact form (step, the previous action's result,
+  the observation text of its first 30 elements) followed by the model's own answer to it,
+  replayed unchanged as an assistant turn. The first turn also carries the goal;
+- last, the current user turn: the goal, the step number, the previous action's result, the full
+  observation and its screenshot, the previous evidence register, and the harness status
+  (`harness_status` in `agent.py`), rebuilt from the whole trace every step: the progress list
+  (each `progress_note` the model wrote, with its step) and, for `evidence_state`, the open
+  issues (below).
 
-Old screenshots stay on disk but are never re-sent.
+Old screenshots stay on disk but are never re-sent, and an earlier step is never re-rendered: its
+turns are the same bytes on every later request. So everything before the current turn is a
+stable prefix that providers can cache ([providers](providers.md#prompt-caching)). The model's
+thinking is never replayed, only its answer.
+
+The transcript is bounded by size, not by step count (`transcript_history`): past about 200,000
+characters (roughly 60k tokens), its oldest steps are dropped 10 at a time, and the first
+remaining turn names the dropped steps. Their progress notes and open issues stay in the harness
+status. A chunk keeps the start of the transcript stable for many steps, so a cut costs one
+cache rewrite, not one per step. Recorded steps take about 2.3k characters each, so an episode
+reaches the budget only near the default limit of 80 steps; the longest counted episode so far
+took 34.
+
+The budget is a soft character count, not a token guard. The newest steps are never dropped,
+whatever their size, and one step can be large (an observation text up to 6,000 characters plus
+an answer of up to 8,192 output tokens), so the kept steps alone can exceed 200,000
+characters. Characters per token also vary with the text. On Anthropic's
+200k-token context this leaves a wide margin; on Ollama's 32,768-token window a long episode can
+outgrow the context before any step is dropped ([providers](providers.md)). A token-based limit
+or compaction is tracked in issue #41.
+
+Up to v1.3.1 every request was a fresh `[system, user]` pair whose user message held only the
+last 12 steps, without the model's earlier answers. In v1.0.0 composite seed 203
+(`evidence_state`) the SMS sent at step 17 had left that window by step 30, and the agent sent it
+again at step 33.
 
 An episode stops on the first of these:
 
@@ -37,7 +68,7 @@ An episode stops on the first of these:
 | `step_budget`, `model_request_budget`, `ui_action_budget` | 80 steps, 80 requests, 60 UI actions (defaults) |
 | `episode_time_budget` | the agent's soft time limit; it leaves room for one worst-case step |
 | `error_budget` | 3 rejected or failed actions in one episode |
-| `no_progress` | the same action on an unchanged screen, 3 times in a row |
+| `no_progress` | the same UI action on an unchanged screen, 3 times in a row (a `complete` or `infeasible` claim is not counted) |
 | `action_outcome_unknown` | an action whose effect could not be confirmed (nothing is replayed) |
 
 ## Actions (`agent.py`, `policy.py`)
@@ -84,14 +115,16 @@ What one `GuiAgent.step(goal)` call does, file by file:
 2. **`android_env.py`, `AndroidWorldEnvironment.observe`** reads AndroidWorld's state with
    `wait_to_stabilize=True`, so the screenshot and the element tree come from the same moment.
    `serialize_elements` turns the UI elements into plain dicts; the pixels become a PNG.
-3. **`agent.py`** saves the screenshot (`screen_NNN.png`), builds the text history of the last
-   12 steps and writes `step_in_progress.json`, so a crash leaves the in-flight state on disk.
+3. **`agent.py`** saves the screenshot (`screen_NNN.png`), builds the transcript history
+   (`transcript_history`) and the harness status (`harness_status`), and writes
+   `step_in_progress.json`, so a crash leaves the in-flight state on disk.
 4. **`policy.py`, `ModelPolicy.decide`** builds the system prompt (`SYSTEM`, plus
-   `EVIDENCE_INSTRUCTION` for `evidence_state`), the strict schema (`action_schema`) and the
-   image, and calls the provider.
+   `EVIDENCE_INSTRUCTION` for `evidence_state`), the transcript (`transcript_messages`), the
+   strict schema (`action_schema`) and the image, and calls the provider.
 5. **`providers/anthropic_messages.py`, `AnthropicMessages.complete`** sends exactly one
-   request through the official SDK (no retry, no redirect) and records the usage, the returned
-   model ID and the raw output, with any echoed key redacted.
+   request through the official SDK (no retry, no redirect), with cache marks for the `anthropic`
+   preset, and records the usage, cached tokens, the returned model ID, the raw output and the
+   answer to replay, with any echoed key redacted.
 6. **`policy.py`** refuses an unexpected model ID (`model_identity`). `normalize_action` parses
    the JSON, drops the unused null fields (`canonical_action`), checks the evidence register for
    `evidence_state`, and maps `complete` and `infeasible` to AndroidWorld's `status` action.
@@ -112,7 +145,15 @@ emulator lock.
 
 ## Policy variants (`policy.py`)
 
-Both variants get the same inputs and budgets.
+Both variants get the same observations, history, progress list and budgets.
+
+Both also share the action list in `SYSTEM`. Its `complete` line reads: only when the requested
+outcome has been shown, on the current screen or on an earlier screen of this episode that
+nothing since contradicts. Every earlier release, the Mac replication and commit `970a572` said
+"only when the current observation shows the requested outcome", which contradicted the evidence
+instruction's request to cite screens already seen. So both variants' input differs from all
+earlier runs here. The app where the task ends is a separate rule, stated in the evidence
+instruction and checked by the gate (below); `baseline` is not told it.
 
 - **`baseline`** returns the action.
 - **`evidence_state`** returns the action plus an evidence register:
@@ -123,17 +164,108 @@ Both variants get the same inputs and budgets.
   - a verdict on its own previous expectation: `met`, `not_met`, `unknown` or
     `not_applicable`. The first step has no previous expectation, so its verdict is
     `not_applicable` and its reason may be empty (from v1.2.0; earlier tags rejected the
-    empty reason as an error).
+    empty reason as an error);
+  - `resolved_issues`: open issues the current screen shows fixed, each with the element indices
+    that show it;
+  - `completion_checklist`, with `complete` only: one item per requirement of the goal, with
+    the exact value the goal names (or null) and the step and element index that show it.
 
 The register is the model's own assessment. It is recorded under that label and never counts as
-verification, and it does not gate `complete`: the model may declare success while its own
-register reports an unmet postcondition. Gating is future work (issue #17), and a gate on the
-latest verdict would not have stopped the recorded failures: the verdict rates only the previous
-step, and all five failed `evidence_state` episodes ended with `met`
-([failure-analysis.md](failure-analysis.md#would-a-completion-gate-have-stopped-these-failures)).
-Whatever difference we measure can only be credited to this bundle as a whole: prompt structure,
-evidence citation and the carried expectation. The same holds for latency: the variants differ
-in prompt length, output length and number of steps.
+verification. Each `not_met` verdict opens an issue, which stays in the harness status until a
+later register resolves it. A verdict on a refused `complete`, or on an action that failed
+before it ran, opens none.
+
+**The completion gate** (`completion_gate_problems` in `agent.py`, on for `evidence_state` only)
+checks a `complete` claim in code before the episode may end. It refuses the claim while an issue
+is open, when the checklist is empty, or when an item's value is not verbatim in the goal or in
+the cited element of an observation recorded in this episode (its text and its description are
+each checked on their own; a hint never counts). So "b98q_clever_catmd" on screen cannot stand in for
+"b98q_clever_cat.md". The value must be whole on screen, not part of a longer one: a letter,
+digit, `_`, `-` or `.` may not touch it on the left, a letter, digit, `_` or `-` not on the
+right, and a value that ends in an extension may not be followed by another one. So
+`meeting.txt` is not shown by `File meeting.txt.bak`, nor `Thiago` by `Thiagos`; it is shown by
+`File meeting.txt` or `meeting.txt, 7:21 PM`. The one exception is a phone-like value (digits,
+a leading `+`, spaces, dashes, brackets, at least 7 digits): apps format numbers for display, so
+its digits must equal the digits of one whole number on screen. A dot, comma or colon ends a
+number, so `$345.67` never stands in for `34567`, and `+1 857-083-93470` is another number than
+`+18570839347`. The first live gated episode (8 Oct 2026, Mac development run) showed why
+digits are compared: Contacts displays `+18570839347` as `+1 857-083-9347`, the gate refused a
+correct claim, and the agent gave up. (Up to commit `970a572` a value only had to occur
+somewhere in the element's text, so the two longer examples above passed.)
+
+Every file name (a name, a dot, an extension) and every `+` phone number in the goal must also
+appear in some item's value (`goal_values`). In the first gated composite run the model listed
+the name without its extension, so the dot went unchecked; now that item is required. Markor's
+new-file dialog and editor never show `name.ext` in one element (the dialog has a name field and
+an extension field; the editor title shows the name alone; only the file list shows both), so a
+file name may also be two items: the name,
+and the extension with its dot, each checked against the element it cites. Each half must stand
+alone in its element (the name in the editor title, the extension in its field), so the name of
+`meeting.md` and the extension of `other.txt` in the file list never add up to `meeting.txt`. A dotless extension
+field still fails: it shows `md`, and its hint `.md` is placeholder text, which never counts as
+evidence. Evidence must also be current: if a later screen shows the same editable field (same
+Android view ID, unique on both screens) with other content, the citation is refused, so a
+dialog screen from before the extension was overwritten cannot vouch for it. The view IDs are
+kept in the trace (`element_ids`), never in what the model sees. Other requirements are still the model's choice.
+
+`complete` should also be claimed from the app the goal names last (`goal_final_app`): Simple
+SMS Messenger for the composite task, Markor for `MarkorCreateNote`. In the Mac replication one
+episode sent its SMS, went back to Markor to show the full file name for its checklist and
+claimed done there; AndroidWorld's SMS check needs Simple SMS Messenger in front. This rule came
+after the replication and is not part of its results. What the code enforces, exactly:
+
+- The app in front is read once per observation (`foreground_package`, recorded beside it; the
+  model sees it only in a refusal), through AndroidWorld's own `get_current_activity` with a
+  2-second timeout instead of its 10-second default. If the lookup fails or times out, the
+  package is unknown and this check is skipped for that claim; the claim is then judged on its
+  checklist alone.
+- `goal_final_app` takes the last of the three project app names that appears anywhere in the
+  goal, quoted text included. A goal whose note text names an app after the destination would
+  pick the wrong app. None of the sentences AndroidWorld draws note text from (pinned commit)
+  names one, so the tasks here are not affected; a goal that names no app (Contacts) gets no
+  constraint.
+- AndroidWorld's note check does not need Markor in front, so for `MarkorCreateNote` this is
+  stricter than the verifier: a claim made from elsewhere, the launcher say, is refused even if
+  the note is saved. It is kept because it is one rule for every task, and its cost is bounded:
+  each refusal costs a step, and after 2 refusals the claim stands. It can delay a correct
+  claim; it ends an episode without one only if a budget runs out first (a correct claim
+  refused on the last allowed step, say).
+
+So the final-app rule is a push towards the right app, not a guarantee: an unknown foreground
+skips it, and the third claim stands whatever app is in front. The evidence instruction also
+asks the model to cite screens already seen instead of navigating back.
+
+A refusal is not an error: its reasons become the step's result, which the
+model sees in the next history entry. A refused claim executes no UI action, but its model
+request, its step and its time count against the budgets like any other step. After 2 refusals
+the next claim stands and is recorded as `completion_gate: "overridden"`: the episode ends with
+the agent's claim, and the verifier scores it as usual. (Draft PR #46 instead stopped without a
+claim on the third refusal; that design was not merged.) The result row keeps `completion_gate` and
+`completion_refusals` apart from the agent's claim and the verifier's score.
+
+The gate reads only the goal, the recorded observations and the model's own register, never task
+parameters or verifier state. It makes a false claim harder and visible; it is not a verifier.
+The model chooses the requirements, so one it leaves out is not checked, and an item without a
+value is checked only for a valid citation. Progress notes and resolutions are the model's claims
+too: the harness keeps them, which does not verify them. Two known limits of the checks
+themselves (from the final review, not fixed for this release):
+
+- The gate checks that values were shown, not that they were saved. A note typed into Markor's
+  editor and never saved shows its text, so a checklist citing the editor passes; the series-2
+  `MarkorCreateNote` 201 failure (done before saving) would pass it.
+- The stale-evidence check follows a field by its view ID across all later screens. A later,
+  unrelated dialog with the same field (a second new-file dialog, cancelled, say) makes an earlier
+  citation stale although the saved file is unchanged; the model must then cite another screen.
+
+Up to v1.3.1 the register did not gate `complete`: the model could declare success while its own
+register reported an unmet postcondition. A gate on that last verdict alone would not have
+helped: all 5 failed `evidence_state` episodes with Claude Haiku 5.5 (3 in v1.0.0, 1 in series
+2, 1 in the development round) ended with `previous_postcondition: met`
+([failure-analysis.md](failure-analysis.md#would-a-completion-gate-have-stopped-these-failures)). With the gate, `evidence_state` also gets harness feedback and up
+to 2 extra claims that `baseline` never gets, so a difference measured from here on is credited
+to the register and the gate together: prompt structure, evidence citation, the carried
+expectation, the open issues and the enforced check. The same holds for latency: the variants differ in prompt length,
+output length and number of steps.
 
 ## Providers (`providers/`)
 

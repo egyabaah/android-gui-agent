@@ -63,11 +63,53 @@ next mode to try.
 | --- | --- | --- |
 | `--reasoning-effort` | provider default | OpenAI `reasoning.effort`; Anthropic `output_config.effort` (`low` … `max`) |
 | `--temperature` | provider default | chat, Ollama, Anthropic; Ollama defaults to 0; leave it unset for Claude Haiku 5.5, which rejects it |
+| (Ollama context window) | 32,768 tokens | sent as `num_ctx` on every request, so it overrides the server's `OLLAMA_CONTEXT_LENGTH`: Ollama's 4,096-token default is smaller than one step's prompt. It is about half the transcript budget, so a very long episode on Ollama ends in an HTTP 400 (a recorded agent error) before old steps are dropped |
 | `--max-output-tokens` | 8192 | thinking models need room before the JSON |
 | `--request-timeout` | 60 s | per network operation (connect, each socket read), not a total deadline; a timeout is an agent error, not a retry |
 | `--text-only` | off | no screenshot, accessibility tree only (DeepSeek preset sets it) |
 | `--expected-returned-model` | none | see identity below |
 | `--allow-insecure-http` | off | needed to send a key over plain HTTP to a non-loopback host |
+
+## Prompt caching
+
+Each request repeats the earlier transcript byte for byte and adds the current turn at the end
+([architecture](architecture.md#the-step-loop-agentpy)), so the prompt up to the current turn can
+be served from a provider's cache.
+
+| Provider | How it caches | What the code does |
+| --- | --- | --- |
+| Anthropic (`anthropic` preset) | only where a request marks it | marks the system prompt and the last replayed answer (`cache_control`, 5-minute cache), also when `--base-url` points the preset elsewhere |
+| Anthropic-compatible (`opencode`, `anthropic-compatible`) | unknown per endpoint | no marks, so an endpoint that rejects them still works |
+| OpenAI, OpenRouter, Gemini, DeepSeek | on their own, for a repeated prompt prefix | nothing |
+| vLLM, LM Studio, Ollama | the server reuses a repeated prefix if it is set up to | nothing |
+
+The action schema is the same on every step for the same reason: a schema that changes with each
+request voids the cache. (Up to v1.3.1 the `evidence_state` schema pinned the current
+`observation_id`; the policy now checks the cited ID itself.)
+
+`--provider anthropic` means the Anthropic Messages API: a `--base-url` override (a gateway in
+front of it, say) still gets the cache marks. For an endpoint that may reject `cache_control`,
+use `anthropic-compatible`, which sends none.
+
+Every step records `cached_input_tokens` in its trace metadata: the prompt tokens the provider
+says came from its cache (cache reads; Anthropic's cache writes stay in `usage` as
+`cache_creation_input_tokens`), under one name for all providers, and None when the reply does
+not say, as Ollama, which is not 0. A rejected reply keeps its usage in the trace too. Cost in
+`scripts/episode_pages.py` (`usage.md`) prices every input token at the full list price. With
+caching that is not an upper bound: cache reads cost 0.1 times the input price, but Anthropic
+charges 1.25 times for the tokens it writes. `scripts/usage_breakdown.py` reads the traces of a
+report's rows and lists fresh input, cache writes, cache reads and output per variant, with both
+estimates and the gate's decisions:
+
+```bash
+python scripts/usage_breakdown.py --report <report dir>/index.json --runs runs/<series> \
+  --price claude-haiku-5-5 0.10 0.50
+```
+
+A request whose usage names no Anthropic cache counter is listed as "input, split unknown", and
+its group's cache-priced estimate as unknown. A request that went out but recorded no usage (a
+transport error) is counted under "requests without usage", and both estimates of its group are
+then lower bounds (`≥`).
 
 ## Guarantees (all transports)
 

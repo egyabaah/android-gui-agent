@@ -18,7 +18,7 @@ sys.path.insert(
 from support import ROOT, TEST_TMP, FakeResponse
 
 sys.path.insert(0, str(ROOT / "src"))
-from gui_agent.agent import GuiAgent, Observation
+from gui_agent.agent import APP_NAMES, GuiAgent, Observation
 from gui_agent.policy import (
     SYSTEM,
     action_schema,
@@ -47,6 +47,8 @@ def evidence_for(observation=None, **overrides):
         "expected_postcondition": "Editor opens",
         "previous_postcondition": "not_applicable",
         "previous_postcondition_reason": "First step has no prior expectation",
+        "resolved_issues": [],
+        "completion_checklist": [],
     }
     data.update(overrides)
     return data
@@ -186,7 +188,7 @@ class ProviderTests(unittest.TestCase):
 
         def respond(request, timeout):
             sent = json.loads(request.data)
-            context = json.loads(sent["input"][0]["content"][0]["text"])
+            context = json.loads(sent["input"][-1]["content"][0]["text"])
             captures.append(context)
             first = len(captures) == 1
             evidence = evidence_for(
@@ -214,6 +216,8 @@ class ProviderTests(unittest.TestCase):
                 OBS,
                 [
                     {
+                        "step": 1,
+                        "answer": action(evidence_state=evidence_for()),
                         "action": {"action_type": "click", "index": 0},
                         "result": {"submitted_to_environment": True},
                     }
@@ -340,11 +344,19 @@ class ProviderTests(unittest.TestCase):
 
     def test_first_step_may_leave_the_previous_postcondition_reason_empty(self):
         # Step 1 has nothing to assess, so an empty reason must not cost an error slot.
-        for reason in ("", None):
-            with self.subTest(reason=reason):
-                raw = action(evidence_state=evidence_for(previous_postcondition_reason=reason))
-                chosen, _ = normalize_action(raw, OBS, evidence_state=True)
-                self.assertEqual(chosen, {"action_type": "click", "index": 0})
+        raw = action(evidence_state=evidence_for(previous_postcondition_reason=""))
+        chosen, _ = normalize_action(raw, OBS, evidence_state=True)
+        self.assertEqual(chosen, {"action_type": "click", "index": 0})
+
+    def test_the_first_step_reason_must_still_be_a_string(self):
+        # The schema types it as a string; only its emptiness is relaxed on step 1.
+        for reason in (None, ["not a string"], 3):
+            with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, "reason"):
+                normalize_action(
+                    action(evidence_state=evidence_for(previous_postcondition_reason=reason)),
+                    OBS,
+                    evidence_state=True,
+                )
 
     def test_later_steps_still_need_a_previous_postcondition_reason(self):
         raw = action(
@@ -364,7 +376,8 @@ class ProviderTests(unittest.TestCase):
             with self.subTest(kind=kind), self.assertRaisesRegex(ValueError, "Unknown action type"):
                 normalize_action(action(action_type=kind), OBS)
 
-    def test_a_fenced_reply_says_why_it_is_not_json(self):
+    def test_a_fence_that_reaches_the_parser_is_named_in_the_error(self):
+        # The prompt-mode transports strip fences first; this is the schema-mode or direct-caller path.
         with self.assertRaisesRegex(ValueError, "code fence"):
             normalize_action("```json\n" + action() + "\n```", OBS)
 
@@ -531,9 +544,7 @@ class ProviderTests(unittest.TestCase):
                         yield from nodes(child)
 
         for evidence in (False, True):
-            schema = action_schema(
-                evidence_state=evidence, current_observation_id="obs" if evidence else None
-            )
+            schema = action_schema(evidence_state=evidence)
             with self.subTest(evidence_state=evidence):
                 self.assertEqual([n for n in nodes(schema) if isinstance(n.get("type"), list)], [])
                 self.assertEqual(
@@ -574,6 +585,12 @@ class ProviderTests(unittest.TestCase):
         # v1.0.0: "kind_tiger_arUR.txt" was split as name + "txt" and lost its dot.
         self.assertIn("exactly as the goal gives them", SYSTEM)
         self.assertIn("leading dot", SYSTEM)
+
+    def test_the_prompt_names_exactly_the_apps_the_validator_accepts(self):
+        # The prompt hard-codes the app names; the schema and the validator read APP_NAMES.
+        line = next(line for line in SYSTEM.splitlines() if line.startswith("The only permitted apps are "))
+        named = re.split(r", and |, | and ", line.removeprefix("The only permitted apps are ").rstrip("."))
+        self.assertEqual(sorted(named), sorted(APP_NAMES))
 
     def test_the_prompt_explains_every_action_the_schema_offers(self):
         # Three Qwen3.8-27B Markor episodes tapped the file-name field until the no-progress
@@ -717,7 +734,8 @@ class ProviderTests(unittest.TestCase):
         ) as urlopen:
             policy.decide("Goal", OBS, [])
         self.assertEqual(
-            json.loads(urlopen.call_args.args[0].data)["options"], {"num_predict": 777, "temperature": 0}
+            json.loads(urlopen.call_args.args[0].data)["options"],
+            {"num_predict": 777, "num_ctx": 32768, "temperature": 0},
         )
 
 

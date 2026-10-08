@@ -9,19 +9,30 @@ from .http import (
     _endpoint,
     _post_json,
     _safe_raw,
+    cached_input_tokens,
+    conversation,
     refuse_echoed_key,
 )
 
 
 def _openai_content(messages, image_data_url):
-    """The Responses ``input``: one user message with the text and, if given, the screenshot after it.
+    """The Responses ``input``: the turns after the system message, the screenshot after the last one.
 
-    The system message is not part of ``input``; complete() sends it as ``instructions``.
+    The system message is not part of ``input``; complete() sends it as ``instructions``. Earlier
+    answers go back as assistant messages with their text as plain content.
     """
-    content = [{"type": "input_text", "text": messages[1]["content"]}]
+    _, turns = conversation(messages)
+    items = []
+    for role, text in turns[:-1]:
+        items.append(
+            {"role": "user", "content": [{"type": "input_text", "text": text}]}
+            if role == "user"
+            else {"role": "assistant", "content": text}
+        )
+    content = [{"type": "input_text", "text": turns[-1][1]}]
     if image_data_url:
         content.append({"type": "input_image", "image_url": image_data_url})
-    return [{"role": "user", "content": content}]
+    return items + [{"role": "user", "content": content}]
 
 
 class OpenAIResponses:
@@ -90,6 +101,8 @@ class OpenAIResponses:
             response_id=_safe_raw(data.get("id"), key),
             actual_model=_safe_raw(data.get("model"), key),
             usage=_safe_raw(data.get("usage"), key),
+            # OpenAI caches a repeated prompt prefix on its own; this says how much of it was reused.
+            cached_input_tokens=cached_input_tokens(data.get("usage")),
         )
         chunks, refusals = [], []
         # `or []`: a provider may send an explicit null, which .get(key, []) would pass through.
@@ -116,4 +129,5 @@ class OpenAIResponses:
         if not raw:
             raise ProviderResponseError("Provider response contained no action text.", metadata)
         refuse_echoed_key(raw, key, metadata)
+        metadata["answer_text"] = _safe_raw(raw, key)
         return raw

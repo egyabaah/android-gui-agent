@@ -176,9 +176,17 @@ Two stricter versions of the gate would not help either:
   5 of the 11 passing `evidence_state` episodes contain at least one `not_met` verdict (composite
   201, 202 and 203 with 2, 3 and 1; confirmation 302 and 303 with 2 each) and still passed.
 
-So a gate on the register as it is would not have fixed these failures. No gate was run, so what
-a better one would do is untested. The gate (issue #17) and the analysis of agent context and
-completion by Emmanuel Gyabaah (issue #41) are future work, not part of the 9 Oct delivery.
+So a gate on the register as it is would not have fixed these failures. The gate built after
+v1.3.1 (issue #17, and Emmanuel Gyabaah's issue #41;
+[architecture](architecture.md#policy-variants-policypy)) therefore relies on neither: a
+`not_met` opens an issue that the model can close only by citing a screen that shows the fix,
+so recovered episodes are not blocked, and `complete` needs a checklist whose values, including
+the goal's file name and phone number, are checked in code against current screen elements. A
+cited `b98q_clever_catmd` does not show `b98q_clever_cat.md`. It would not have stopped the two
+`MarkorCreateNote` failures either: it checks that values were shown, and the unsaved text was
+shown in the editor. It is not part of the 9 Oct
+delivery; so far it ran only in a development replication on one Mac
+([mac-replication](mac-replication.md)), where it refused nothing and passed every correct claim.
 
 ## Series 2: the fix, before and after
 
@@ -274,6 +282,17 @@ passed.
 [development](#development-declared-done-before-saving). Neither series-2 change addresses it.
 With Claude Haiku 5.5 it has happened twice, both times on `evidence_state`; with two cases
 that is a pattern to watch, not a finding.
+
+## Mac replication: series 2 against series 3
+
+The series-2 cases also ran on one Apple Silicon Mac with the series-2 and the series-3 code
+(8 Oct 2026, development, not pooled with the published series). Its failures, with proposed
+classes pending video review, are in [mac-replication.md](mac-replication.md#failures). In short:
+with animations on, slow screen transitions made both code versions repeat taps until the error
+budget ran out (`too_early`). With animations off, series 2 lost three composite episodes to
+coordinate taps the pixel guard refused (`grounding`). Series 3 lost one: after sending the SMS
+the agent went back to Markor to show the full file name for the gate's checklist, and
+AndroidWorld's SMS check requires Simple SMS Messenger in the foreground (`wrong_app`).
 
 ## Development: declared done before saving
 

@@ -481,6 +481,8 @@ def run_worker(request_path):
             max_model_requests=config["max_model_requests"],
             max_ui_actions=config["max_ui_actions"],
             max_episode_seconds=row["agent_time_budget_seconds"],
+            # The gate reads the evidence register, which only evidence_state writes.
+            completion_gate=row["variant"] == "evidence_state",
         )
         row["status"] = "running"
         atomic_json(run_dir / "result.json", row)
@@ -575,9 +577,18 @@ def _redact_credentials(text, config):
 
 
 def worker_environment():
-    """The worker imports this exact source tree, installed or not."""
+    """The worker imports this exact source tree, installed or not, with gRPC's info logging off.
+
+    AndroidEnv runs every adb command with stderr merged into its output, and AndroidWorld reads some of
+    that output as data: clear_directory deletes a folder's files when `ls -1` prints anything. On macOS,
+    gRPC's poll engine prints fork notes ("FD from fork parent still in poll list") to stderr, so an empty
+    Markor folder looked non-empty, the delete failed and MarkorCreateNoteAndSms could not start. The
+    Linux reference host never hit this (its gRPC uses another polling engine); the setting is harmless
+    there. An explicit GRPC_VERBOSITY still wins.
+    """
     env = dict(os.environ)
     env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(PACKAGE.parent), env.get("PYTHONPATH")]))
+    env.setdefault("GRPC_VERBOSITY", "ERROR")
     return env
 
 

@@ -4,8 +4,11 @@ Every transport sends exactly one request per call: no hidden retry, no fallback
 
 complete() contract (policy.py is the only caller):
 
-- In: ``messages`` is [system, user], each a dict with a string ``content``; ``schema`` is the action's
-  JSON Schema; ``image`` is a ``data:image/...;base64,`` URL or None.
+- In: ``messages`` is the system message, then user and assistant turns that alternate and end with
+  the current user turn, each a dict with a string ``content`` (http.conversation splits them). Earlier
+  turns are the transcript of the episode (policy.transcript_messages) and repeat byte for byte on later
+  requests, so a provider can cache them; ``image`` goes on the current turn only. ``schema`` is the
+  action's JSON Schema; ``image`` is a ``data:image/...;base64,`` URL or None.
 - Out: the reply as JSON text for one action. Transports do not validate it (policy.py does); in the
   ``json_object`` and ``prompt`` modes they first cut it to its outermost ``{...}``.
 - Failure: a missing key or one with a control character (http.check_sendable_key), an HTTP or
@@ -23,7 +26,10 @@ complete() contract (policy.py is the only caller):
     ``wall_seconds`` (how long that request took).
   - once a reply arrives, even if it is then rejected: ``actual_model`` (what the endpoint says it
     served; policy.py checks it), ``response_id``, ``usage`` (token counts under the provider's own
-    names), ``raw_output`` (the reply text before any cutting) and the provider's end-of-reply field:
+    names), ``answer_text`` (set only when complete() returns: the returned text, redacted like
+    raw_output; the policy may still reject it, and replays it in later turns), ``cached_input_tokens`` (prompt tokens served from the provider's cache, one name for all;
+    None when the provider does not say), ``raw_output`` (the reply text before any cutting) and the
+    provider's end-of-reply field:
     ``finish_reason`` (chat, Ollama), ``stop_reason`` (Anthropic), ``response_status`` and
     ``incomplete_details`` (OpenAI Responses). A refusal adds ``refusal`` (chat) or ``stop_details``
     (Anthropic); an Anthropic tool-mode reply that calls another tool, or the action tool more than
@@ -93,7 +99,12 @@ def build_backend(
         return OpenAIChat(model, **keyed, structured_mode=mode, temperature=temperature)
     if protocol == "anthropic_messages":
         return AnthropicMessages(
-            model, **keyed, structured_mode=mode, reasoning_effort=reasoning_effort, temperature=temperature
+            model,
+            **keyed,
+            structured_mode=mode,
+            reasoning_effort=reasoning_effort,
+            temperature=temperature,
+            prompt_cache=PRESETS[provider].prompt_cache,
         )
     if protocol == "ollama_native":
         return OllamaNative(model, **common, temperature=temperature)

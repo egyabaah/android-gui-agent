@@ -9,6 +9,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -22,7 +23,9 @@ class Observation:
 
     `elements` are the dicts built by android_env.serialize_elements; the model names one by its list
     index. `image_bytes` is not part of as_dict(): it is saved with the trace and, when images are on,
-    sent to the model.
+    sent to the model. `element_ids` (one Android view ID or None per element) and `foreground_package`
+    (the app in front) are not part of as_dict() either: the trace keeps them for the completion gate,
+    and the model never sees them, so its input is the same as up to v1.3.1.
     """
 
     elements: list[dict]
@@ -31,6 +34,8 @@ class Observation:
     screen: str = ""
     image_bytes: bytes | None = None
     image_format: str = "png"
+    element_ids: list | None = None
+    foreground_package: str | None = None
 
     def as_dict(self):
         return {"elements": self.elements, "width": self.width, "height": self.height, "screen": self.screen}
@@ -81,13 +86,313 @@ def observation_text(observation):
     return "\n".join(lines)[:6000]
 
 
+# What an element shows. Not its hint: a hint is placeholder text that stays the same whatever the field
+# holds (Markor's extension field has hint ".md" also when it holds "md").
+ELEMENT_TEXT_FIELDS = ("text", "description")
+# A value made only of a leading +, digits and phone punctuation (spaces, dashes, brackets), with at least
+# PHONE_MIN_DIGITS digits. Apps display such numbers formatted: Contacts shows "+18570839347" as
+# "+1 857-083-9347".
+PHONE_LIKE = re.compile(r"\+?[\d\s()\-]*\d[\d\s()\-]*")
+PHONE_MIN_DIGITS = 7
+# One run of a number on screen: digits joined only by phone punctuation. A dot, comma, colon or word ends
+# the run, so "$345.67" holds the runs "345" and "67", never "34567".
+NUMBER_RUN = re.compile(r"\+?\d[\d\s()\-]*\d|\d")
+
+
+# Values with a shape that can be found in a goal without knowing the task: a file name (name, dot, an
+# extension that starts with a letter, so "3.50", "e.g." and "Thursday.." are not file names) and a phone number
+# written with a leading +. The checklist must cover each one (completion_gate_problems).
+GOAL_FILE_NAME = re.compile(r"(?<![\w.-])[\w-]{2,}\.[A-Za-z][A-Za-z0-9]{0,4}(?![\w-])")
+GOAL_PHONE = re.compile(r"\+\d[\d\s()\-]{5,}\d")
+
+
+def goal_values(goal):
+    """File names and +phone numbers named in `goal`, in order, without duplicates.
+
+    Only these two shapes: arbitrary values such as a note's text cannot be cut out of a goal reliably.
+    The extension must start with a letter and the name must have 2+ characters, so "3.50", "e.g." and
+    "Thursday.." are skipped, while a name that ends a sentence ("named x1.md.") is still found.
+    Known limits: one-letter names ("a.md") and phone numbers without + are missed; bare domains
+    ("example.com") count as file names; "x.tar.gz" yields "x.tar".
+    """
+    found = [m.group() for m in GOAL_FILE_NAME.finditer(goal)] + [
+        m.group() for m in GOAL_PHONE.finditer(goal)
+    ]
+    found.sort(key=goal.index)
+    return list(dict.fromkeys(found))
+
+
+def goal_final_app(goal):
+    """The project app the goal names last (by its full name, any case), or None if it names none.
+
+    For "Create a note in Markor … via SMS using Simple SMS Messenger" that is Simple SMS Messenger: the
+    task ends there, and AndroidWorld's SMS check requires that app in front. A goal that names no app
+    ("Create a new contact for …") gets no constraint.
+    """
+    found = [
+        (m.start(), name) for name in APP_NAMES for m in re.finditer(rf"\b{re.escape(name)}\b", goal, re.I)
+    ]
+    return max(found)[1] if found else None
+
+
+def _digits(text):
+    """Only the digits of `text`: "+1 857-083-9347" -> "18570839347"."""
+    return "".join(ch for ch in text if ch.isdigit())
+
+
+def _whole(value):
+    """A pattern that finds `value` only as a whole token, never as part of a longer name or word.
+
+    A value that starts with a letter, digit or underscore may not be preceded by one, nor by a dot or a
+    hyphen ("my_meeting.txt" and "old-meeting.txt" do not show "meeting.txt"); one that starts with a dot
+    (an extension) may not follow a letter, digit or underscore ("other.txt" does not show ".txt"). A
+    value that ends with a letter, digit or underscore may not be followed by one, by a hyphen, or by a
+    dot and another one ("Thiagos" does not show "Thiago", "meeting.txt.bak" not "meeting.txt",
+    "meeting.md" not "meeting"). So the halves of a file name split for Markor count only where each
+    stands alone, the name in the editor title and the extension in its field, and never come from two
+    different files' names. A dot that ends a sentence may follow. Spaces and other punctuation around
+    the value are labels, and are allowed.
+    """
+    left = r"(?<![\w.\-])" if re.match(r"\w", value) else r"(?<!\w)" if value.startswith(".") else ""
+    right = r"(?![\w\-])(?!\.\w)" if re.search(r"\w$", value) else ""
+    return re.compile(left + re.escape(value) + right)
+
+
+def element_shows(element, value):
+    """Whether one of the element's visible strings (text, description; never the hint) shows `value`.
+
+    Each field is checked on its own, so a value cannot match across the boundary of two fields. A
+    phone-like value (PHONE_LIKE, at least PHONE_MIN_DIGITS digits) must equal the digits of one whole
+    number run on screen (NUMBER_RUN), whatever the display formatting: "+1 857-083-9347" shows
+    "+18570839347", "+1 857-083-93470" does not. Any other value must appear verbatim as a whole token
+    (_whole), so "File meeting.txt.bak" does not show "meeting.txt". A dot, a letter or an underscore is
+    never dropped, so "b98q_clever_catmd" still does not show "b98q_clever_cat.md", and "$345.67" does
+    not show "34567".
+    """
+    digits = _digits(value)
+    phone = PHONE_LIKE.fullmatch(value) is not None and len(digits) >= PHONE_MIN_DIGITS
+    pattern = None if phone else _whole(value)
+    for key in ELEMENT_TEXT_FIELDS:
+        shown = str(element.get(key) or "")
+        if phone:
+            # No substring shortcut first: "+185708393470" contains "+18570839347" but is another number.
+            if any(_digits(run) == digits for run in NUMBER_RUN.findall(shown)):
+                return True
+        elif pattern.search(shown):
+            return True
+    return False
+
+
+# The transcript the policy replays is bounded by its size, not by a step count. About 200,000 characters
+# of JSON is roughly 60k tokens, which aims to keep a request under 80k tokens with the system prompt, the
+# current observation and the screenshot; Claude Haiku 5.5's price rises above 100k-token prompts. It is a
+# soft character budget, not a token guard: the newest steps are kept whatever their size (issue #41).
+TRANSCRIPT_CHAR_BUDGET = 200_000
+# Steps are dropped 10 at a time, so the start of the transcript, and with it every cached prefix,
+# changes rarely instead of on every step.
+TRANSCRIPT_DROP_CHUNK = 10
+
+
+def transcript_history(trace, *, budget=TRANSCRIPT_CHAR_BUDGET, chunk=TRANSCRIPT_DROP_CHUNK):
+    """Every earlier step as the policy replays it: step, observation text, the model's answer, the result.
+
+    Only fields the policy sends are kept, so the size budget measures what a request carries.
+
+    `answer` is the reply text the transport returned (cut to its JSON object in the prompt and
+    json_object modes, key-redacted; None when no reply arrived), so the
+    policy can replay it unchanged as an assistant turn. Old screenshots are never included. When the
+    entries exceed `budget` characters as JSON, the oldest are dropped `chunk` at a time; the harness
+    status keeps the progress notes and open issues of dropped steps.
+    """
+    entries = [
+        {
+            "step": r.get("step"),
+            "observation_id": r.get("observation_id"),
+            "observation_text": r.get("observation_text"),
+            "answer": (r.get("model") or {}).get("answer_text"),
+            "result": r.get("result"),
+        }
+        for r in trace
+    ]
+    sizes = [len(json.dumps(entry, ensure_ascii=False)) for entry in entries]
+    start = 0
+    while sum(sizes[start:]) > budget and start + chunk < len(entries):
+        start += chunk
+    return entries[start:]
+
+
+def harness_status(trace):
+    """The status the harness keeps across the whole episode, rebuilt from the trace (not from the model).
+
+    `progress`: every non-empty `progress_note` the model wrote, with its step. Unlike the transcript,
+    which drops its oldest steps past a size budget, this list is never cut. (Up to v1.3.1 the history
+    held only the last 12 steps, and v1.0.0 composite seed 203 re-sent an SMS it had sent 16 steps
+    earlier.) `open_issues` (evidence_state only): one entry per `not_met` verdict, naming the
+    expectation that failed, until a later register lists it under `resolved_issues`. A verdict on a
+    refused `complete` opens nothing (the refusal reasons already reach the model as that step's result),
+    and neither does a step whose action failed before it ran: its expectation was never tested. Steps
+    without an accepted answer have no note and no register, so they add nothing.
+    """
+    progress, issues, previous = [], {}, None
+    for record in trace:
+        model = record.get("model") or {}
+        note = model.get("progress_note")
+        if isinstance(note, str) and note.strip():
+            progress.append({"step": record["step"], "note": note.strip()})
+        evidence = model.get("evidence_state")
+        if not isinstance(evidence, dict):
+            continue
+        if evidence.get("previous_postcondition") == "not_met" and previous is not None:
+            expected, kind, ran = previous
+            if kind != "status" and ran:
+                issues[record["step"]] = {
+                    "step": record["step"],
+                    "expected": expected,
+                    "observed": evidence.get("previous_postcondition_reason"),
+                }
+        for resolved in evidence.get("resolved_issues") or []:
+            issues.pop(resolved.get("issue_step"), None)
+        previous = (
+            evidence.get("expected_postcondition"),
+            (record.get("action") or {}).get("action_type"),
+            record.get("status") != "error",
+        )
+    return {"progress": progress, "open_issues": list(issues.values())}
+
+
+def _unique_field(record, field_id):
+    """The element with view ID `field_id` on this record's screen, if exactly one element has it."""
+    ids = record.get("element_ids") or []
+    if not field_id or ids.count(field_id) != 1:
+        return None
+    elements = (record.get("observation") or {}).get("elements") or []
+    position = ids.index(field_id)
+    return elements[position] if position < len(elements) else None
+
+
+def _later_change(trace, step, index, value):
+    """Why the cited element's value is stale, or None.
+
+    Followed: an editable field whose view ID (the trace's element_ids) is unique on the cited screen.
+    If the last later screen with that field, again unique there, no longer shows `value`, the citation
+    is stale, as an extension field that held ".md" before the agent typed "md" over it. List rows (one
+    ID shared by many elements, such as SMS bubbles) and read-only text are not followed.
+    """
+    cited = next((record for record in trace if record.get("step") == step), None)
+    ids = (cited or {}).get("element_ids") or []
+    if index >= len(ids) or not (cited["observation"]["elements"][index].get("editable")):
+        return None
+    if _unique_field(cited, ids[index]) is None:
+        return None
+    later = None
+    for record in trace:
+        if (record.get("step") or 0) > step:
+            field = _unique_field(record, ids[index])
+            if field is not None:
+                later = (record["step"], field)
+    if later is None or element_shows(later[1], value):
+        return None
+    shown = " | ".join(str(later[1].get(key) or "") for key in ELEMENT_TEXT_FIELDS)
+    return f"but the same field shows {shown[:80]!r} at later step {later[0]}; cite the current value."
+
+
+def completion_gate_problems(goal, checklist, trace, open_issues):
+    """Why a `complete` claim cannot be accepted yet; an empty list means the claim passes the gate.
+
+    Checked in code, never by the model: no issue may be open, the checklist may not be empty, and each
+    item must cite an element of an observation in this episode's trace (by step and index). An item
+    with a `required_value` must quote that value verbatim from the goal, and the cited element must show
+    it (element_shows: verbatim, or for a phone number its digits in one number run), so
+    "b98q_clever_catmd" on screen cannot stand in for "b98q_clever_cat.md". The goal is
+    the text the agent is given anyway; task parameters and verifier state are never read.
+    Every file name and +phone number in the goal (goal_values) must also be part of some item's
+    required_value, so the model cannot leave out the value most likely to be wrong, such as a file
+    name without its extension (seen live on 8 Oct 2026). A file name may instead be two items, its
+    name and its extension with the dot, since Markor shows them in separate elements. Evidence must be
+    current: a cited editable field (by view ID) that a later screen shows with other content is
+    refused (_later_change).
+    The app the goal names last (goal_final_app) must also be in front, when the trace records it.
+    Known limits: other requirements are chosen by the model, so one it leaves out is not checked, and
+    an item with `required_value: null` (a fact without a value, e.g. "SMS sent") is checked only for a
+    valid citation. A goal that names a file only to read it would still demand it in the checklist.
+    A value shown is not a value saved: text typed into an editor and never saved passes. A later,
+    unrelated screen with the same field view ID (a second dialog) can make an earlier citation stale.
+    The gate makes a false claim harder and visible in the trace; it is not a verifier.
+    """
+    problems = [
+        f"The issue from step {issue['step']} is still open: expected {issue['expected']!r}, observed "
+        f"{issue['observed']!r}. Fix it, or list it under resolved_issues with the evidence."
+        for issue in open_issues
+    ]
+    if not checklist:
+        problems.append(
+            "completion_checklist is empty: list each requirement of the goal with the step and element "
+            "that shows it."
+        )
+    observations = {record["step"]: record.get("observation") for record in trace}
+    for item in checklist:
+        step, index, value = item["step"], item["element_index"], item.get("required_value")
+        elements = (observations.get(step) or {}).get("elements")
+        if elements is None:
+            problems.append(f"{item['requirement']}: step {step} has no observation in this episode.")
+            continue
+        if not 0 <= index < len(elements):
+            problems.append(f"{item['requirement']}: step {step} has no element {index}.")
+            continue
+        if value is None:
+            continue
+        if value not in goal:
+            problems.append(f"{item['requirement']}: required_value {value!r} does not appear in the goal.")
+        elif not element_shows(elements[index], value):
+            shown = " | ".join(str(elements[index].get(key) or "") for key in ELEMENT_TEXT_FIELDS)
+            problems.append(
+                f"{item['requirement']}: step {step} element {index} shows {shown[:120]!r}, which does not "
+                f"contain {value!r}."
+            )
+        else:
+            stale = _later_change(trace, step, index, value)
+            if stale:
+                problems.append(
+                    f"{item['requirement']}: step {step} element {index} showed {value!r}, {stale}"
+                )
+    listed = [item.get("required_value") or "" for item in checklist]
+    # A file name may be two items, its name and its extension with the dot: Markor never shows name.ext
+    # in one element. Each item is checked against its own element above, so they may cite different steps.
+    for value in goal_values(goal):
+        stem, dot, extension = value.rpartition(".")
+        split = bool(dot) and {stem, dot + extension} <= set(listed)
+        if not split and not any(value in required for required in listed):
+            problems.append(
+                f"The goal names {value!r}, but no completion_checklist item has it in its required_value. "
+                "Add an item with it and the element that shows it; a file name may also be two items, its "
+                "name and its extension with the dot."
+            )
+    # Finish where the task ends. Series-3 composite 201 (Mac, 8 Oct 2026) sent the SMS, went back to Markor
+    # for evidence and claimed done there; AndroidWorld's SMS check needs Simple SMS Messenger in front.
+    final_app = goal_final_app(goal)
+    in_front = (trace[-1] if trace else {}).get("foreground_package")
+    if final_app and in_front and in_front != APP_PACKAGES[final_app]:
+        shown = next((name for name, package in APP_PACKAGES.items() if package == in_front), in_front)
+        problems.append(
+            f"The task ends in {final_app}, but {shown} is in front. Return to {final_app} and claim "
+            "complete there; cite screens already seen instead of navigating back for evidence."
+        )
+    return problems
+
+
 class ActionOutcomeUnknown(RuntimeError):
     """The UI transport may have submitted an action; never replay it blindly."""
 
 
-# The only apps the agent may open. The prompt and the response schema in policy.py
-# import this tuple, so the model is told exactly what the validator accepts.
+# The only apps the agent may open. The validator and the response schema in policy.py read this tuple;
+# the prompt (policy.SYSTEM) writes the names out, and a test keeps it naming exactly these apps.
 APP_NAMES = ("Contacts", "Markor", "Simple SMS Messenger")
+# Their Android packages, for the completion gate's check of the app in front.
+APP_PACKAGES = {
+    "Contacts": "com.google.android.contacts",
+    "Markor": "net.gsantner.markor",
+    "Simple SMS Messenger": "com.simplemobiletools.smsmessenger",
+}
 
 # The subset of AndroidWorld's JSONAction the agent may send: action_type -> (allowed, required fields).
 # The sets are exactly the fields the model may send. Anything else (for example clear_text) is added
@@ -160,7 +465,10 @@ def validate_action(action, observation):
 class GuiAgent:
     """step(goal): observe -> decide -> validate -> execute -> report done.
 
-    The benchmark verifier belongs to the evaluator and is never shown to the model.
+    The benchmark verifier belongs to the evaluator and is never shown to the model. With
+    `completion_gate` (evidence_state runs), a `complete` claim must first pass completion_gate_problems;
+    a refused claim becomes that step's result and the episode goes on, at most
+    `max_completion_refusals` times, after which the next claim stands and is marked "overridden".
     """
 
     def __init__(
@@ -175,9 +483,13 @@ class GuiAgent:
         max_episode_seconds=None,
         max_errors=3,
         max_no_progress=3,
+        completion_gate=False,
+        max_completion_refusals=2,
     ):
-        limits = (max_steps, max_errors, max_no_progress)
+        limits = (max_steps, max_errors, max_no_progress, max_completion_refusals)
         optional_limits = (max_model_requests, max_ui_actions)
+        if type(completion_gate) is not bool:
+            raise ValueError("completion_gate must be a boolean.")
         if any(type(value) is not int or value < 1 for value in limits) or any(
             value is not None and (type(value) is not int or value < 1) for value in optional_limits
         ):
@@ -199,14 +511,17 @@ class GuiAgent:
         self.episode_started = None
         self.trace, self.previous_signatures = [], []
         self.model_calls, self.ui_actions, self.errors = 0, 0, 0
+        self.completion_gate, self.max_completion_refusals = completion_gate, max_completion_refusals
+        self.completion_refusals = 0
 
     def step(self, goal):
         """One step: observe, decide, validate, execute. Returns a StepResult; `done` ends the episode.
 
         `done` is True when a budget is spent, the model declares `status`, the same state and action
-        repeat, an action's outcome is unknown, or the error budget runs out. Any other failure is
-        recorded as an error and the episode goes on. A budget already spent at the start returns at once
-        and records nothing.
+        repeat, an action's outcome is unknown, or the error budget runs out. A ValueError, OSError,
+        RuntimeError, KeyError or TypeError is recorded as an error and the episode goes on; any other
+        exception leaves step() after its trace line is written. A budget already spent at the start
+        returns at once and records nothing.
 
         Writes to output_dir: the screenshot (screen_NNN.<format>), step_in_progress.json (rewritten as
         the step advances) and one appended line in trace.jsonl.
@@ -235,23 +550,23 @@ class GuiAgent:
         try:
             observation = self.env.observe()
             record["observation"] = observation.as_dict()
+            if observation.element_ids is not None:
+                record["element_ids"] = observation.element_ids
+            if observation.foreground_package is not None:
+                record["foreground_package"] = observation.foreground_package
             record["observation_id"] = observation_id(observation)
             record["observation_text"] = observation_text(observation)
             if observation.image_bytes:
                 image_path = self.output_dir / f"screen_{step:03d}.{observation.image_format}"
                 image_path.write_bytes(observation.image_bytes)
                 record["screenshot"] = image_path.name
-            # History keeps the relevant results as text, without resending old screenshots. Only the last
-            # 12 entries: the history is sent again with every model request, so this caps the token cost.
-            context = [
-                {
-                    "observation_id": r.get("observation_id"),
-                    "observation_text": r.get("observation_text"),
-                    "action": r.get("action"),
-                    "result": r.get("result"),
-                }
-                for r in self.trace[:-1]
-            ][-12:]
+            # The history becomes the transcript the policy replays: every earlier step as text (no old
+            # screenshots) with the model's own answer. Only past the size budget are the oldest steps
+            # dropped, and the harness status, rebuilt from the whole trace, keeps what they held.
+            context = transcript_history(self.trace[:-1])
+            record["transcript_first_step"] = context[0]["step"] if context else None
+            status = {"current_step": step, **harness_status(self.trace[:-1])}
+            record["harness_status"] = status
             # step_in_progress.json is rewritten at each stage ("deciding", "action_validated") and when the
             # step ends. trace.jsonl only gets finished steps, so after a crash or a watchdog kill the last
             # file shows the in-flight state: "deciding" means the model request was pending,
@@ -259,7 +574,7 @@ class GuiAgent:
             record["status"] = "deciding"
             atomic_json(self.output_dir / "step_in_progress.json", record)
             try:
-                action, metadata = self.policy.decide(goal, observation, context)
+                action, metadata = self.policy.decide(goal, observation, context, status)
             except (ValueError, OSError, RuntimeError, KeyError, TypeError) as exc:
                 # A failed request still used budget and may carry evidence (raw output, usage): keep both,
                 # then re-raise for the handler below to record the error.
@@ -282,10 +597,14 @@ class GuiAgent:
             # environment then refuses (a stale target, say) still counts, and the max_no_progress-th
             # identical pair stops the episode before that action is sent. The screenshot is not part of the
             # state (tracked as issue #29): a change that shows only in pixels looks like no change.
-            signature = json.dumps({"state": observation.as_dict(), "action": action}, sort_keys=True)
-            self.previous_signatures.append(hashlib.sha256(signature.encode()).hexdigest())
+            # A status action never reaches the device, and a refused `complete` may be repeated on purpose,
+            # so only UI actions count.
+            if action["action_type"] != "status":
+                signature = json.dumps({"state": observation.as_dict(), "action": action}, sort_keys=True)
+                self.previous_signatures.append(hashlib.sha256(signature.encode()).hexdigest())
             if (
-                len(self.previous_signatures) >= self.max_no_progress
+                action["action_type"] != "status"
+                and len(self.previous_signatures) >= self.max_no_progress
                 and len(set(self.previous_signatures[-self.max_no_progress :])) == 1
             ):
                 record.update(status="stopped", result={"stop_reason": "no_progress"})
@@ -300,12 +619,34 @@ class GuiAgent:
                 record.update(status="stopped", result={"stop_reason": "episode_time_budget"})
                 return StepResult(True, {"stop_reason": "episode_time_budget", "claimed_complete": False})
             if kind == "status":
-                record.update(status="finished", result={"agent_claim": action["goal_status"]})
+                gate = None
+                if self.completion_gate and action["goal_status"] == "complete":
+                    evidence = (record.get("model") or {}).get("evidence_state") or {}
+                    problems = completion_gate_problems(
+                        goal,
+                        evidence.get("completion_checklist") or [],
+                        self.trace,
+                        harness_status(self.trace)["open_issues"],
+                    )
+                    if problems and self.completion_refusals < self.max_completion_refusals:
+                        # Not an error: the claim is refused, the reasons reach the model as this step's
+                        # result in the next history, and the episode goes on.
+                        self.completion_refusals += 1
+                        record.update(
+                            status="completion_refused",
+                            result={"completion_refused": True, "reasons": problems},
+                        )
+                        return StepResult(False, {"stop_reason": "continue"})
+                    gate = "overridden" if problems else "passed"
+                record.update(
+                    status="finished", result={"agent_claim": action["goal_status"], "completion_gate": gate}
+                )
                 return StepResult(
                     True,
                     {
                         "stop_reason": "agent_done" if action["goal_status"] == "complete" else "infeasible",
                         "claimed_complete": action["goal_status"] == "complete",
+                        "completion_gate": gate,
                     },
                 )
             else:
@@ -426,5 +767,9 @@ def evaluate_episode(agent, goal):
         "real_model_calls": agent.model_calls,
         "model_requests": agent.model_calls,
         "errors": agent.errors,
+        # The gate's verdict on the final claim (None without a gate or a final `complete`) and how many
+        # claims it refused before; both describe the agent, never the verifier's score.
+        "completion_gate": response.data.get("completion_gate") if response.done else None,
+        "completion_refusals": agent.completion_refusals,
         "wall_seconds": time.perf_counter() - started,
     }

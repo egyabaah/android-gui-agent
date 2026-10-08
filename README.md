@@ -72,15 +72,18 @@ its SMS check, so one of the two passed. It counts as not passed.
   `MarkorCreateNote` 201). Confirmation: 3 of 3 each. Three cases per cell cannot show a
   difference either way.
 - **`evidence_state` noticed, but did not fix.** In v1.0.0 its evidence register flagged the
-  wrong file name in all three of its composite episodes; it still declared success. The
-  register is advice to the model, not a gate on `complete`.
+  wrong file name in all three of its composite episodes; it still declared success. In every
+  release up to v1.3.1 the register is advice to the model, not a gate on `complete`.
 - **A completion gate would not have stopped the recorded failures.** All five failed
   `evidence_state` episodes (v1.0.0 composite 201, 202, 203; series-2 `MarkorCreateNote` 201;
   development `MarkorCreateNote` 101) ended with the register's verdict on its previous step
   `"met"`. The two `MarkorCreateNote` failures contain no `not_met` verdict at all
-  ([why](docs/failure-analysis.md#would-a-completion-gate-have-stopped-these-failures)). The gate
-  (issue #17) and Emmanuel Gyabaah's analysis of agent context and completion (issue #41) are
-  future work, not part of the 9 Oct delivery.
+  ([why](docs/failure-analysis.md#would-a-completion-gate-have-stopped-these-failures)). The branch
+  after v1.3.1 builds the gate (issue #17) and Emmanuel Gyabaah's changes to agent context and
+  completion (issue #41) differently: open issues stay open until resolved, and a checklist is
+  checked against current screen elements ([architecture](docs/architecture.md#policy-variants-policypy)).
+  So far it is measured only in a development replication on one Mac
+  ([mac-replication](docs/mac-replication.md)), not in the published results.
 - **A PASS is the official verifier's check, not literal text equality.** AndroidWorld compares
   note and SMS texts approximately (case-insensitive, similarity of at least 0.9); the file name
   must match exactly, and so must the phone number apart from dashes and spaces
@@ -100,6 +103,7 @@ Details: [results](docs/results.md), [failure analysis](docs/failure-analysis.md
 | Raw logs: traces and per-attempt results | [results/raw](results/raw) and [results/series2/raw](results/series2/raw), explained in [results/README.md](results/README.md) |
 | The course run log, one row per run | [results/run-log.md](results/run-log.md) · series 2: [final](results/series2/final/run-log.md), [confirmation](results/series2/confirmation/run-log.md) |
 | Failure analysis and the before/after improvement | [docs/failure-analysis.md](docs/failure-analysis.md) |
+| Series 2 against series 3 on one Mac, with its failures (development, not a published series) | [docs/mac-replication.md](docs/mac-replication.md) |
 | Model, configuration, cost, latency | [docs/model-card.md](docs/model-card.md) |
 | The requirements checklist: course deliverables, our extra protocol, open items | [docs/evaluation.md](docs/evaluation.md#requirements-checklist) |
 | The course submission (Moodle): what each uploaded file holds | [SUBMISSION.md](SUBMISSION.md) |

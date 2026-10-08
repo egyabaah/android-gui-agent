@@ -75,7 +75,7 @@ class SequencePolicy:
     def __init__(self, actions):
         self.actions, self.history = iter(actions), []
 
-    def decide(self, goal, observation, history):
+    def decide(self, goal, observation, history, status=None):
         self.history.append(history)
         return next(self.actions), {"name": "fixture"}
 
@@ -90,9 +90,13 @@ class RuntimeTests(unittest.TestCase):
                 kind = variant
 
                 def complete(self, messages, schema, image, metadata):
-                    context = json.loads(messages[1]["content"])
-                    if context["recent_actions"]:
-                        seen[self.kind] = context["recent_actions"]
+                    context = json.loads(messages[-1]["content"])
+                    if len(messages) > 2:
+                        # The observed side of the transcript: replayed user turns and the current context
+                        # (previous_evidence aside, which only evidence_state fills). Answers differ by design.
+                        replayed = [m["content"] for m in messages[1:-1] if m["role"] == "user"]
+                        current = {key: value for key, value in context.items() if key != "previous_evidence"}
+                        seen[self.kind] = (replayed, current)
                     action = {key: None for key in schema["properties"]}
                     action["action_type"] = "wait"
                     if self.kind == "evidence_state":
@@ -105,6 +109,8 @@ class RuntimeTests(unittest.TestCase):
                             if context.get("previous_evidence")
                             else "not_applicable",
                             "previous_postcondition_reason": "Fixture assessment",
+                            "resolved_issues": [],
+                            "completion_checklist": [],
                         }
                     metadata["request_count"] = 1
                     metadata["actual_model"] = self.model
@@ -119,7 +125,7 @@ class RuntimeTests(unittest.TestCase):
                 self.assertEqual(result["errors"], 0)
                 self.assertEqual(result["ui_actions"], 2)
         self.assertEqual(seen["baseline"], seen["evidence_state"])
-        self.assertIn("first", seen["baseline"][0]["observation_text"])
+        self.assertIn("first", json.loads(seen["baseline"][0][0])["observation_text"])
 
     def test_history_retains_bounded_prior_observation_and_identity(self):
         for variant in ("baseline", "evidence_state"):
@@ -136,7 +142,10 @@ class RuntimeTests(unittest.TestCase):
                 previous = policy.history[1][0]
                 self.assertIn("first", previous["observation_text"])
                 self.assertEqual(len(previous["observation_id"]), 64)
-                self.assertEqual(previous["action"]["action_type"], "input_text")
+                # The model's own answer is replayed in place of the parsed action (None for this fixture).
+                self.assertIn("answer", previous)
+                self.assertNotIn("action", previous)
+                self.assertEqual(previous["result"]["submitted_to_environment"], True)
                 self.assertNotIn("screenshot", previous)
 
     def test_provider_error_retains_response_metadata_and_physical_count(self):
@@ -428,6 +437,49 @@ def element(text):
 
 
 class AdapterTests(unittest.TestCase):
+    def test_field_ids_are_recorded_beside_the_observation_not_shown_to_the_model(self):
+        class Image:
+            width, height = 100, 100
+
+            def convert(self, mode):
+                return self
+
+            def save(self, stream, format):
+                stream.write(b"image")
+
+        named = element("Save")
+        named.resource_name, named.resource_id = "net.gsantner.markor:id/ext", None
+        unnamed = element("Back")
+        unnamed.resource_name, unnamed.resource_id = None, None
+        pixels = types.SimpleNamespace(tobytes=lambda: b"px", shape=(100, 100, 3))
+        native = types.SimpleNamespace(
+            get_state=lambda **kwargs: types.SimpleNamespace(ui_elements=[named, unnamed], pixels=pixels),
+            controller="controller",
+        )
+        # AndroidWorld's adb helpers, faked: the foreground activity of Markor's editor.
+        adb_utils = types.ModuleType("android_world.env.adb_utils")
+        adb_utils.get_current_activity = lambda controller, **kw: (
+            "net.gsantner.markor/.activity.DocumentActivity",
+            None,
+        )
+        adb_utils.extract_package_name = lambda activity: activity.split("/")[0]
+        aw_env = types.ModuleType("android_world.env")
+        aw_env.adb_utils = adb_utils
+        aw = types.ModuleType("android_world")
+        aw.env = aw_env
+        pil, pil_image = types.ModuleType("PIL"), types.ModuleType("PIL.Image")
+        pil_image.fromarray = lambda pixels: Image()
+        pil.Image = pil_image
+        modules = {"PIL": pil, "PIL.Image": pil_image, "android_world": aw, "android_world.env": aw_env}
+        modules["android_world.env.adb_utils"] = adb_utils
+        with patch.dict(sys.modules, modules):
+            observation = AndroidWorldEnvironment(native, None).observe()
+        self.assertEqual(observation.element_ids, ["net.gsantner.markor:id/ext", None])
+        self.assertEqual(observation.foreground_package, "net.gsantner.markor")
+        self.assertNotIn("foreground_package", observation.as_dict())
+        self.assertNotIn("element_ids", observation.as_dict())
+        self.assertNotIn("net.gsantner.markor:id/ext", json.dumps(observation.as_dict()))
+
     def test_coordinate_click_rejects_changed_pixels_or_dimensions(self):
         class Pixels:
             def __init__(self, data, shape=(100, 100, 3)):

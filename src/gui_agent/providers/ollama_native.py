@@ -1,8 +1,12 @@
 """Ollama native /api/chat transport (JSON schema via `format`)."""
 
-import json
+from .http import DEFAULT_TIMEOUT, ProviderResponseError, _endpoint, _post_json, conversation
 
-from .http import DEFAULT_TIMEOUT, ProviderResponseError, _endpoint, _post_json
+# 32k tokens keeps a small model's KV cache at a few GB beside the emulator. It is about half the
+# transcript budget in agent.py (~60k tokens), so a long episode can outgrow it before any step is
+# dropped; current Ollama then refuses the request (HTTP 400, exceed_context_size_error), which ends as a
+# recorded agent error. Sent with every request, it overrides the server's OLLAMA_CONTEXT_LENGTH.
+OLLAMA_CONTEXT_TOKENS = 32768
 
 
 class OllamaNative:
@@ -24,6 +28,9 @@ class OllamaNative:
         self.options = {
             # Ollama's name for the output cap (max_tokens in the OpenAI-style APIs).
             "num_predict": max_output_tokens,
+            # The context window. Ollama's default (4096 tokens) is smaller than one step's prompt (system
+            # prompt, schema, screen, screenshot: about 5k), and the transcript grows from there.
+            "num_ctx": OLLAMA_CONTEXT_TOKENS,
             "temperature": 0 if temperature is None else temperature,
         }
         self.url = _endpoint(base_url, "/api/chat")
@@ -38,10 +45,13 @@ class OllamaNative:
         Only done_reason "stop" is a complete reply. response_id is always None, and usage holds Ollama's
         two token counters as input_tokens and output_tokens, the names report.py reads.
         """
-        copied = json.loads(json.dumps(messages))  # deep copy: the image goes into the copy only
+        system, turns = conversation(messages)
+        # New dicts, so the image goes into this request only. Ollama reuses its computed prompt when a
+        # request starts like the previous one, which the stable transcript prefix allows.
+        copied = [{"role": "system", "content": system}] + [{"role": r, "content": t} for r, t in turns]
         if image_data_url:
-            # Ollama takes bare base64 in "images", not a data URL.
-            copied[1]["images"] = [image_data_url.split(",", 1)[1]]
+            # Ollama takes bare base64 in "images", not a data URL, on the current (last) user turn.
+            copied[-1]["images"] = [image_data_url.split(",", 1)[1]]
         body = {
             "model": self.model,
             "messages": copied,
@@ -56,6 +66,8 @@ class OllamaNative:
             actual_model=data.get("model"),
             raw_output=raw,
             response_id=None,
+            # Ollama reports no cache hits; a reused prompt shows only as a lower prompt_eval_count.
+            cached_input_tokens=None,
             usage={"input_tokens": data.get("prompt_eval_count"), "output_tokens": data.get("eval_count")},
             finish_reason=data.get("done_reason"),
         )
@@ -63,4 +75,6 @@ class OllamaNative:
             raise ProviderResponseError("Provider response was incomplete or failed.", metadata)
         if message.get("role") != "assistant" or not isinstance(raw, str) or not raw:
             raise ProviderResponseError("Provider response contained no action text.", metadata)
+        # No key on this transport, so nothing to redact.
+        metadata["answer_text"] = raw
         return raw
