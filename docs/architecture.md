@@ -9,6 +9,9 @@ flowchart LR
   P --> V[validate and canonicalize the action]
   V --> A[execute one UI action]
   A --> O
+  P -->|complete: evidence_state only| G[completion gate]
+  G -->|refused: reasons become the step's result| O
+  G -->|passed, or overridden after 2 refusals| S
   P -->|complete, infeasible or a budget| S[stop]
   S --> E[official verifier]
   E --> T[teardown, recording stops, result saved]
@@ -20,11 +23,17 @@ flowchart LR
 Each `GuiAgent.step(goal)` call does four things: observe, ask the policy for one action,
 validate it, and execute it. The policy sees:
 
-- the goal;
+- the goal and the current step number;
 - the current screenshot and accessibility elements (text for the first 30);
-- the last 12 history entries: earlier observation text, actions and their outcomes.
+- the last 12 history entries, each with its step: earlier observation text, actions and their
+  outcomes;
+- last, the harness status (`harness_status` in `agent.py`), rebuilt from the whole trace every
+  step and never cut to 12 entries: the progress list (each `progress_note` the model wrote,
+  with its step) and, for `evidence_state`, the open issues (below).
 
-Old screenshots stay on disk but are never re-sent.
+Old screenshots stay on disk but are never re-sent. The progress list exists because of v1.0.0
+composite seed 203 (`evidence_state`): the SMS sent at step 17 had left the 12-entry history by
+step 30, and the agent sent it again at step 33.
 
 An episode stops on the first of these:
 
@@ -34,7 +43,7 @@ An episode stops on the first of these:
 | `step_budget`, `model_request_budget`, `ui_action_budget` | 80 steps, 80 requests, 60 UI actions (defaults) |
 | `episode_time_budget` | the agent's soft time limit; it leaves room for one worst-case step |
 | `error_budget` | 3 rejected or failed actions in one episode |
-| `no_progress` | the same action on an unchanged screen, 3 times in a row |
+| `no_progress` | the same UI action on an unchanged screen, 3 times in a row (a `complete` or `infeasible` claim is not counted) |
 | `action_outcome_unknown` | an action whose effect could not be confirmed (nothing is replayed) |
 
 ## Actions (`agent.py`, `policy.py`)
@@ -101,7 +110,7 @@ emulator lock.
 
 ## Policy variants (`policy.py`)
 
-Both variants get the same inputs and budgets.
+Both variants get the same observations, history, progress list and budgets.
 
 - **`baseline`** returns the action.
 - **`evidence_state`** returns the action plus an evidence register:
@@ -110,12 +119,39 @@ Both variants get the same inputs and budgets.
   - a reason;
   - the expected next screen;
   - a verdict on its own previous expectation: `met`, `not_met`, `unknown` or
-    `not_applicable`.
+    `not_applicable`;
+  - `resolved_issues`: open issues the current screen shows fixed, each with the element indices
+    that show it;
+  - `completion_checklist`, with `complete` only: one item per requirement of the goal, with
+    the exact value the goal names (or null) and the step and element index that show it.
 
 The register is the model's own assessment. It is recorded under that label and never counts as
-verification, and it does not gate `complete`: the model may declare success while its own
-register reports an unmet postcondition (gating is future work). Whatever difference we measure can only be credited to this bundle as a whole:
-prompt structure, evidence citation and the carried expectation.
+verification. Each `not_met` verdict opens an issue, which stays in the harness status until a
+later register resolves it. A verdict on a refused `complete`, or on an action that failed
+before it ran, opens none.
+
+**The completion gate** (`completion_gate_problems` in `agent.py`, on for `evidence_state` only)
+checks a `complete` claim in code before the episode may end. It refuses the claim while an issue
+is open, when the checklist is empty, or when an item's value is not verbatim in the goal or in
+the cited element of an observation recorded in this episode (each of text, description and
+hint is checked on its own). So "b98q_clever_catmd" on screen cannot stand in for
+"b98q_clever_cat.md". A refusal is not an error: its reasons become the step's result, which the
+model sees in the next history entry. After 2 refusals the next claim stands and is recorded as
+`completion_gate: "overridden"`. The result row keeps `completion_gate` and
+`completion_refusals` apart from the agent's claim and the verifier's score.
+
+The gate reads only the goal, the recorded observations and the model's own register, never task
+parameters or verifier state. It makes a false claim harder and visible; it is not a verifier.
+The model chooses the requirements, so one it leaves out is not checked, and an item without a
+value is checked only for a valid citation.
+
+Up to v1.1.0 the register did not gate `complete`: the model could declare success while its own
+register reported an unmet postcondition. A gate on that last verdict alone would not have
+helped: all 5 failed `evidence_state` episodes with Claude Haiku 5.5 (3 in v1.0.0, 1 in series
+2, 1 in the development round) ended with `previous_postcondition: met`. With the gate, `evidence_state` also gets harness feedback and up
+to 2 extra claims that `baseline` never gets, so a difference measured from here on is credited
+to the register and the gate together: prompt structure, evidence citation, the carried
+expectation, the open issues and the enforced check.
 
 ## Providers (`providers/`)
 

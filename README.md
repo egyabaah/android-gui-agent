@@ -68,7 +68,9 @@ its SMS check, so one of the two passed. It counts as not passed.
   SMS went out once.
 - **`evidence_state` noticed, but did not fix.** In v1.0.0 its evidence register flagged the
   wrong file name in all three of its composite episodes; it still declared success. The
-  register is advice to the model, not a gate on `complete`; making it one is future work.
+  register was advice to the model, not a gate on `complete`. The code after v1.1.0 adds a
+  gate ([architecture](docs/architecture.md#policy-variants-policypy)); it has no live results
+  yet.
   Neither series shows a difference between the variants.
 - **Cost:** $0.44 for the 18 v1.0.0 episodes and $0.46 for the 24 of series 2, at list price.
 

@@ -81,6 +81,100 @@ def observation_text(observation):
     return "\n".join(lines)[:6000]
 
 
+ELEMENT_TEXT_FIELDS = ("text", "description", "hint")
+
+
+def element_shows(element, value):
+    """Whether one of the element's visible strings (text, description, hint) contains `value` verbatim.
+
+    Each field is checked on its own, so a value cannot match across the boundary of two fields.
+    """
+    return any(value in str(element.get(key) or "") for key in ELEMENT_TEXT_FIELDS)
+
+
+def harness_status(trace):
+    """The status the harness keeps across the whole episode, rebuilt from the trace (not from the model).
+
+    `progress`: every non-empty `progress_note` the model wrote, with its step. Unlike the history, which
+    keeps the last 12 steps, this list is never cut, so a fact like "SMS sent at step 17" is still there
+    at step 30. `open_issues` (evidence_state only): one entry per `not_met` verdict, naming the
+    expectation that failed, until a later register lists it under `resolved_issues`. A verdict on a
+    refused `complete` opens nothing (the refusal reasons already reach the model as that step's result),
+    and neither does a step whose action failed before it ran: its expectation was never tested. Steps
+    without an accepted answer have no note and no register, so they add nothing.
+    """
+    progress, issues, previous = [], {}, None
+    for record in trace:
+        model = record.get("model") or {}
+        note = model.get("progress_note")
+        if isinstance(note, str) and note.strip():
+            progress.append({"step": record["step"], "note": note.strip()})
+        evidence = model.get("evidence_state")
+        if not isinstance(evidence, dict):
+            continue
+        if evidence.get("previous_postcondition") == "not_met" and previous is not None:
+            expected, kind, ran = previous
+            if kind != "status" and ran:
+                issues[record["step"]] = {
+                    "step": record["step"],
+                    "expected": expected,
+                    "observed": evidence.get("previous_postcondition_reason"),
+                }
+        for resolved in evidence.get("resolved_issues") or []:
+            issues.pop(resolved.get("issue_step"), None)
+        previous = (
+            evidence.get("expected_postcondition"),
+            (record.get("action") or {}).get("action_type"),
+            record.get("status") != "error",
+        )
+    return {"progress": progress, "open_issues": list(issues.values())}
+
+
+def completion_gate_problems(goal, checklist, trace, open_issues):
+    """Why a `complete` claim cannot be accepted yet; an empty list means the claim passes the gate.
+
+    Checked in code, never by the model: no issue may be open, the checklist may not be empty, and each
+    item must cite an element of an observation in this episode's trace (by step and index). An item
+    with a `required_value` must quote that value verbatim from the goal, and the cited element must show
+    it verbatim, so "b98q_clever_catmd" on screen cannot stand in for "b98q_clever_cat.md". The goal is
+    the text the agent is given anyway; task parameters and verifier state are never read.
+    Known limits: the model chooses the requirements, so an item it leaves out is not checked, and an
+    item with `required_value: null` (a fact without a value, e.g. "SMS sent") is checked only for a
+    valid citation. The gate makes a false claim harder and visible in the trace; it is not a verifier.
+    """
+    problems = [
+        f"The issue from step {issue['step']} is still open: expected {issue['expected']!r}, observed "
+        f"{issue['observed']!r}. Fix it, or list it under resolved_issues with the evidence."
+        for issue in open_issues
+    ]
+    if not checklist:
+        problems.append(
+            "completion_checklist is empty: list each requirement of the goal with the step and element "
+            "that shows it."
+        )
+    observations = {record["step"]: record.get("observation") for record in trace}
+    for item in checklist:
+        step, index, value = item["step"], item["element_index"], item.get("required_value")
+        elements = (observations.get(step) or {}).get("elements")
+        if elements is None:
+            problems.append(f"{item['requirement']}: step {step} has no observation in this episode.")
+            continue
+        if not 0 <= index < len(elements):
+            problems.append(f"{item['requirement']}: step {step} has no element {index}.")
+            continue
+        if value is None:
+            continue
+        if value not in goal:
+            problems.append(f"{item['requirement']}: required_value {value!r} does not appear in the goal.")
+        elif not element_shows(elements[index], value):
+            shown = " | ".join(str(elements[index].get(key) or "") for key in ELEMENT_TEXT_FIELDS)
+            problems.append(
+                f"{item['requirement']}: step {step} element {index} shows {shown[:120]!r}, which does not "
+                f"contain {value!r}."
+            )
+    return problems
+
+
 class ActionOutcomeUnknown(RuntimeError):
     """The UI transport may have submitted an action; never replay it blindly."""
 
@@ -160,7 +254,10 @@ def validate_action(action, observation):
 class GuiAgent:
     """step(goal): observe -> decide -> validate -> execute -> report done.
 
-    The benchmark verifier belongs to the evaluator and is never shown to the model.
+    The benchmark verifier belongs to the evaluator and is never shown to the model. With
+    `completion_gate` (evidence_state runs), a `complete` claim must first pass completion_gate_problems;
+    a refused claim becomes that step's result and the episode goes on, at most
+    `max_completion_refusals` times, after which the next claim stands and is marked "overridden".
     """
 
     def __init__(
@@ -175,9 +272,13 @@ class GuiAgent:
         max_episode_seconds=None,
         max_errors=3,
         max_no_progress=3,
+        completion_gate=False,
+        max_completion_refusals=2,
     ):
-        limits = (max_steps, max_errors, max_no_progress)
+        limits = (max_steps, max_errors, max_no_progress, max_completion_refusals)
         optional_limits = (max_model_requests, max_ui_actions)
+        if type(completion_gate) is not bool:
+            raise ValueError("completion_gate must be a boolean.")
         if any(type(value) is not int or value < 1 for value in limits) or any(
             value is not None and (type(value) is not int or value < 1) for value in optional_limits
         ):
@@ -199,6 +300,8 @@ class GuiAgent:
         self.episode_started = None
         self.trace, self.previous_signatures = [], []
         self.model_calls, self.ui_actions, self.errors = 0, 0, 0
+        self.completion_gate, self.max_completion_refusals = completion_gate, max_completion_refusals
+        self.completion_refusals = 0
 
     def step(self, goal):
         """One step: observe, decide, validate, execute. Returns a StepResult; `done` ends the episode.
@@ -245,6 +348,7 @@ class GuiAgent:
             # 12 entries: the history is sent again with every model request, so this caps the token cost.
             context = [
                 {
+                    "step": r.get("step"),
                     "observation_id": r.get("observation_id"),
                     "observation_text": r.get("observation_text"),
                     "action": r.get("action"),
@@ -252,6 +356,9 @@ class GuiAgent:
                 }
                 for r in self.trace[:-1]
             ][-12:]
+            # The harness status covers the whole episode, so what the 12-entry window drops survives here.
+            status = {"current_step": step, **harness_status(self.trace[:-1])}
+            record["harness_status"] = status
             # step_in_progress.json is rewritten at each stage ("deciding", "action_validated") and when the
             # step ends. trace.jsonl only gets finished steps, so after a crash or a watchdog kill the last
             # file shows the in-flight state: "deciding" means the model request was pending,
@@ -259,7 +366,7 @@ class GuiAgent:
             record["status"] = "deciding"
             atomic_json(self.output_dir / "step_in_progress.json", record)
             try:
-                action, metadata = self.policy.decide(goal, observation, context)
+                action, metadata = self.policy.decide(goal, observation, context, status)
             except (ValueError, OSError, RuntimeError, KeyError, TypeError) as exc:
                 # A failed request still used budget and may carry evidence (raw output, usage): keep both,
                 # then re-raise for the handler below to record the error.
@@ -282,10 +389,14 @@ class GuiAgent:
             # environment then refuses (a stale target, say) still counts, and the max_no_progress-th
             # identical pair stops the episode before that action is sent. The screenshot is not part of the
             # state (tracked as issue #29): a change that shows only in pixels looks like no change.
-            signature = json.dumps({"state": observation.as_dict(), "action": action}, sort_keys=True)
-            self.previous_signatures.append(hashlib.sha256(signature.encode()).hexdigest())
+            # A status action never reaches the device, and a refused `complete` may be repeated on purpose,
+            # so only UI actions count.
+            if action["action_type"] != "status":
+                signature = json.dumps({"state": observation.as_dict(), "action": action}, sort_keys=True)
+                self.previous_signatures.append(hashlib.sha256(signature.encode()).hexdigest())
             if (
-                len(self.previous_signatures) >= self.max_no_progress
+                action["action_type"] != "status"
+                and len(self.previous_signatures) >= self.max_no_progress
                 and len(set(self.previous_signatures[-self.max_no_progress :])) == 1
             ):
                 record.update(status="stopped", result={"stop_reason": "no_progress"})
@@ -300,12 +411,34 @@ class GuiAgent:
                 record.update(status="stopped", result={"stop_reason": "episode_time_budget"})
                 return StepResult(True, {"stop_reason": "episode_time_budget", "claimed_complete": False})
             if kind == "status":
-                record.update(status="finished", result={"agent_claim": action["goal_status"]})
+                gate = None
+                if self.completion_gate and action["goal_status"] == "complete":
+                    evidence = (record.get("model") or {}).get("evidence_state") or {}
+                    problems = completion_gate_problems(
+                        goal,
+                        evidence.get("completion_checklist") or [],
+                        self.trace,
+                        harness_status(self.trace)["open_issues"],
+                    )
+                    if problems and self.completion_refusals < self.max_completion_refusals:
+                        # Not an error: the claim is refused, the reasons reach the model as this step's
+                        # result in the next history, and the episode goes on.
+                        self.completion_refusals += 1
+                        record.update(
+                            status="completion_refused",
+                            result={"completion_refused": True, "reasons": problems},
+                        )
+                        return StepResult(False, {"stop_reason": "continue"})
+                    gate = "overridden" if problems else "passed"
+                record.update(
+                    status="finished", result={"agent_claim": action["goal_status"], "completion_gate": gate}
+                )
                 return StepResult(
                     True,
                     {
                         "stop_reason": "agent_done" if action["goal_status"] == "complete" else "infeasible",
                         "claimed_complete": action["goal_status"] == "complete",
+                        "completion_gate": gate,
                     },
                 )
             else:
@@ -426,5 +559,9 @@ def evaluate_episode(agent, goal):
         "real_model_calls": agent.model_calls,
         "model_requests": agent.model_calls,
         "errors": agent.errors,
+        # The gate's verdict on the final claim (None without a gate or a final `complete`) and how many
+        # claims it refused before; both describe the agent, never the verifier's score.
+        "completion_gate": response.data.get("completion_gate") if response.done else None,
+        "completion_refusals": agent.completion_refusals,
         "wall_seconds": time.perf_counter() - started,
     }

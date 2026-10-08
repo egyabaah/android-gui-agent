@@ -75,7 +75,7 @@ class SequencePolicy:
     def __init__(self, actions):
         self.actions, self.history = iter(actions), []
 
-    def decide(self, goal, observation, history):
+    def decide(self, goal, observation, history, status=None):
         self.history.append(history)
         return next(self.actions), {"name": "fixture"}
 
@@ -105,6 +105,8 @@ class RuntimeTests(unittest.TestCase):
                             if context.get("previous_evidence")
                             else "not_applicable",
                             "previous_postcondition_reason": "Fixture assessment",
+                            "resolved_issues": [],
+                            "completion_checklist": [],
                         }
                     metadata["request_count"] = 1
                     metadata["actual_model"] = self.model

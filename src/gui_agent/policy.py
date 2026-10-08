@@ -28,6 +28,11 @@ split across fields, such as a file name and its extension, each field must hold
 part, e.g. ".txt" with its leading dot.
 Return exactly one action object matching the supplied schema. Nullable fields not
 used by that action must be null. Do not fabricate a successful tool result.
+harness_status is kept by the harness for the whole episode, while recent_actions holds only
+the last steps. Its progress list holds your earlier progress notes with their step numbers:
+check it before repeating an action whose effect cannot be undone, such as sending a message.
+Set progress_note to one short new fact that the current observation confirms about the
+task, such as a file saved or a message sent; otherwise null.
 
 Action types:
 - click: taps the element at index, or the screen point x, y.
@@ -52,7 +57,16 @@ If previous_evidence is supplied, assess its expected_postcondition against the
 current observation and recent action result. Mark met, not_met, or unknown and
 explain the observed reason. On the first step use not_applicable. This is your
 assessment, not benchmark verification. Any indexed action must cite its target
-index in observed_element_indices. Empty indices are only for global actions."""
+index in observed_element_indices. Empty indices are only for global actions.
+Every not_met verdict opens an issue in harness_status.open_issues. When the current
+observation shows an open issue fixed, list it in resolved_issues with its issue_step, the
+element indices that show the fix and a short evidence text; otherwise leave the list empty.
+The harness refuses complete while an issue is open. With complete, fill
+completion_checklist with one item per requirement of the goal: the requirement, the
+exact value the goal names for it (or null), and the step and element index of an
+observation in this episode that shows it. The harness checks that the value appears
+verbatim in the goal and in that element. A refusal is returned as the step's result.
+Leave completion_checklist empty for any other action."""
 
 
 # How the model rates the previous step's expected postcondition against the new observation.
@@ -70,6 +84,62 @@ TERMINAL_ACTIONS = ("complete", "infeasible")
 def _nullable(schema):
     # anyOf, not a type list: Anthropic rejects {"type": ["string", "null"], "enum": [...]}.
     return {"anyOf": [schema, {"type": "null"}]}
+
+
+# One entry of the register's resolved_issues: an open issue the current observation shows fixed.
+RESOLVED_ISSUE = {
+    "issue_step": {"type": "integer"},
+    "observed_element_indices": {"type": "array", "items": {"type": "integer"}},
+    "evidence": {"type": "string"},
+}
+# One entry of the register's completion_checklist: a requirement of the goal and the element that shows
+# it. agent.completion_gate_problems checks these against the trace before a `complete` is accepted.
+CHECKLIST_ITEM = {
+    "requirement": {"type": "string"},
+    "required_value": _nullable({"type": "string"}),
+    "step": {"type": "integer"},
+    "element_index": {"type": "integer"},
+}
+EVIDENCE_FIELDS = {
+    "observation_id",
+    "observed_element_indices",
+    "reason",
+    "expected_postcondition",
+    "previous_postcondition",
+    "previous_postcondition_reason",
+    "resolved_issues",
+    "completion_checklist",
+}
+# A progress note is one short fact; longer text is cut, since it would grow every later prompt.
+MAX_PROGRESS_NOTE = 300
+
+
+def _strict_object(properties):
+    """A closed JSON object schema: every property required, no others."""
+    return {
+        "type": "object",
+        "properties": properties,
+        "required": list(properties),
+        "additionalProperties": False,
+    }
+
+
+def _is_index(value, limit):
+    return type(value) is int and 0 <= value < limit
+
+
+def _valid_checklist_item(item):
+    """The shape of one checklist item; whether it holds is checked later against the trace."""
+    if not isinstance(item, dict) or set(item) != set(CHECKLIST_ITEM):
+        return False
+    value = item["required_value"]
+    return (
+        isinstance(item["requirement"], str)
+        and bool(item["requirement"].strip())
+        and (value is None or (isinstance(value, str) and bool(value)))
+        and type(item["step"]) is int
+        and type(item["element_index"]) is int
+    )
 
 
 def action_schema(*, evidence_state=False, current_observation_id=None):
@@ -96,6 +166,7 @@ def action_schema(*, evidence_state=False, current_observation_id=None):
         "text": _nullable({"type": "string"}),
         "app_name": _nullable({"type": "string", "enum": list(APP_NAMES)}),
         "direction": _nullable({"type": "string", "enum": ["up", "down", "left", "right"]}),
+        "progress_note": _nullable({"type": "string"}),
     }
     if evidence_state:
         if not current_observation_id:
@@ -110,6 +181,8 @@ def action_schema(*, evidence_state=False, current_observation_id=None):
                 "enum": list(POSTCONDITIONS),
             },
             "previous_postcondition_reason": {"type": "string"},
+            "resolved_issues": {"type": "array", "items": _strict_object(RESOLVED_ISSUE)},
+            "completion_checklist": {"type": "array", "items": _strict_object(CHECKLIST_ITEM)},
         }
         properties["evidence_state"] = {
             "type": "object",
@@ -143,7 +216,9 @@ def canonical_action(action):
     return kept, sorted(set(action) - set(kept))
 
 
-def normalize_action(raw, observation, *, evidence_state=False, previous_evidence=None, report=None):
+def normalize_action(
+    raw, observation, *, evidence_state=False, previous_evidence=None, report=None, open_issue_steps=()
+):
     """Turn the model's raw JSON text into (action, evidence); raise ValueError saying what is wrong.
 
     A strict schema makes the model fill every field, so a null means "unused" and is dropped here, and
@@ -152,7 +227,9 @@ def normalize_action(raw, observation, *, evidence_state=False, previous_evidenc
     AndroidWorld's `status` action, and validate_action checks the result against the observation.
     For evidence_state the register must cite this observation_id and valid element indices, and its
     verdict on the previous postcondition must fit `previous_evidence` (not_applicable exactly when there
-    is none, normally the first step). `evidence` is None for baseline.
+    is none, normally the first step). `evidence` is None for baseline. Each resolved issue must name one of
+    `open_issue_steps` and cite current elements; the checklist is checked for shape here and against the
+    trace by the agent's gate. A non-empty `progress_note` goes to `report["progress_note"]`.
     """
     try:
         parsed = json.loads(raw)
@@ -172,22 +249,18 @@ def normalize_action(raw, observation, *, evidence_state=False, previous_evidenc
     extra = sorted(set(parsed) - expected)
     parsed = {key: parsed.get(key) for key in expected}
     evidence = parsed.pop("evidence_state", None)
+    note = parsed.pop("progress_note", None)
+    if note is not None and not isinstance(note, str):
+        raise ValueError("progress_note must be null or a string.")
+    # Trimmed rather than refused: a long note is no reason to spend an error slot on a valid action.
+    note = note.strip()[:MAX_PROGRESS_NOTE] if note and note.strip() else None
     if evidence_state:
-        if not isinstance(evidence, dict) or set(evidence) != {
-            "observation_id",
-            "observed_element_indices",
-            "reason",
-            "expected_postcondition",
-            "previous_postcondition",
-            "previous_postcondition_reason",
-        }:
+        if not isinstance(evidence, dict) or set(evidence) != EVIDENCE_FIELDS:
             raise ValueError("Evidence register is missing or malformed.")
         if evidence["observation_id"] != current_id:
             raise ValueError("Evidence register references another observation.")
         indices = evidence["observed_element_indices"]
-        if not isinstance(indices, list) or any(
-            type(i) is not int or i < 0 or i >= len(observation.elements) for i in indices
-        ):
+        if not isinstance(indices, list) or not all(_is_index(i, len(observation.elements)) for i in indices):
             raise ValueError("Evidence register references an invalid element index.")
         assessment = evidence["previous_postcondition"]
         # On the first step there is nothing to assess, so its reason may be empty.
@@ -203,6 +276,26 @@ def normalize_action(raw, observation, *, evidence_state=False, previous_evidenc
             or (previous_evidence is not None and assessment == "not_applicable")
         ):
             raise ValueError("Previous postcondition assessment does not match available evidence.")
+        resolved = evidence["resolved_issues"]
+        if not isinstance(resolved, list):
+            raise ValueError("resolved_issues must be a list.")
+        for item in resolved:
+            if not isinstance(item, dict) or set(item) != set(RESOLVED_ISSUE):
+                raise ValueError("A resolved issue is malformed.")
+            if type(item["issue_step"]) is not int or item["issue_step"] not in open_issue_steps:
+                raise ValueError(f"Resolved issue {item['issue_step']!r} is not an open issue.")
+            cited = item["observed_element_indices"]
+            if (
+                not isinstance(cited, list)
+                or not cited
+                or not all(_is_index(i, len(observation.elements)) for i in cited)
+            ):
+                raise ValueError("A resolved issue must cite current element indices.")
+            if not isinstance(item["evidence"], str) or not item["evidence"].strip():
+                raise ValueError("A resolved issue needs an evidence text.")
+        checklist = evidence["completion_checklist"]
+        if not isinstance(checklist, list) or not all(_valid_checklist_item(item) for item in checklist):
+            raise ValueError("completion_checklist is malformed.")
     action = {key: value for key, value in parsed.items() if value is not None}
     action, ignored = canonical_action(action)
     if report is not None:
@@ -216,6 +309,9 @@ def normalize_action(raw, observation, *, evidence_state=False, previous_evidenc
             raise ValueError("Indexed action must cite its own target in evidence_state.")
         if not indices and action["action_type"] not in GLOBAL_ACTIONS:
             raise ValueError("Targeted action needs visible evidence indices.")
+    # Only now, after every check: a rejected answer must not leave a note for harness_status to repeat.
+    if report is not None:
+        report["progress_note"] = note
     return action, evidence
 
 
@@ -262,12 +358,13 @@ class ModelPolicy:
         """
         return {**self.backend.preflight(), "variant": self.variant, "image_input_enabled": self.images}
 
-    def decide(self, goal, observation, history):
+    def decide(self, goal, observation, history, status=None):
         """Ask the model for one action. Returns (action, metadata).
 
-        Flow: build the user context (goal, observation, its observation_id, recent history, previous
-        evidence) and the strict schema; attach the current screenshot as a data URL when images are on;
-        send one request through the backend; check the returned model ID with model_identity; then
+        Flow: build the user context (goal, step, observation, its observation_id, recent history, previous
+        evidence, and last the harness status: the progress list, and the open issues, which only
+        evidence_state has) and the strict schema; attach the current screenshot as a data URL when images
+        are on; send one request through the backend; check the returned model ID with model_identity; then
         normalize_action parses, trims and validates the answer. `metadata` records the request: usage, raw
         output, ignored fields, identity check, evidence. A bad answer raises ProviderResponseError (a
         ValueError) with that metadata attached, so GuiAgent can still trace it and count the request.
@@ -281,12 +378,20 @@ class ModelPolicy:
         schema = action_schema(
             evidence_state=evidence_variant, current_observation_id=current_id if evidence_variant else None
         )
+        status = status or {}
+        # Open issues come from the evidence register, so baseline's list stays empty; the key is there for
+        # both variants, like previous_evidence, so both see the same context shape.
+        open_issues = (status.get("open_issues") or []) if evidence_variant else []
+        harness = {"progress": status.get("progress") or [], "open_issues": open_issues}
+        # harness_status goes last: the most recent part of the context is the part a model attends to best.
         context = {
             "goal": goal,
+            "step": status.get("current_step"),
             "observation": observation.as_dict(),
             "observation_id": current_id,
             "recent_actions": history,
             "previous_evidence": self.previous_evidence,
+            "harness_status": harness,
         }
         system = SYSTEM + ("\n" + EVIDENCE_INSTRUCTION if self.variant == "evidence_state" else "")
         messages = [
@@ -331,6 +436,7 @@ class ModelPolicy:
                 evidence_state=evidence_variant,
                 previous_evidence=self.previous_evidence,
                 report=metadata,
+                open_issue_steps=[issue["step"] for issue in open_issues] if evidence_variant else (),
             )
         except ValueError as exc:
             raise ProviderResponseError(

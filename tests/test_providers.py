@@ -46,6 +46,8 @@ def evidence_for(observation=None, **overrides):
         "expected_postcondition": "Editor opens",
         "previous_postcondition": "not_applicable",
         "previous_postcondition_reason": "First step has no prior expectation",
+        "resolved_issues": [],
+        "completion_checklist": [],
     }
     data.update(overrides)
     return data

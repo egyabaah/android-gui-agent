@@ -137,10 +137,17 @@ took a median of 355 s and 31 steps, against 99 s and 15 steps for baseline.
 
 This is the most useful finding for the variant: the evidence register **surfaced** the unmet
 postcondition, but nothing in the loop **acted** on it. The model was free to call `complete`
-against its own evidence. A gate that refuses `complete` while the register reports an unmet
-postcondition, and returns that as feedback, is the obvious next step. It would have turned
-these three `false_done` endings into further repair attempts; whether those succeed is
-untested.
+against its own evidence.
+
+A gate on the register's latest verdict would not have caught these endings. The register judges
+only the previous step, and at `complete` each episode's last expectation (the SMS bubble
+appearing) had come true: all three ended with `previous_postcondition: met`, after 6 to 9 earlier
+`not_met` verdicts. So did both `MarkorCreateNote` episodes that declared done before saving
+(below). The gate added after v1.1.0 ([architecture](architecture.md#policy-variants-policypy))
+therefore keeps every `not_met` open until the model resolves it, and checks a completion
+checklist against the recorded screens: a cited `b98q_clever_catmd` does not contain the
+required `b98q_clever_cat.md`. Whether that turns these endings into successful repairs is
+untested; it has no live results yet.
 
 ## Series 2: the fix, before and after
 

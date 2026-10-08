@@ -480,6 +480,8 @@ def run_worker(request_path):
             max_model_requests=config["max_model_requests"],
             max_ui_actions=config["max_ui_actions"],
             max_episode_seconds=row["agent_time_budget_seconds"],
+            # The gate reads the evidence register, which only evidence_state writes.
+            completion_gate=row["variant"] == "evidence_state",
         )
         row["status"] = "running"
         atomic_json(run_dir / "result.json", row)
