@@ -13,8 +13,11 @@ import subprocess
 import sys
 from pathlib import Path
 
-from android_world.env import adb_utils, env_launcher
-from android_world.env.setup_device import apps, setup
+# Before AndroidWorld loads gRPC: on macOS its info notes reach adb output (see runner.worker_environment).
+os.environ.setdefault("GRPC_VERBOSITY", "ERROR")
+
+from android_world.env import adb_utils, env_launcher  # noqa: E402
+from android_world.env.setup_device import apps, setup  # noqa: E402
 
 TASK_APPS = (apps.ContactsApp, apps.MarkorApp, apps.SimpleSMSMessengerApp)
 CONTACTS, NOTIFICATIONS = "com.google.android.contacts", "android.permission.POST_NOTIFICATIONS"

@@ -38,6 +38,15 @@ def setUpModule():
 
 
 class RunnerTests(unittest.TestCase):
+    def test_the_worker_silences_grpc_info_logs_unless_told_otherwise(self):
+        # On macOS gRPC's poll engine prints fork notes to stderr, and AndroidEnv merges stderr into an adb
+        # command's output: an empty Markor folder then looked non-empty and its setup failed (8 Oct 2026).
+        with patch.dict("os.environ", {}, clear=False):
+            os.environ.pop("GRPC_VERBOSITY", None)
+            self.assertEqual(runner.worker_environment()["GRPC_VERBOSITY"], "ERROR")
+            os.environ["GRPC_VERBOSITY"] = "DEBUG"
+            self.assertEqual(runner.worker_environment()["GRPC_VERBOSITY"], "DEBUG")
+
     def temp(self):
         return tempfile.TemporaryDirectory(dir=TEST_TMP)
 

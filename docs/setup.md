@@ -263,5 +263,14 @@ Videos and screenshots never go into git. They are published with a release inst
   have gone through), and restore the AVD with official setup if in doubt. Only then remove the
   lock file named in `results.json`. Every started attempt stays in the record.
 - **The Contacts notification prompt is back.** Rerun `scripts/setup_task_apps.py`.
-- **macOS or Windows.** Offline work and Docker are fully supported. Live runs are not set up
-  there: the frozen environment uses the x86-64 API 33 image with KVM. Use the Linux host.
+- **macOS or Windows.** Offline work and Docker are fully supported. The documented live
+  environment is the Linux host (x86-64 API 33 image with KVM); use it for any run you compare
+  with the published series. On Apple Silicon a native emulator with the arm64 API 33 image
+  (`system-images;android-33;google_apis;arm64-v8a`, emulator 37.2.12 or newer) works for
+  development runs; label them a separate environment.
+- **`rm: …/Documents/Markor/*: No such file or directory` before a Markor task starts (macOS).**
+  gRPC's macOS engine prints fork notes to stderr, AndroidEnv merges stderr into each adb
+  command's output, and AndroidWorld then takes an empty Markor folder for a full one. The runner
+  starts its worker with `GRPC_VERBOSITY=ERROR` to prevent this; do not set it to `INFO` or
+  `DEBUG` for a live run on macOS. Docker cannot replace the native emulator here: an Android
+  emulator does not run inside Docker on Apple Silicon.
