@@ -69,7 +69,11 @@ def rebuild_requests(trace, goal, variant, images=True):
             "observation": record["observation"],
             "observation_id": record.get("observation_id"),
             "previous_evidence": previous_evidence,
-            "harness_status": {"progress": status.get("progress") or [], "open_issues": open_issues},
+            "harness_status": {
+                "progress": status.get("progress") or [],
+                "open_issues": open_issues,
+                "alerts": status.get("alerts") or [],
+            },
         }
         messages = transcript_messages(system, goal, history, json.dumps(context, ensure_ascii=False))
         if images and record.get("screenshot"):

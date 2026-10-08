@@ -221,7 +221,58 @@ def transcript_history(trace, *, budget=TRANSCRIPT_CHAR_BUDGET, chunk=TRANSCRIPT
     return entries[start:]
 
 
-def harness_status(trace):
+# Loop alerts look at the last LOOP_WINDOW steps that chose an action. The no-progress guard stops only
+# the same action on the same screen 3 times in a row; these catch cycles such as Markor, Pro Expense,
+# Markor, Pro Expense (seen live: 40 switches without logging anything, 8 Oct 2026).
+LOOP_WINDOW = 10
+LOOP_APP_SWITCHES = 6
+LOOP_SCREEN_REPEATS = 3
+
+
+def _screen_key(record):
+    """A record's screen for loop detection: its elements without the status bar, whose clock ticks."""
+    elements = (record.get("observation") or {}).get("elements") or []
+    ids = record.get("element_ids") or [None] * len(elements)
+    kept = [
+        element
+        for element, view in zip(elements, ids, strict=False)
+        if not str(view or "").startswith("com.android.systemui:")
+    ]
+    return json.dumps(kept, sort_keys=True, ensure_ascii=False)
+
+
+def loop_alerts(trace, current=None):
+    """Plain-language alerts for loops in the recent steps; an empty list when there are none.
+
+    `trace` holds the earlier steps; `current` is the step being decided, whose screen is compared with
+    the recent ones (the same screen 3 times in the window, the current one included, raises the alert).
+    """
+    recent = [record for record in trace if record.get("action")][-LOOP_WINDOW:]
+    alerts = []
+    opened = [
+        str(r["action"].get("app_name")).casefold()
+        for r in recent
+        if r["action"].get("action_type") == "open_app"
+    ]
+    if len(opened) >= LOOP_APP_SWITCHES and len(set(opened)) <= 2:
+        names = {name.casefold(): name for name in APP_NAMES}
+        apps = " and ".join(sorted(names.get(app, app) for app in set(opened)))
+        alerts.append(
+            f"In the last {len(recent)} steps you opened {apps} {len(opened)} times. Switching back and forth "
+            "is not making progress: use what your progress notes already hold and act on it."
+        )
+    if current is not None and current.get("observation"):
+        screen = _screen_key(current)
+        steps = [r["step"] for r in recent if _screen_key(r) == screen]
+        if len(steps) + 1 >= LOOP_SCREEN_REPEATS:
+            alerts.append(
+                f"This screen is the same as at steps {', '.join(map(str, steps))}: you are going in a circle. "
+                "Change your approach."
+            )
+    return alerts
+
+
+def harness_status(trace, current=None):
     """The status the harness keeps across the whole episode, rebuilt from the trace (not from the model).
 
     `progress`: every non-empty `progress_note` the model wrote, with its step. Unlike the transcript,
@@ -257,7 +308,7 @@ def harness_status(trace):
             (record.get("action") or {}).get("action_type"),
             record.get("status") != "error",
         )
-    return {"progress": progress, "open_issues": list(issues.values())}
+    return {"progress": progress, "open_issues": list(issues.values()), "alerts": loop_alerts(trace, current)}
 
 
 def _unique_field(record, field_id):
@@ -403,7 +454,8 @@ ACTION_CONTRACTS = {
     "click": ({"index", "x", "y"}, set()),
     "input_text": ({"index", "text"}, {"index", "text"}),
     "open_app": ({"app_name"}, {"app_name"}),
-    "scroll": ({"direction"}, {"direction"}),
+    # With index, AndroidWorld swipes inside that element's box (a list or a row of options).
+    "scroll": ({"direction", "index"}, {"direction"}),
     "navigate_back": (set(), set()),
     "navigate_home": (set(), set()),
     "keyboard_enter": (set(), set()),
@@ -456,6 +508,9 @@ def validate_action(action, observation):
         not isinstance(action["direction"], str) or action["direction"] not in {"up", "down", "left", "right"}
     ):
         raise ValueError("direction must be up, down, left or right.")
+    if kind == "scroll" and action.get("index") == 0:
+        # AndroidWorld reads index 0 as "no index" and would swipe the whole screen instead.
+        raise ValueError("scroll cannot target index 0; leave index null to scroll the whole screen.")
     if kind == "status" and (
         not isinstance(action["goal_status"], str) or action["goal_status"] not in {"complete", "infeasible"}
     ):
@@ -566,7 +621,7 @@ class GuiAgent:
             # dropped, and the harness status, rebuilt from the whole trace, keeps what they held.
             context = transcript_history(self.trace[:-1])
             record["transcript_first_step"] = context[0]["step"] if context else None
-            status = {"current_step": step, **harness_status(self.trace[:-1])}
+            status = {"current_step": step, **harness_status(self.trace[:-1], current=record)}
             record["harness_status"] = status
             # step_in_progress.json is rewritten at each stage ("deciding", "action_validated") and when the
             # step ends. trace.jsonl only gets finished steps, so after a crash or a watchdog kill the last

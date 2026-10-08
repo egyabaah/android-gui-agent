@@ -90,5 +90,91 @@ class ExplorationTaskTests(unittest.TestCase):
         self.assertEqual(goal_final_app(GOAL), "Pro Expense")
 
 
+class ScrollTargetTests(unittest.TestCase):
+    """scroll may swipe inside one element (a row of options) instead of the whole screen."""
+
+    def setUp(self):
+        from gui_agent.agent import Observation
+
+        row = {"text": "", "enabled": True, "bounds": [21, 762, 1059, 882]}
+        self.observation = Observation([{"text": "Expense Entry", "enabled": True}, row], 1080, 2400)
+
+    def test_scroll_may_name_an_element(self):
+        from gui_agent.agent import validate_action
+
+        action = {"action_type": "scroll", "direction": "right", "index": 1}
+        self.assertEqual(validate_action(action, self.observation), action)
+        plain = {"action_type": "scroll", "direction": "down"}
+        self.assertEqual(validate_action(plain, self.observation), plain)
+
+    def test_index_zero_is_refused_because_android_world_would_scroll_the_screen(self):
+        from gui_agent.agent import validate_action
+
+        with self.assertRaisesRegex(ValueError, "index 0"):
+            validate_action({"action_type": "scroll", "direction": "right", "index": 0}, self.observation)
+
+    def test_the_prompt_explains_the_element_scroll(self):
+        self.assertIn("With index, it swipes inside that element", SYSTEM)
+
+
+class LoopAlertTests(unittest.TestCase):
+    """The harness names loops the no-progress guard cannot see (A, B, A, B ...)."""
+
+    @staticmethod
+    def record(step, action, screen="s"):
+        return {"step": step, "action": action, "observation": {"elements": [{"text": screen}]}, "model": {}}
+
+    def test_switching_between_two_apps_raises_an_alert(self):
+        from gui_agent.agent import harness_status
+
+        trace = []
+        for step in range(1, 9):
+            app = "Markor" if step % 2 else "Pro Expense"
+            trace.append(self.record(step, {"action_type": "open_app", "app_name": app}, screen=app))
+        (alert,) = [a for a in harness_status(trace)["alerts"] if "opened" in a]
+        self.assertIn("Markor", alert)
+        self.assertIn("Pro Expense", alert)
+
+    def test_returning_to_the_same_screen_raises_an_alert(self):
+        from gui_agent.agent import harness_status
+
+        trace = [self.record(n, {"action_type": "wait"}, screen="A" if n % 2 else "B") for n in range(1, 7)]
+        current = self.record(7, None, screen="A")  # the step being decided: back on screen A again
+        alerts = harness_status(trace, current)["alerts"]
+        self.assertTrue(any("same as at steps 1, 3, 5" in a for a in alerts), alerts)
+        self.assertEqual(harness_status(trace, self.record(7, None, screen="C"))["alerts"], [])
+
+    def test_the_status_bar_clock_does_not_hide_a_repeated_screen(self):
+        from gui_agent.agent import harness_status
+
+        def at(step, clock):
+            record = self.record(step, {"action_type": "wait"}, screen="A")
+            record["observation"]["elements"].append({"text": clock})
+            record["element_ids"] = ["app:id/a", "com.android.systemui:id/clock"]
+            return record
+
+        trace = [at(1, "15:34"), at(2, "15:35")]
+        self.assertTrue(harness_status(trace, at(3, "15:36"))["alerts"])
+
+    def test_app_names_are_compared_without_case(self):
+        from gui_agent.agent import loop_alerts
+
+        names = ["Markor", "markor", "Pro Expense"]
+        trace = [self.record(n, {"action_type": "open_app", "app_name": names[n % 3]}) for n in range(1, 9)]
+        (alert,) = loop_alerts(trace)
+        self.assertIn("Markor and Pro Expense", alert)
+
+    def test_ordinary_progress_raises_none(self):
+        from gui_agent.agent import harness_status
+
+        trace = [
+            self.record(n, {"action_type": "click", "index": 1}, screen=f"screen {n}") for n in range(1, 11)
+        ]
+        self.assertEqual(harness_status(trace)["alerts"], [])
+
+    def test_the_model_sees_alerts_in_both_variants(self):
+        self.assertIn("harness_status.alerts", SYSTEM)
+
+
 if __name__ == "__main__":
     unittest.main()

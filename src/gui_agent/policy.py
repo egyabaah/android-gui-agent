@@ -29,7 +29,8 @@ split across fields, such as a file name and its extension, each field must hold
 part, e.g. ".txt" with its leading dot.
 Return exactly one action object matching the supplied schema. Nullable fields not
 used by that action must be null. Do not fabricate a successful tool result.
-harness_status is kept by the harness for the whole episode, while a long conversation may omit
+harness_status.alerts names loops the harness has detected; when one appears, stop repeating
+and change your approach. harness_status is kept by the harness for the whole episode, while a long conversation may omit
 its oldest steps. Its progress list holds your earlier progress notes with their step numbers:
 check it before repeating an action whose effect cannot be undone, such as sending a message.
 Set progress_note to one short new fact that the current observation confirms about the
@@ -44,7 +45,7 @@ Action types:
 - click: taps the element at index, or the screen point x, y.
 - input_text: taps the editable element at index, replaces its content with text, then presses Enter; there is no need to click the field first.
 - open_app: opens app_name.
-- scroll: swipes the whole screen in direction; down reveals content further down.
+- scroll: swipes in direction; down reveals content further down. With index, it swipes inside that element (a list or a row of options); without, the whole screen.
 - navigate_back: presses Back.
 - navigate_home: presses Home.
 - keyboard_enter: presses Enter.
@@ -397,7 +398,11 @@ class ModelPolicy:
         # Open issues come from the evidence register, so baseline's list stays empty; the key is there for
         # both variants, like previous_evidence, so both see the same context shape.
         open_issues = (status.get("open_issues") or []) if evidence_variant else []
-        harness = {"progress": status.get("progress") or [], "open_issues": open_issues}
+        harness = {
+            "progress": status.get("progress") or [],
+            "open_issues": open_issues,
+            "alerts": status.get("alerts") or [],
+        }
         # harness_status goes last: the most recent part of the context is the part a model attends to best.
         context = {
             "goal": goal,
