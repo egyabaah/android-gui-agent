@@ -4,7 +4,7 @@ TUM Agentic AI block course, group project, presented on 9 October 2026.
 
 **Group:** Felix Apel, Fiorella Medina, Emmanuel Gyabaah, Yihan Xue, Gary Onofre.
 
-**Submitted state:** tag `v1.3.0` of the project repository. The published results were
+**Submitted state:** tag `v1.3.1` of the project repository. The published results were
 produced at tags `v1.0.0` and `v1.1.0` and have not changed since.
 
 **Agent:** one `GuiAgent.step()` per screen; it reads the screen and the task, chooses one action,
@@ -17,8 +17,8 @@ Anthropic API. Benchmark: AndroidWorld at commit `2dfc5ca`, scored only by its o
 | --- | --- |
 | `00_START_HERE.pdf` | this page |
 | `slides.pdf` | the presentation |
-| `source-code-v1.3.0.zip` | the repository at `v1.3.0`: code (`src/`), tests, docs, frozen inputs (`data/`) and all results (`results/`: reports, run logs, raw traces, failure annotations, one page per episode) |
-| `git-repository-v1.3.0.bundle` | the same repository with its full history and the tags `v1.0.0` to `v1.3.0`, to check out the exact code of a published run: `git clone git-repository-v1.3.0.bundle agent` |
+| `source-code-v1.3.1.zip` | the repository at `v1.3.1`: code (`src/`), tests, docs, frozen inputs (`data/`) and all results (`results/`: reports, run logs, raw traces, failure annotations, one page per episode) |
+| `git-repository-v1.3.1.bundle` | the same repository with its full history and the tags `v1.0.0` to `v1.3.1`, to check out the exact code of a published run: `git clone git-repository-v1.3.1.bundle agent` |
 | `videos-v1.0.0-final.zip` | screen recordings of the 18 episodes of the v1.0.0 final run |
 | `videos-v1.1.0-series2.zip` | screen recordings of the 24 episodes of series 2 (18 repeated cases, 6 on unseen seeds) |
 | `videos-development.zip` | 10 development episodes (6 Claude Haiku 5.5, 4 Qwen); not counted in any result |
@@ -63,8 +63,8 @@ three cases per cell cannot show a difference either way. Cost: $0.44 and $0.46 
 No API key, emulator or network is needed (Python 3.11 or newer):
 
 ```bash
-unzip source-code-v1.3.0.zip
-cd agentic-ai-group-project-v1.3.0
+unzip source-code-v1.3.1.zip
+cd agentic-ai-group-project-v1.3.1
 python -m pip install -e .
 python -B -m unittest discover -s tests   # 218 tests; 3 are skipped without the Anthropic SDK
 gui-agent plan --phase final              # the 18 frozen cases; 0 model or emulator calls
@@ -77,8 +77,8 @@ the git bundle) and a live host: Linux x86-64 with KVM, the Android emulator and
 
 ## Limits
 
-- No live episode was run on `v1.3.0`. The code changed after `v1.1.0` (audit fixes, credential
-  protection), so on `v1.3.0` the runner refuses the published manifests; a rerun checks out
+- No live episode was run on `v1.3.1`. The code changed after `v1.1.0` (audit fixes, credential
+  protection), so on `v1.3.1` the runner refuses the published manifests; a rerun checks out
   `v1.0.0` or `v1.1.0`.
 - Every failed episode has a recorded failure class. Watching every video in full, our own stricter
   rule, is not finished: the passing and confirmation episodes are not reviewed.

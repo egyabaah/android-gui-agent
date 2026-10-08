@@ -72,17 +72,21 @@ Anyone can rebuild the reports from the raw run files in this folder, on any OS,
 emulator, a key or a network. After the [offline quickstart](../README.md#a-run-the-tests-any-os):
 
 ```bash
+mkdir -p runs/check && cp results/annotations.csv runs/check/   # the recorded failure classes
 gui-agent report results/raw/d1e76b71df9d42839743a68054acd00a --output-dir runs/check
 git diff --no-index results/summary.md runs/check/summary.md   # no output: identical
 git diff --no-index results/run-log.md runs/check/run-log.md
 ```
 
-`summary.md`, `run-log.md` and `index.json` come out byte for byte the same. `index.csv`
-differs only in its line endings: the report writes CRLF, and git checks the file out with LF.
-The same check works for series 2 (`results/series2/raw/<collection>` against
+`summary.md`, `run-log.md` and `index.json` come out byte for byte the same. The report reads
+the human failure classes from `annotations.csv` in its output folder, so that copy comes first;
+without it, `summary.md` still matches but `run-log.md` and `index.json` lack the recorded
+classes. `index.csv` differs only in its line endings: the report writes CRLF, and git checks the
+file out with LF. The same check works for series 2 (`results/series2/raw/<collection>` against
 [series2/final/](series2/final/summary.md) or
 [series2/confirmation/](series2/confirmation/summary.md)) and for the development round (its
-three collections together against [development/](development/)).
+three collections together against [development/](development/)), each with that folder's
+`annotations.csv` copied first.
 
 ## Regenerate these files
 
