@@ -184,9 +184,10 @@ so recovered episodes are not blocked, and `complete` needs a checklist whose va
 the goal's file name and phone number, are checked in code against current screen elements. A
 cited `b98q_clever_catmd` does not show `b98q_clever_cat.md`. It would not have stopped the two
 `MarkorCreateNote` failures either: it checks that values were shown, and the unsaved text was
-shown in the editor. It is not part of the 9 Oct
-delivery; so far it ran only in a development replication on one Mac
-([mac-replication](mac-replication.md)), where it refused nothing and passed every correct claim.
+shown in the editor. It was merged in `v1.4.0` and measured in
+[series 3](#series-3-no-failure-and-no-refusal): it checked 12 claims and refused none. (An
+earlier version also ran in a development replication on one Mac,
+[mac-replication](mac-replication.md), where it refused nothing either.)
 
 ## Series 2: the fix, before and after
 
@@ -282,6 +283,26 @@ passed.
 [development](#development-declared-done-before-saving). Neither series-2 change addresses it.
 With Claude Haiku 5.5 it has happened twice, both times on `evidence_state`; with two cases
 that is a pattern to watch, not a finding.
+
+## Series 3: no failure and no refusal
+
+Series 3 ([results](../results/series3/README.md)) passed all 24 cases, so it has no failure to
+classify. Its one changed outcome is the series-2 `false_done` above: in series 3,
+`MarkorCreateNote` 201 `evidence_state` tapped Save at step 7 and claimed done at step 8. Its
+checklist cited the file name in two halves (the stem from the editor title, `.txt` from the
+new-file dialog) and the note text from the editor. One episode cannot show why it saved this
+time, and the gate would also have passed the unsaved version.
+
+The 11 recorded agent errors in series 3 each cost one slot of the error budget, and none ended
+an episode:
+
+- 4 `baseline` answers with an `input_text` action but no element index;
+- 4 `evidence_state` answers without evidence indices;
+- 2 coordinate taps refused as stale;
+- 1 action refused because the screen had changed since it was observed.
+
+They are the same kinds the harness refused in series 2 and on the Mac, and every episode with
+one still passed.
 
 ## Mac replication: series 2 against series 3
 

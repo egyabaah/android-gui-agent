@@ -1,7 +1,8 @@
 # Results: the evidence
 
 Everything the final study (v1.0.0) produced, and how to check any number yourself. Series 2,
-run after the fixes, has its own folder: [series2/](series2/README.md). The interpretation
+run after the fixes, and series 3, run with the merged agent memory and completion gate, have
+their own folders: [series2/](series2/README.md), [series3/](series3/README.md). The interpretation
 is in [docs/results.md](../docs/results.md) and [docs/failure-analysis.md](../docs/failure-analysis.md).
 
 These results were produced by the code at tag `v1.0.0`. The report check below works with the
@@ -20,6 +21,7 @@ source hash, and the runner refuses the frozen manifest.
 | [index.csv](index.csv), [index.json](index.json) | All counted rows, machine-readable |
 | [raw/](raw/) | The original run files, unchanged: per collection `inputs.json`, `attempts.jsonl`, `results.json`, `results.csv`; per attempt `result.json` and `trace.jsonl` |
 | [series2/](series2/README.md) | **Series 2:** the 18 final cases again after the v1.0.0 fixes, plus the composite task on held-out seeds 301–303. Same layout as this folder; videos in the [v1.1.0 release](https://github.com/felixapel/agentic-ai-group-project/releases/tag/v1.1.0) |
+| [series3/](series3/README.md) | **Series 3:** the same 24 cases with the code of `v1.4.0` (transcript, progress list, completion gate), protocol committed before the run. Same layout, plus [usage-cache.md](series3/usage-cache.md); videos in the [v1.4.1 release](https://github.com/felixapel/agentic-ai-group-project/releases/tag/v1.4.1) |
 | [development/](development/) | The same report for the Claude Haiku 5.5 development round (seed 101) |
 | [development-qwen/](development-qwen/) | The four Qwen3.8-27B development runs of the before/after improvement |
 

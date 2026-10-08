@@ -6,7 +6,10 @@ series-2 code (tag `v1.1.0`) and once with the series-3 code (branch
 `feat/agent-memory-and-completion-gate`, commit `c694641`). The model, budgets, emulator and task
 parameters were the same; only the agent code differed. These are development results from a
 second environment. They do not replace the published Linux numbers and are never pooled with
-them. Series 3 on the reference Linux host is still to run.
+them. "Series 3" on this page means that Mac run of commit `c694641`. The Linux Series 3 ran
+later on the merged code with the review fixes (tag `v1.4.0`), in
+[results/series3](../results/series3/README.md); its code differs from `c694641`, so the two are
+not the same experiment either.
 
 Generated tables: [results/mac-replication](../results/mac-replication) (`gui-agent report` and
 `scripts/episode_pages.py`, copied unchanged). Run folders, videos and traces are local to the

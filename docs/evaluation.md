@@ -38,14 +38,14 @@ on 8 Oct 2026. "Open" items need people, not code.
 | One agent: a class with a single `step()` that reads the screen and the task, chooses an action and says whether it is done (D1 p. 6) | `src/gui_agent/agent.py` (`GuiAgent.step`); the `status` action declares done | done |
 | Any model, its name given when presenting (D1 p. 6) | Claude Haiku 5.5 (`claude-haiku-5-5`, effort `high`), returned ID checked on every request: [model-card.md](model-card.md); slide 6 | done |
 | Three tasks from D1's AndroidWorld list, at least one per difficulty row (D1 pp. 6–7) | `ContactsAddContact` (warm-up), `MarkorCreateNote` (real work), `MarkorCreateNoteAndSms` (multi-app and memory): [tasks](#tasks) | done |
-| Three runs per task (D1 p. 6) | 6 per task in v1.0.0 (3 cases × 2 variants), 6 more per task in series 2, plus 6 composite confirmation runs | done |
+| Three runs per task (D1 p. 6) | 6 per task in v1.0.0 (3 cases × 2 variants), 6 more per task in series 2 and again in series 3, plus 6 composite confirmation runs in each of series 2 and 3 | done |
 | Screen recording during every evaluation run (D1 p. 6) | all 42 counted episodes have a recording and an official score; videos in the [v1.0.0](https://github.com/felixapel/agentic-ai-group-project/releases/tag/v1.0.0) and [v1.1.0](https://github.com/felixapel/agentic-ai-group-project/releases/tag/v1.1.0) releases | done |
-| A run log, one row per run: task, run, model, observation, grounding, steps and budget, verifier, failure class, recording, note (D1 p. 49) | [results/run-log.md](../results/run-log.md), series 2: [final](../results/series2/final/run-log.md), [confirmation](../results/series2/confirmation/run-log.md), all from `gui-agent report` | rows done |
+| A run log, one row per run: task, run, model, observation, grounding, steps and budget, verifier, failure class, recording, note (D1 p. 49) | [results/run-log.md](../results/run-log.md), series 2: [final](../results/series2/final/run-log.md), [confirmation](../results/series2/confirmation/run-log.md), series 3: [final](../results/series3/final/run-log.md), [confirmation](../results/series3/confirmation/run-log.md), all from `gui-agent report` | rows done |
 | One failure class per run, from the fixed five (D1 p. 50) | recorded for the 7 counted runs that did not pass (6 v1.0.0 `lost_value`, 1 series-2 `false_done`) and the one Haiku development failure (`false_done`) by Fiorella Medina in the annotations CSVs (PR #40), and shown in the run logs; passing runs carry `—`, as in D1's example. See [failure-analysis.md](failure-analysis.md#recorded-annotations) | done |
 | Re-run the evaluation when the model or provider changes (D1 p. 48) | one model and provider for all counted runs; the Qwen development runs are reported apart and never counted | done |
 | Working implementation (syllabus §3) | the package, the offline test suite on Linux, macOS and Windows, Docker | done |
-| Evaluation results (syllabus §3) | [results.md](results.md), [results/summary.md](../results/summary.md), [series 2](../results/series2/README.md) | done |
-| Trajectory logs (syllabus §3; D1 p. 8) | `trace.jsonl` per episode in [results/raw](../results/raw) and [series 2](../results/series2/raw); one page per episode in [episodes](../results/episodes/README.md) | done |
+| Evaluation results (syllabus §3) | [results.md](results.md), [results/summary.md](../results/summary.md), [series 2](../results/series2/README.md), [series 3](../results/series3/README.md) | done |
+| Trajectory logs (syllabus §3; D1 p. 8) | `trace.jsonl` per episode in [results/raw](../results/raw), [series 2](../results/series2/raw) and [series 3](../results/series3/raw); one page per episode in [episodes](../results/episodes/README.md); a readable request-and-reply dump per episode with `scripts/trajectory.py` | done |
 | At least one failure analysed (syllabus §3; D1 p. 8) | [failure-analysis.md](failure-analysis.md): the lost dot and the leftover extension (v1.0.0), done declared before saving (development and series 2), with the trace step and video time | done |
 | One documented improvement with before/after results (syllabus §3) | series 2 on the 18 frozen v1.0.0 cases: composite task 0/6 → 6/6, plus 6/6 on new seeds. Two changes were applied together, so the gain cannot be attributed to either ([failure-analysis.md](failure-analysis.md#series-2-the-fix-before-and-after)) | done |
 | Demo and selected use case (D1 p. 8) | demo GIF in the [README](../README.md); in the talk one recorded episode played in full ([presentation.md](presentation.md#demo-and-clips)) | done; **open:** whether the demo must be live |
@@ -64,22 +64,30 @@ on 8 Oct 2026. "Open" items need people, not code.
 | Paired variants get identical task parameters (same parameter hashes) | the manifests; [results.md](results.md#verified-completion) | done |
 | Scores only from AndroidWorld's own task checks | the runner uses AndroidWorld's registry at a pinned commit, its seeded `generate_random_params()`, `env.reset`, `initialize_task`, then `is_successful` after the episode (never shown to the agent) and `tear_down` (`src/gui_agent/runner.py`, `android_env.py`). PARTIAL 0.5 is AndroidWorld's own score for the composite task: the mean of its note and SMS checks | done |
 | A confirmation on unseen seeds (301–303) | `data/series2_confirmation_inputs.json`, [Protocol](#protocol) step 5 | done |
-| Every started attempt is reconciled in `gui-agent report`; the first attempt counts | 18 started, 18 evaluated, no replacements; series 2: 24 and 24 ([how runs were counted](../results/series2/README.md#how-runs-were-counted)) | done |
+| Every started attempt is reconciled in `gui-agent report`; the first attempt counts | 18 started, 18 evaluated, no replacements; series 2: 24 and 24 ([how runs were counted](../results/series2/README.md#how-runs-were-counted)); series 3: 24 and 24 ([protocol](../results/series3/README.md#frozen-protocol)) | done |
 | The model card names the exact provider, requested model and returned model | [model-card.md](model-card.md) | done |
 | Releases with the videos, the screenshots and `SHA256SUMS` | the [v1.0.0](https://github.com/felixapel/agentic-ai-group-project/releases/tag/v1.0.0) and [v1.1.0](https://github.com/felixapel/agentic-ai-group-project/releases/tag/v1.1.0) releases; the reviewer checked the videos against `SHA256SUMS` ([failure-analysis.md](failure-analysis.md)) | done; **open:** playing on another member's machine, see below |
 | Every video watched in full, next to its trace (the course asks only for the recordings and one class per run) | classes are recorded for all 8 non-passing episodes; one was watched in full and the key steps of the other 7; the passing episodes and the confirmation episodes are not reviewed ([CONTRIBUTING.md](../CONTRIBUTING.md#reviewing-a-run-video)). Issue #4 was closed when the classes were recorded (PR #40); its full-playback step is the part still open | **open** |
 | Each member runs the offline quickstart on their own OS (issue #2) | CI runs the suite on Linux, macOS and Windows with Python 3.11 and 3.13; no member has reported on #2 yet | **open** |
 | An expected UI path per task, to define the first divergence (issue #3) | not written; the recorded first divergences come from the traces and videos ([failure-analysis.md](failure-analysis.md#recorded-annotations)) | **open** |
 
-### 3. Optional future engineering
+### 3. Beyond the course: series 3 and future engineering
 
-None of this is part of the 9 Oct delivery.
+Series 3 (night of 8–9 Oct) goes beyond what the course asks for:
 
-- **Issue #17, a completion gate** that refuses `complete` while the evidence register reports
-  an unmet postcondition. A gate on the latest verdict would not have stopped any of the five
-  recorded `evidence_state` failures
-  ([why](failure-analysis.md#would-a-completion-gate-have-stopped-these-failures)).
-- **Issue #41, agent context, memory and completion** (Emmanuel Gyabaah's analysis).
+- **Issue #41, agent context, memory and completion** (Emmanuel Gyabaah's analysis and PR #49,
+  merged with review fixes in #51). Built: the transcript, the progress list, open issues, and
+  a completion gate on a checklist of the goal's values, which replaces issue #17's gate on the
+  latest verdict alone. Measured in series 3 (step 6 below): 24 of 24 PASS, and the gate refused
+  no claim. Still open on #41: a token-based context limit with compaction. The transcript budget
+  is a soft character count.
+
+Not part of the 9 Oct delivery:
+
+- **The gate's known limits** ([architecture](architecture.md#policy-variants-policypy)): it
+  checks shown values, not saved ones, and a reused field ID can make a citation stale.
+- **Emmanuel's "checklist fixed at the first step"** (proposed in #46), to be measured as its own
+  series.
 - **Issues #28–#32,** harness hardening: stale-screen tolerance, visual no-progress detection,
   reconciliation of orphaned attempts, the race when freezing a manifest, the Windows process
   tree and other cleanups.
@@ -190,6 +198,18 @@ for every case, but not their settings (see
    ```
 
    The code for a series-2 rerun is tag `v1.1.0`.
+6. **Series 3: agent memory and a completion gate.** The code merged in #51 changes both
+   variants (transcript, progress list, `complete` wording, prompt caching) and gives
+   `evidence_state` a completion gate. The protocol repeats step 5 exactly:
+   - New manifests were frozen with `gui-agent freeze` (`data/series3_*_inputs.json`) and
+     checked programmatically against the series-2 ones: same cases, parameters, parameter
+     hashes, pair order and configuration.
+   - They were committed and tagged `v1.4.0` before the first counted attempt.
+   - A development smoke check (seed 101, 6 episodes, never counted) ran first.
+
+   Neither seed set is unseen by now. The runs use the flags of step 3, with
+   `--output-dir runs/series3-final` and `runs/series3-confirmation`. Protocol, host and
+   results: [results/series3](../results/series3/README.md).
 
 The final collection ran on 8 Oct 2026 without a stop: 18 started, 18 evaluated, nothing
 re-run. Its results are in [results.md](results.md). The failure classes of the six PARTIAL
@@ -201,6 +221,9 @@ Series 2 ran the same morning, 06:11–07:00 CEST: 24 started, 24 evaluated, not
 first launch of the confirmation was refused by the runner before any attempt started, because
 its command lacked `--tasks MarkorCreateNoteAndSms`; the launch with the frozen selection ran
 all six. Results: [results.md](results.md#series-2-after-the-fix).
+
+Series 3 ran on 8–9 Oct, 23:47–00:31 CEST: 24 started, 24 evaluated, nothing re-run, 24 PASS.
+Results: [results.md](results.md#series-3-memory-and-a-completion-gate).
 
 ## Outcomes and counting
 

@@ -11,11 +11,17 @@ same 18 cases ran again: 17 PASS, including all 6 composite episodes. Six more c
 episodes on the held-out seeds 301–303, the only unseen ones, all passed. See
 [Series 2: after the fix](#series-2-after-the-fix).
 
+**Series 3.** The same 24 cases ran again with the merged agent memory and completion gate (tag
+`v1.4.0`): 24 of 24 PASS. Against series 2 one outcome changed, and the gate refused no claim.
+See [Series 3: memory and a completion gate](#series-3-memory-and-a-completion-gate).
+
 Every number below comes from `gui-agent report` ([results/summary.md](../results/summary.md);
 series 2: [results/series2](../results/series2/README.md)) or from the traces via
-`scripts/episode_pages.py` ([results/usage.md](../results/usage.md)). The episodes themselves
-are in [results/episodes](../results/episodes/README.md) and
-[results/series2/episodes](../results/series2/episodes/README.md): goal, video, every screen
+`scripts/episode_pages.py` ([results/usage.md](../results/usage.md)); series 3:
+[results/series3](../results/series3/README.md). The episodes themselves are in
+[results/episodes](../results/episodes/README.md),
+[results/series2/episodes](../results/series2/episodes/README.md) and
+[results/series3/episodes](../results/series3/episodes/README.md): goal, video, every screen
 and every step.
 
 ## Verified completion
@@ -137,6 +143,56 @@ and task inputs are unchanged (identical parameter hashes). The batch ran on 8 O
   2.7 s on the 18 cases). The variants differ in prompt length, output length and the number of
   steps, so the register alone cannot be named as the cause.
 
+## Series 3: memory and a completion gate
+
+Series 3 measures the code merged in #51: Emmanuel Gyabaah's agent memory and completion gate
+(issue #41, PR #49), with the fixes from the final review. Both variants changed:
+
+- The model sees its own earlier answers, in an append-only transcript.
+- The harness keeps its progress notes.
+- `complete` may rest on an earlier screen that nothing since contradicts.
+- The stable prompt prefix is cached.
+
+`evidence_state` also gets open issues and a completion gate. Manifests were frozen with the same
+cases, parameter hashes, pair order and configuration as series 2 and tagged before the first
+attempt (`v1.4.0`). A development smoke check (6 episodes, never counted) ran first. The batch
+ran on 8–9 Oct 2026, 23:47–00:31 CEST: 24 started, 24 evaluated, nothing re-run
+([results/series3](../results/series3/README.md)).
+
+| Task | Series 2 `baseline` | Series 2 `evidence_state` | Series 3 `baseline` | Series 3 `evidence_state` |
+| --- | --- | --- | --- | --- |
+| `ContactsAddContact` | 3/3 | 3/3 | 3/3 | 3/3 |
+| `MarkorCreateNote` | 3/3 | 2/3, 1 FAIL | 3/3 | 3/3 |
+| `MarkorCreateNoteAndSms` | 3/3 | 3/3 | 3/3 | 3/3 |
+| `MarkorCreateNoteAndSms`, seeds 301–303 | 3/3 | 3/3 | 3/3 | 3/3 |
+
+| Composite task | Variant | Median steps | Median time | Tokens in / out |
+| --- | --- | --- | --- | --- |
+| Series 3 (seeds 201–203) | baseline | 14 | 85 s | 684,829 / 12,582 |
+| Series 3 (seeds 201–203) | evidence_state | 13 | 117 s | 796,095 / 34,910 |
+| Series 3 (seeds 301–303) | baseline | 14 | 90 s | 709,511 / 11,713 |
+| Series 3 (seeds 301–303) | evidence_state | 14 | 139 s | 828,532 / 40,013 |
+
+**What series 3 says:**
+
+- **The merged code ran cleanly.** All 24 cases passed on the reference host. The run had no
+  infrastructure stop, and all 263 requests came from the pinned model. The foreground app was
+  read on every step, and every composite episode sent its SMS once.
+- **One outcome changed, and it is not attributable.** `MarkorCreateNote` 201 `evidence_state`,
+  the series-2 `false_done`, saved the note before claiming done this time. One episode cannot
+  separate run-to-run variation from the transcript, the progress list or the reworded `complete`
+  rule, and the gate would have passed the series-2 failure too (it checks shown values, not
+  saved ones).
+- **The gate refused no completion claim.** It checked all 12 `evidence_state` claims and passed
+  them; none needed the override. Its benefit is not shown by this run. It did not get in the
+  way: no correct claim was refused, and the final-app rule never fired.
+- **Research question, again: no difference shown.** 12 of 12 for each variant.
+- **The transcript costs input, the cache gives it back.** Series 3 sent 4.26M input tokens
+  against 3.92M in series 2, because every request replays the transcript. The largest single
+  request was 31,372 tokens, far below the soft transcript budget. 43% of the input was cache
+  reads: at Anthropic's cache prices, series 3 costs about $0.34 against $0.46 for series 2
+  ([usage-cache](../results/series3/usage-cache.md)).
+
 ## Cost and latency
 
 | Phase | Episodes | Model requests | Cost at list price | Median request | Slowest request |
@@ -145,11 +201,15 @@ and task inputs are unchanged (identical parameter hashes). The batch ran on 8 O
 | Development (seed 101) | 6 | 57 | $0.0889 | 4.2 s | 9.5 s |
 | Series 2, final cases (seeds 201–203) | 18 | 181 | $0.2921 | 3.8 s | 9.8 s |
 | Series 2, confirmation (seeds 301–303) | 6 | 92 | $0.1656 | 3.8 s | 35.7 s |
+| Series 3, final cases (seeds 201–203) | 18 | 176 | $0.3201 (cache prices: $0.2264) | 3.1 s | 9.8 s |
+| Series 3, confirmation (seeds 301–303) | 6 | 87 | $0.1797 (cache prices: $0.1167) | 3.6 s | 23.0 s |
 
 In the v1.0.0 final runs a request carried a median of 15,649 input tokens (largest 23,242), far
 below the 100,000-token price threshold. Thinking made up 72% of the output tokens (series 2:
 60–65%). Per task and variant: [results/usage.md](../results/usage.md) and
-[results/series2/usage.md](../results/series2/usage.md). The four rows together cost $0.98.
+[results/series2/usage.md](../results/series2/usage.md); series 3, also with the cache split:
+[usage.md](../results/series3/usage.md), [usage-cache.md](../results/series3/usage-cache.md).
+The first four rows together cost $0.98; series 3 adds $0.50 at list price.
 For comparison, the local Qwen3.8-27B used during development took a median of 12.2 s per
 request.
 
@@ -166,6 +226,7 @@ request.
 | Accounting | [`raw/d1e76b71…/attempts.jsonl`](../results/raw/d1e76b71df9d42839743a68054acd00a/attempts.jsonl): 18 started, 18 finished, 18 evaluated |
 | Code for a rerun | tag [`v1.0.0`](https://github.com/felixapel/agentic-ai-group-project/releases/tag/v1.0.0). Later code changes (from the Windows file-retry fix, commit `b622aa0`, on) change the source hash, and the runner refuses the frozen manifest on them. |
 | Series 2 | manifests, source hash `8b8d229c…`, collections and accounting in [results/series2](../results/series2/README.md#how-runs-were-counted); model identity 273 of 273 exact; code for a rerun: tag [`v1.1.0`](https://github.com/felixapel/agentic-ai-group-project/releases/tag/v1.1.0). Besides the two changes, the series-2 code adds the confirmation phase and the Windows fix for #14 (retries in the supervisor's file handling); neither changes what the agent does. |
+| Series 3 | manifests `data/series3_*_inputs.json` (SHA-256 `a49654d2…`, `6c29f2b7…`), source hash `2162a492…`, protocol committed and tagged before the first attempt; collections `0306b684…` and `e07c7619…`, 24 started, 24 evaluated; model identity 263 of 263 exact; code for a rerun: tag [`v1.4.0`](https://github.com/felixapel/agentic-ai-group-project/releases/tag/v1.4.0); videos: release [`v1.4.1`](https://github.com/felixapel/agentic-ai-group-project/releases/tag/v1.4.1) ([details](../results/series3/README.md#frozen-protocol)) |
 
 ## Limits
 
@@ -176,8 +237,12 @@ request.
   Series 2 removes this confound.
 - **One model, one effort level, one prompt per series.** Series 2 changed two things at once,
   so it cannot attribute its result to either.
-- **Only seeds 301–303 are unseen.** Seeds 201–203 in series 2 are the v1.0.0 cases again, so
-  they are a before/after on identical inputs, not a held-out test.
+- **Only seeds 301–303 were unseen, and only in series 2.** Seeds 201–203 in series 2 are the
+  v1.0.0 cases again, so they are a before/after on identical inputs, not a held-out test. By
+  series 3 both seed sets had been examined and rerun, so series 3 measures rerun behaviour on
+  known cases.
+- **Series 3 changed several things at once.** Its one changed outcome cannot be credited to the
+  transcript, the progress list, the `complete` wording or the gate, and the gate refused nothing.
 - **A PASS is not literal text equality.** At AndroidWorld `2dfc5ca` the note text and the SMS
   text are compared with `fuzzy_match` (case-insensitive, similarity ratio of at least 0.9); the
   file name must match exactly, and so must the phone number apart from dashes and spaces
@@ -188,4 +253,4 @@ request.
   stricter rule than the course's) is not done for the rest. See
   [failure-analysis.md](failure-analysis.md#recorded-annotations).
 - **"Agent claimed done" is not success.** All 18 v1.0.0 episodes claimed completion; 12 were
-  complete. In series 2, 24 claimed it and 23 were.
+  complete. In series 2, 24 claimed it and 23 were; in series 3, 24 and 24.

@@ -24,6 +24,19 @@ postcondition checking (`evidence_state`) raise verified task completion over `b
   PASS in 8 steps and 46 s, shown at 2.5× speed.</sub>
 </p>
 
+**At a glance**
+
+- **66 counted episodes in three series on the same frozen cases.** v1.0.0, series 2 and series
+  3 passed 12 of 18, 23 of 24 and 24 of 24. Every episode is screen-recorded and scored by
+  AndroidWorld's own verifier, never by the agent.
+- **Frozen before the first attempt.** Each series has a manifest of task parameters with its
+  SHA-256 and the code's source hash. Every started attempt counts; nothing was re-run.
+- **One documented improvement, before and after on identical inputs.** In series 2 the
+  composite task went from 0 of 6 to 6 of 6. Series 3 added agent memory and a code-checked
+  completion gate; the gate refused no claim.
+- **Checkable offline.** Every report table rebuilds byte for byte from the raw traces in git
+  ([results/README.md](results/README.md)).
+
 **Experiment.** Two policy variants get the same observations, model and budgets. `baseline`
 proposes one action. `evidence_state` also writes a small *evidence register* with every
 action: the screen elements it relies on, the screen it expects next (its *postcondition*), and
@@ -31,7 +44,8 @@ whether its previous expectation came true. The final study ran 3 tasks × 3 fro
 2 variants = 18 recorded episodes on the final seeds 201–203 (not used during development), with
 Claude Haiku 5.5 (`claude-haiku-5-5`, effort `high`). Series 2 ran the same 18 cases again after
 two changes, plus 6 composite episodes on the confirmation seeds 301–303, the only unseen
-seeds: no change had seen them. Terms are defined in the
+seeds then: no change had seen them. Series 3 ran all 24 again with the merged agent memory and
+completion gate. Terms are defined in the
 [vocabulary](docs/evaluation.md#vocabulary); the protocol is in [evaluation](docs/evaluation.md).
 
 **Read in 20 minutes:** this page; [results](docs/results.md) for what happened;
@@ -40,23 +54,26 @@ seeds: no change had seen them. Terms are defined in the
 
 ## Results
 
-Results of 8 Oct 2026. Each cell counts the episodes the official verifier scored PASS, out of
-3 per task and variant. v1.0.0 is the frozen final study; series 2 re-ran the same cases, with
-identical task parameters, after two fixes derived from the failure analysis.
+Results of 8–9 Oct 2026: three series on the same frozen cases. Each cell counts the episodes
+the official verifier scored PASS, out of 3 per task and variant (`baseline` · `evidence_state`).
+v1.0.0 is the frozen final study. Series 2 re-ran the same cases, with identical task
+parameters, after two fixes derived from the failure analysis. Series 3 ran them again with
+agent memory and a completion gate (Emmanuel Gyabaah's #41/#49, merged in #51).
 
-| Task (course row) | v1.0.0 `baseline` | v1.0.0 `evidence_state` | Series 2 `baseline` | Series 2 `evidence_state` |
-| --- | --- | --- | --- | --- |
-| `ContactsAddContact` (warm-up) | **3/3** | **3/3** | **3/3** | **3/3** |
-| `MarkorCreateNote` (real work) | **3/3** | **3/3** | **3/3** | 2/3 |
-| `MarkorCreateNoteAndSms` (multi-app) | 0/3, 3 partial (0.5) | 0/3, 3 partial (0.5) | **3/3** | **3/3** |
-| `MarkorCreateNoteAndSms`, new seeds 301–303 | – | – | **3/3** | **3/3** |
+| Task (course row) | v1.0.0 | Series 2 (`v1.1.0`) | Series 3 (`v1.4.0`) |
+| --- | --- | --- | --- |
+| `ContactsAddContact` (warm-up) | **3/3** · **3/3** | **3/3** · **3/3** | **3/3** · **3/3** |
+| `MarkorCreateNote` (real work) | **3/3** · **3/3** | **3/3** · 2/3 | **3/3** · **3/3** |
+| `MarkorCreateNoteAndSms` (multi-app) | 0/3 · 0/3, all partial (0.5) | **3/3** · **3/3** | **3/3** · **3/3** |
+| `MarkorCreateNoteAndSms`, seeds 301–303 | – | **3/3** · **3/3** | **3/3** · **3/3** |
+| **All episodes** | **12 of 18** | **23 of 24** | **24 of 24** |
 
 Partial (0.5) is AndroidWorld's own score for the composite task: the mean of its note check and
 its SMS check, so one of the two passed. It counts as not passed.
 
-- **Single-app tasks: 23 of 24 across both series.** v1.0.0 passed all 12 in 7–9 steps and
+- **Single-app tasks: 35 of 36 across the three series.** v1.0.0 passed all 12 in 7–9 steps and
   40–82 s. Series 2 passed 11; one `evidence_state` episode typed the note and declared done
-  without saving it.
+  without saving it. Series 3 passed all 12.
 - **Composite task, v1.0.0: one lost dot, six partial scores.** The SMS reached the right
   number with the right text every time (in two episodes it was sent twice). But the first
   composite episode typed `txt` instead of `.txt` into Markor's extension field, and Markor
@@ -65,12 +82,19 @@ its SMS check, so one of the two passed. It counts as not passed.
 - **Composite task, series 2: 12 of 12.** Before every Markor episode the worker now removes
   the extension Markor remembers, and the prompt asks for values typed exactly, including
   punctuation. Every note got its exact name and every SMS went out once. The two changes were
-  applied together, so the improvement cannot be attributed to either one alone. Only the 6
-  episodes on seeds 301–303 are unseen; seeds 201–203 are the v1.0.0 cases again.
+  applied together, so the improvement cannot be attributed to either one alone. In series 2
+  only the 6 episodes on seeds 301–303 were unseen; seeds 201–203 are the v1.0.0 cases again.
+- **Series 3: 24 of 24, one changed outcome.** The model now sees its own earlier answers, the
+  harness keeps its progress notes, and `evidence_state` has to pass a completion gate checked
+  in code. Against series 2, row by row, only `MarkorCreateNote` 201 `evidence_state` changed: it
+  saved before claiming done (FAIL → PASS). The gate checked all 12 `evidence_state` claims and
+  refused none. One changed episode cannot show that the new code is better, and several changes
+  arrived together. By series 3 neither seed set is unseen
+  ([results/series3](results/series3/README.md)).
 - **No `evidence_state` advantage is shown, and no disadvantage.** v1.0.0: each variant 6 PASS
   and 3 PARTIAL of 9. Series 2: `baseline` 9 of 9, `evidence_state` 8 of 9 (one `false_done`,
-  `MarkorCreateNote` 201). Confirmation: 3 of 3 each. Three cases per cell cannot show a
-  difference either way.
+  `MarkorCreateNote` 201); confirmation 3 of 3 each. Series 3: 12 of 12 each. Three cases per
+  cell cannot show a difference either way.
 - **`evidence_state` noticed, but did not fix.** In v1.0.0 its evidence register flagged the
   wrong file name in all three of its composite episodes; it still declared success. In every
   release up to v1.3.1 the register is advice to the model, not a gate on `complete`.
@@ -78,17 +102,21 @@ its SMS check, so one of the two passed. It counts as not passed.
   `evidence_state` episodes (v1.0.0 composite 201, 202, 203; series-2 `MarkorCreateNote` 201;
   development `MarkorCreateNote` 101) ended with the register's verdict on its previous step
   `"met"`. The two `MarkorCreateNote` failures contain no `not_met` verdict at all
-  ([why](docs/failure-analysis.md#would-a-completion-gate-have-stopped-these-failures)). The branch
-  after v1.3.1 builds the gate (issue #17) and Emmanuel Gyabaah's changes to agent context and
-  completion (issue #41) differently: open issues stay open until resolved, and a checklist is
-  checked against current screen elements ([architecture](docs/architecture.md#policy-variants-policypy)).
-  So far it is measured only in a development replication on one Mac
-  ([mac-replication](docs/mac-replication.md)), not in the published results.
+  ([why](docs/failure-analysis.md#would-a-completion-gate-have-stopped-these-failures)). The gate
+  merged in `v1.4.0` (issue #17, and Emmanuel Gyabaah's changes to agent context and completion,
+  issue #41) works differently: open issues stay open until resolved, and a checklist of the
+  goal's values is checked against cited screen elements
+  ([architecture](docs/architecture.md#policy-variants-policypy)). It checks that values were
+  shown, not that they were saved, so the two `MarkorCreateNote` failures would pass it. In series 3
+  it refused no claim; a development replication on one Mac
+  ([mac-replication](docs/mac-replication.md)) also ran older gate code.
 - **A PASS is the official verifier's check, not literal text equality.** AndroidWorld compares
   note and SMS texts approximately (case-insensitive, similarity of at least 0.9); the file name
   must match exactly, and so must the phone number apart from dashes and spaces
   ([details](docs/evaluation.md#vocabulary)).
-- **Cost:** $0.44 for the 18 v1.0.0 episodes and $0.46 for the 24 of series 2, at list price.
+- **Cost:** $0.44 for the 18 v1.0.0 episodes, $0.46 for the 24 of series 2 and $0.50 for the 24
+  of series 3, at list price. With Anthropic's cache prices series 3 comes to about $0.34
+  ([usage-cache](results/series3/usage-cache.md)).
 
 Details: [results](docs/results.md), [failure analysis](docs/failure-analysis.md),
 [model card](docs/model-card.md).
@@ -98,10 +126,11 @@ Details: [results](docs/results.md), [failure analysis](docs/failure-analysis.md
 | You want | Go to |
 | --- | --- |
 | The results and what they mean | [docs/results.md](docs/results.md) |
-| Every episode: goal, video, every screen, every step | v1.0.0: [results/episodes](results/episodes/README.md) · series 2: [results/series2/episodes](results/series2/episodes/README.md) |
-| Videos and full-size screenshots | the [v1.0.0](https://github.com/felixapel/agentic-ai-group-project/releases/tag/v1.0.0) and [v1.1.0](https://github.com/felixapel/agentic-ai-group-project/releases/tag/v1.1.0) (series 2) releases, `SHA256SUMS` included |
-| Raw logs: traces and per-attempt results | [results/raw](results/raw) and [results/series2/raw](results/series2/raw), explained in [results/README.md](results/README.md) |
-| The course run log, one row per run | [results/run-log.md](results/run-log.md) · series 2: [final](results/series2/final/run-log.md), [confirmation](results/series2/confirmation/run-log.md) |
+| Every episode: goal, video, every screen, every step | v1.0.0: [results/episodes](results/episodes/README.md) · series 2: [results/series2/episodes](results/series2/episodes/README.md) · series 3: [results/series3/episodes](results/series3/episodes/README.md) |
+| Videos and full-size screenshots | the [v1.0.0](https://github.com/felixapel/agentic-ai-group-project/releases/tag/v1.0.0), [v1.1.0](https://github.com/felixapel/agentic-ai-group-project/releases/tag/v1.1.0) (series 2) and [v1.4.1](https://github.com/felixapel/agentic-ai-group-project/releases/tag/v1.4.1) (series 3) releases, `SHA256SUMS` included |
+| Raw logs: traces and per-attempt results | [results/raw](results/raw), [results/series2/raw](results/series2/raw) and [results/series3/raw](results/series3/raw), explained in [results/README.md](results/README.md) |
+| The course run log, one row per run | [results/run-log.md](results/run-log.md) · series 2: [final](results/series2/final/run-log.md), [confirmation](results/series2/confirmation/run-log.md) · series 3: [final](results/series3/final/run-log.md), [confirmation](results/series3/confirmation/run-log.md) |
+| Series 3: protocol frozen before the run, results, cache and gate figures | [results/series3/README.md](results/series3/README.md) |
 | Failure analysis and the before/after improvement | [docs/failure-analysis.md](docs/failure-analysis.md) |
 | Series 2 against series 3 on one Mac, with its failures (development, not a published series) | [docs/mac-replication.md](docs/mac-replication.md) |
 | Model, configuration, cost, latency | [docs/model-card.md](docs/model-card.md) |
@@ -130,7 +159,7 @@ Pick what you want to do. Everything except live runs works on Windows, macOS an
 | Use Docker instead of a local Python | Docker | 3 min | [C](#c-docker-any-os) |
 | Look at the recorded episodes | a browser | – | [episodes](results/episodes/README.md), [releases](https://github.com/felixapel/agentic-ai-group-project/releases) |
 | Run a live episode on the emulator | Linux x86-64 with KVM (hardware virtualization), 16 GB RAM, 15 GB disk, an Anthropic key | first setup, then ~1 min and ~$0.01 per `ContactsAddContact` episode (composite task: up to ~$0.07) | [D](#d-live-episode-linux-with-kvm) |
-| Reproduce the whole study | the same, at tag `v1.0.0` (series 2: `v1.1.0`); `main` refuses the frozen manifests | ~45 min, ~$0.45 for 18 episodes | [evaluation.md](docs/evaluation.md#protocol) |
+| Reproduce the whole study | the same, at tag `v1.0.0` (series 2: `v1.1.0`, series 3: `v1.4.0`); a `main` with other `src/` refuses a series' manifests | ~45 min, ~$0.45 for 18 episodes | [evaluation.md](docs/evaluation.md#protocol) |
 
 ### A. Run the tests (any OS)
 
@@ -241,9 +270,10 @@ src/gui_agent/
   dotenv.py        .env loader (real environment variables win)
   __main__.py      python -m gui_agent; also the entry point of each worker process
 tests/             stdlib unittest; no emulator and no network
-scripts/           live-host setup; episode pages, usage table and release assets
+scripts/           live-host setup; episode pages, usage and cache tables (usage_breakdown.py),
+                   per-episode trajectory dumps (trajectory.py), release assets
 requirements/      exact package sets: live-linux.txt (live host), docker.txt (image)
-data/              the frozen final inputs and their SHA-256
+data/              the frozen inputs of each series (final, series 2, series 3) and their SHA-256
 results/           report tables, episode pages, raw traces (videos: release)
 docs/              results, failure analysis, model card, evaluation, architecture,
                    setup, providers, presentation, slides
@@ -252,8 +282,11 @@ docs/              results, failure analysis, model card, evaluation, architectu
 ## Team
 
 Five students: Felix Apel, Fiorella Medina, Emmanuel Gyabaah, Yihan Xue and Gary Onofre. Felix
-Apel built the agent, the harness and the runs. Fiorella Medina recorded the failure classes of
-the episodes that did not pass, after checking the videos (PR #40). The other roles are
+Apel built the agent, the harness and the runs. Emmanuel Gyabaah analysed how the agent keeps
+context and decides it is done (issue #41). He built the transcript, the progress list and the
+completion gate measured in series 3 (PR #49, merged with review fixes as #51) and the
+trajectory dump (PR #50, merged as #53), and ran the Mac replication. Fiorella Medina recorded
+the failure classes of the episodes that did not pass, after checking the videos (PR #40). The other roles are
 task walkthroughs, video review and failure annotation, failure analysis, slides and
 rehearsal (defined in [presentation.md](docs/presentation.md); people are assigned in the
 repository issues). See [CONTRIBUTING.md](CONTRIBUTING.md) for how we work.

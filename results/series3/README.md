@@ -1,7 +1,9 @@
 # Series 3 on the reference Linux host
 
-Status: **protocol frozen, not yet run.** This file was committed with the manifests before the
-first counted attempt; the results are added after the run, without changing the protocol below.
+Status: **run on 8–9 Oct 2026; 24 started, 24 evaluated, 24 PASS.** The sections "What is
+measured", "Frozen protocol", "Host" and "Smoke check" were committed with the manifests before
+the first counted attempt (commit `c7a8359`, tag `v1.4.0`) and are unchanged; the results follow
+below them.
 
 ## What is measured
 
@@ -59,6 +61,109 @@ step, the gate passed all 3 `evidence_state` claims and refused none, Anthropic 
 reads, and all recordings were collected. Two ordinary agent errors (a stale coordinate tap, an
 answer without evidence indices) cost one error slot each. Nothing was changed after it. These
 episodes are development data and never enter the series-3 tables.
+
+## Results
+
+Verifier PASS out of 3 per task and variant, from [final/summary.md](final/summary.md) and
+[confirmation/summary.md](confirmation/summary.md):
+
+| Part | Task | `baseline` | `evidence_state` |
+| --- | --- | --- | --- |
+| Final cases (seeds 201–203) | `ContactsAddContact` | 3/3 | 3/3 |
+| | `MarkorCreateNote` | 3/3 | 3/3 |
+| | `MarkorCreateNoteAndSms` | 3/3 | 3/3 |
+| Confirmation (seeds 301–303) | `MarkorCreateNoteAndSms` | 3/3 | 3/3 |
+
+**Against series 2, row by row** (same case, seed and variant; 24 rows): 23 outcomes are the same,
+and one changed. `MarkorCreateNote` 201 `evidence_state` declared done before saving in series 2
+(FAIL). In series 3 it tapped Save at step 7 and claimed done at step 8 (PASS). Series 2 had 23
+of 24, series 3 has 24 of 24.
+
+| | Series 2 (`v1.1.0`) | Series 3 (`v1.4.0`) |
+| --- | --- | --- |
+| PASS, all 24 | 23 | 24 |
+| `baseline` / `evidence_state` | 12 / 11 of 12 | 12 / 12 of 12 |
+| Composite task, median steps (`baseline` / `evidence_state`) | 15 / 15 | 14 / 13.5 |
+| Composite episodes that sent the SMS more than once | 0 | 0 |
+| Model requests | 273 | 263, all returned `claude-haiku-5-5` |
+| Cost, every input token at list price | $0.46 | $0.50 |
+| Cost with Anthropic's cache prices | $0.46 (no cache) | $0.34 |
+
+**The completion gate** checked all 12 `evidence_state` claims and passed them: none refused, none
+overridden. The gate refused no completion claim, so this run does not show what it adds. The
+improved episode above passed the gate, but so would its series-2 failure have (the gate checks
+shown values, not saved ones; [architecture](../../docs/architecture.md#policy-variants-policypy)).
+Its checklist cited the file name in two halves, the stem from the editor title and `.txt` from
+the new-file dialog, which is how the final review's stricter rule expects it.
+
+**Run facts.** Final batch 23:47–00:15 CEST (collection `0306b684…`), confirmation 00:17–00:31
+CEST (`e07c7619…`). 263 steps, 263 model requests. The foreground package was read on every
+step; the lookup never failed. 11 recorded agent errors, none of which ended an episode:
+
+- `baseline`: 4 `input_text` actions without an element index, and 2 coordinate taps refused as
+  stale.
+- `evidence_state`: 4 answers without evidence indices, and 1 action refused because the screen
+  changed.
+
+No lock was quarantined and no attempt was aborted.
+
+**Cost and caching** ([usage-cache.md](usage-cache.md), from the traces): 4.26M input tokens, of
+which 1.82M (43%) were cache reads and 0.27M cache writes, plus 0.15M output tokens. Series 3
+sends more input than series 2 (4.26M against 3.92M), because every request replays the
+transcript. With cache prices it costs about a quarter less than series 2 at list price ($0.34
+against $0.46). These are estimates from the recorded usage, not an invoice.
+
+### What this does and does not establish
+
+- **It does establish** that the merged code ran the 24 frozen cases on the reference host
+  without an infrastructure stop, with every outcome a verifier PASS and every request from the
+  pinned model.
+- **It does not establish** that the new code is better. Series 2 already passed 23 of 24, and one
+  changed outcome at one episode per cell is within run-to-run variation. Several changes reach
+  both variants at once (transcript, progress list, `complete` wording, caching), so no outcome
+  can be credited to one of them.
+- **It does not establish** that `evidence_state` beats `baseline`: 12 of 12 each.
+- **It does not establish** what the gate adds: it refused nothing.
+- **It does not establish** generalisation: both seed sets are known cases.
+- **It does not establish** anything about the Mac. Its replication used older code (`c694641`),
+  and its numbers stay separate ([mac-replication](../../docs/mac-replication.md)).
+- **Human review is pending.** The failure classes are empty because nothing failed. No video
+  has been watched in full yet; that remains a team task
+  ([CONTRIBUTING](../../CONTRIBUTING.md#reviewing-a-run-video)).
+
+## Start here
+
+| File | What it is |
+| --- | --- |
+| [final/](final/summary.md) | `gui-agent report` of the 18 final cases: [summary](final/summary.md), [run log](final/run-log.md), [annotations](final/annotations.csv), index |
+| [confirmation/](confirmation/summary.md) | The same for the 6 composite episodes on seeds 301–303 |
+| [episodes/](episodes/README.md) | One page per episode: goal, outcome, video, every screen the model saw, every step |
+| [usage.md](usage.md) | Model requests, tokens, list-price cost and request latency per task and variant |
+| [usage-cache.md](usage-cache.md) | Fresh input, cache writes and reads, both cost estimates, gate decisions |
+| [raw/](raw) | The collections' inputs, ledgers and results, and every counted attempt's `result.json` and `trace.jsonl` |
+
+Videos and full-size screenshots are assets of the
+[v1.4.1 release](https://github.com/felixapel/agentic-ai-group-project/releases/tag/v1.4.1):
+`series3-<phase>-<task>-<seed>-<variant>.webm` and `…-screens.zip`, with `SHA256SUMS`.
+
+## Regenerate these files
+
+With the run directories on the host that ran them (`runs/` is not in git):
+
+```bash
+gui-agent report runs/series3-final/0306b684c84144ccbd9214be4c15e260 --output-dir results/series3/final
+gui-agent report runs/series3-confirmation/e07c7619f8c04da19d46dbd2dc84085b \
+  --output-dir results/series3/confirmation
+python scripts/episode_pages.py \
+  --report results/series3/final/index.json results/series3/confirmation/index.json \
+  --runs runs/series3-final runs/series3-confirmation --out results/series3 --series series3 \
+  --intro results/series3/episodes-intro.md \
+  --release-url https://github.com/felixapel/agentic-ai-group-project/releases/download/v1.4.1 \
+  --price claude-haiku-5-5 0.10 0.50 --stage-release dist/
+```
+
+The reports can be checked offline from `raw/` (copy the set's `annotations.csv` into the output
+directory first, as in [results/README.md](../README.md)).
 
 ## Commands
 

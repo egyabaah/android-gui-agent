@@ -1,0 +1,12 @@
+{"attempt_id": "cc6f7bacba6d4f6fa6efa6b1bf2e19f6", "case_id": "confirmation-MarkorCreateNoteAndSms-301", "event": "started", "utc": "2026-10-08T22:17:19.647804+00:00", "variant": "baseline"}
+{"attempt_id": "cc6f7bacba6d4f6fa6efa6b1bf2e19f6", "event": "finished", "status": "evaluated", "utc": "2026-10-08T22:19:14.400532+00:00", "verifier_score": 1.0}
+{"attempt_id": "0f00a3af3d244ca4948182c2297c97c9", "case_id": "confirmation-MarkorCreateNoteAndSms-301", "event": "started", "utc": "2026-10-08T22:19:14.403371+00:00", "variant": "evidence_state"}
+{"attempt_id": "0f00a3af3d244ca4948182c2297c97c9", "event": "finished", "status": "evaluated", "utc": "2026-10-08T22:22:02.501653+00:00", "verifier_score": 1.0}
+{"attempt_id": "045a39998f1c419b8f56bb3378022eb1", "case_id": "confirmation-MarkorCreateNoteAndSms-302", "event": "started", "utc": "2026-10-08T22:22:02.505094+00:00", "variant": "evidence_state"}
+{"attempt_id": "045a39998f1c419b8f56bb3378022eb1", "event": "finished", "status": "evaluated", "utc": "2026-10-08T22:24:31.271307+00:00", "verifier_score": 1.0}
+{"attempt_id": "0a5db8ec2b88447cb4b754fd78a5f8c7", "case_id": "confirmation-MarkorCreateNoteAndSms-302", "event": "started", "utc": "2026-10-08T22:24:31.274000+00:00", "variant": "baseline"}
+{"attempt_id": "0a5db8ec2b88447cb4b754fd78a5f8c7", "event": "finished", "status": "evaluated", "utc": "2026-10-08T22:26:31.553892+00:00", "verifier_score": 1.0}
+{"attempt_id": "09376bc33387492f98c39589db97af47", "case_id": "confirmation-MarkorCreateNoteAndSms-303", "event": "started", "utc": "2026-10-08T22:26:31.556479+00:00", "variant": "baseline"}
+{"attempt_id": "09376bc33387492f98c39589db97af47", "event": "finished", "status": "evaluated", "utc": "2026-10-08T22:28:28.608748+00:00", "verifier_score": 1.0}
+{"attempt_id": "cf7daeac75d84f6eb908d56a7e2a8e19", "case_id": "confirmation-MarkorCreateNoteAndSms-303", "event": "started", "utc": "2026-10-08T22:28:28.611326+00:00", "variant": "evidence_state"}
+{"attempt_id": "cf7daeac75d84f6eb908d56a7e2a8e19", "event": "finished", "status": "evaluated", "utc": "2026-10-08T22:31:26.250775+00:00", "verifier_score": 1.0}

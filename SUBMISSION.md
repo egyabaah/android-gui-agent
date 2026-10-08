@@ -7,6 +7,11 @@ TUM Agentic AI block course, group project, presented on 9 October 2026.
 **Submitted state:** tag `v1.3.1` of the project repository. The published results were
 produced at tags `v1.0.0` and `v1.1.0` and have not changed since.
 
+> **Later than this upload.** Series 3 (the merged agent memory and completion gate, tag
+> `v1.4.0`, results in `results/series3/`) ran on the night of 8–9 October 2026, after this
+> package was prepared. It is not in the `v1.3.1` files listed below; only a newer upload
+> would contain it.
+
 **Agent:** one `GuiAgent.step()` per screen; it reads the screen and the task, chooses one action,
 and says when it is done. Model: Claude Haiku 5.5 (`claude-haiku-5-5`, effort `high`) through the
 Anthropic API. Benchmark: AndroidWorld at commit `2dfc5ca`, scored only by its own task checks.
