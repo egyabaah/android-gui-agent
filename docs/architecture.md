@@ -152,14 +152,28 @@ before it ran, opens none.
 **The completion gate** (`completion_gate_problems` in `agent.py`, on for `evidence_state` only)
 checks a `complete` claim in code before the episode may end. It refuses the claim while an issue
 is open, when the checklist is empty, or when an item's value is not verbatim in the goal or in
-the cited element of an observation recorded in this episode (each of text, description and
-hint is checked on its own). So "b98q_clever_catmd" on screen cannot stand in for
+the cited element of an observation recorded in this episode (its text and its description are
+each checked on their own; a hint never counts). So "b98q_clever_catmd" on screen cannot stand in for
 "b98q_clever_cat.md". The one exception is a phone-like value (digits, a leading `+`, spaces,
 dashes, brackets, at least 7 digits): apps format numbers for display, so its digits are
 compared within one number on screen. A dot, comma or colon ends a number, so `$345.67` never
 stands in for `34567`. The first live gated episode (8 Oct 2026, Mac development run) showed
 why: Contacts displays `+18570839347` as `+1 857-083-9347`, the gate refused a correct claim,
-and the agent gave up. A refusal is not an error: its reasons become the step's result, which the
+and the agent gave up.
+
+Every file name (a name, a dot, an extension) and every `+` phone number in the goal must also
+appear in some item's value (`goal_values`). In the first gated composite run the model listed
+the name without its extension, so the dot went unchecked; now that item is required. Markor
+never shows `name.ext` in one element (the new-file dialog has a name field and an extension
+field; the editor title shows the name alone), so a file name may also be two items: the name,
+and the extension with its dot, each checked against the element it cites. A dotless extension
+field still fails: it shows `md`, and its hint `.md` is placeholder text, which never counts as
+evidence. Evidence must also be current: if a later screen shows the same editable field (same
+Android view ID, unique on both screens) with other content, the citation is refused, so a
+dialog screen from before the extension was overwritten cannot vouch for it. The view IDs are
+kept in the trace (`element_ids`), never in what the model sees. Other requirements are still the model's choice.
+
+A refusal is not an error: its reasons become the step's result, which the
 model sees in the next history entry. After 2 refusals the next claim stands and is recorded as
 `completion_gate: "overridden"`. The result row keeps `completion_gate` and
 `completion_refusals` apart from the agent's claim and the verifier's score.

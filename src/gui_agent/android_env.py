@@ -72,8 +72,20 @@ class AndroidWorldEnvironment:
         self.last_pixels_sha256 = self._pixels_sha256(state.pixels)
         stream = io.BytesIO()
         image.save(stream, format="PNG")
+        # View IDs for the completion gate's stale-evidence check, kept beside the elements so the model's
+        # input does not change. AndroidWorld fills resource_name from the accessibility tree; resource_id
+        # only when it parses XML.
+        element_ids = [
+            getattr(e, "resource_name", None) or getattr(e, "resource_id", None) for e in state.ui_elements
+        ]
         return Observation(
-            elements, image.width, image.height, "AndroidWorld live test emulator", stream.getvalue(), "png"
+            elements,
+            image.width,
+            image.height,
+            "AndroidWorld live test emulator",
+            stream.getvalue(),
+            "png",
+            element_ids=element_ids,
         )
 
     def execute(self, action):

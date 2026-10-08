@@ -23,7 +23,9 @@ class Observation:
 
     `elements` are the dicts built by android_env.serialize_elements; the model names one by its list
     index. `image_bytes` is not part of as_dict(): it is saved with the trace and, when images are on,
-    sent to the model.
+    sent to the model. `element_ids` (one Android view ID or None per element) is not part of as_dict()
+    either: the trace keeps it for the completion gate, and the model never sees it, so its input is
+    the same as up to v1.1.0.
     """
 
     elements: list[dict]
@@ -32,6 +34,7 @@ class Observation:
     screen: str = ""
     image_bytes: bytes | None = None
     image_format: str = "png"
+    element_ids: list | None = None
 
     def as_dict(self):
         return {"elements": self.elements, "width": self.width, "height": self.height, "screen": self.screen}
@@ -82,7 +85,9 @@ def observation_text(observation):
     return "\n".join(lines)[:6000]
 
 
-ELEMENT_TEXT_FIELDS = ("text", "description", "hint")
+# What an element shows. Not its hint: a hint is placeholder text that stays the same whatever the field
+# holds (Markor's extension field has hint ".md" also when it holds "md").
+ELEMENT_TEXT_FIELDS = ("text", "description")
 # A value made only of a leading +, digits and phone punctuation (spaces, dashes, brackets), with at least
 # PHONE_MIN_DIGITS digits. Apps display such numbers formatted: Contacts shows "+18570839347" as
 # "+1 857-083-9347".
@@ -93,13 +98,36 @@ PHONE_MIN_DIGITS = 7
 NUMBER_RUN = re.compile(r"\+?\d[\d\s()\-]*\d|\d")
 
 
+# Values with a shape that can be found in a goal without knowing the task: a file name (name, dot, an
+# extension that starts with a letter, so "3.50", "e.g." and "Thursday.." are not file names) and a phone number
+# written with a leading +. The checklist must cover each one (completion_gate_problems).
+GOAL_FILE_NAME = re.compile(r"(?<![\w.-])[\w-]{2,}\.[A-Za-z][A-Za-z0-9]{0,4}(?![\w-])")
+GOAL_PHONE = re.compile(r"\+\d[\d\s()\-]{5,}\d")
+
+
+def goal_values(goal):
+    """File names and +phone numbers named in `goal`, in order, without duplicates.
+
+    Only these two shapes: arbitrary values such as a note's text cannot be cut out of a goal reliably.
+    The extension must start with a letter and the name must have 2+ characters, so "3.50", "e.g." and
+    "Thursday.." are skipped, while a name that ends a sentence ("named x1.md.") is still found.
+    Known limits: one-letter names ("a.md") and phone numbers without + are missed; bare domains
+    ("example.com") count as file names; "x.tar.gz" yields "x.tar".
+    """
+    found = [m.group() for m in GOAL_FILE_NAME.finditer(goal)] + [
+        m.group() for m in GOAL_PHONE.finditer(goal)
+    ]
+    found.sort(key=goal.index)
+    return list(dict.fromkeys(found))
+
+
 def _digits(text):
     """Only the digits of `text`: "+1 857-083-9347" -> "18570839347"."""
     return "".join(ch for ch in text if ch.isdigit())
 
 
 def element_shows(element, value):
-    """Whether one of the element's visible strings (text, description, hint) shows `value`.
+    """Whether one of the element's visible strings (text, description; never the hint) shows `value`.
 
     Each field is checked on its own, so a value cannot match across the boundary of two fields. The match
     is verbatim, except for a phone-like value (PHONE_LIKE, at least PHONE_MIN_DIGITS digits): its digits
@@ -194,6 +222,42 @@ def harness_status(trace):
     return {"progress": progress, "open_issues": list(issues.values())}
 
 
+def _unique_field(record, field_id):
+    """The element with view ID `field_id` on this record's screen, if exactly one element has it."""
+    ids = record.get("element_ids") or []
+    if not field_id or ids.count(field_id) != 1:
+        return None
+    elements = (record.get("observation") or {}).get("elements") or []
+    position = ids.index(field_id)
+    return elements[position] if position < len(elements) else None
+
+
+def _later_change(trace, step, index, value):
+    """Why the cited element's value is stale, or None.
+
+    Followed: an editable field whose view ID (the trace's element_ids) is unique on the cited screen.
+    If the last later screen with that field, again unique there, no longer shows `value`, the citation
+    is stale, as an extension field that held ".md" before the agent typed "md" over it. List rows (one
+    ID shared by many elements, such as SMS bubbles) and read-only text are not followed.
+    """
+    cited = next((record for record in trace if record.get("step") == step), None)
+    ids = (cited or {}).get("element_ids") or []
+    if index >= len(ids) or not (cited["observation"]["elements"][index].get("editable")):
+        return None
+    if _unique_field(cited, ids[index]) is None:
+        return None
+    later = None
+    for record in trace:
+        if (record.get("step") or 0) > step:
+            field = _unique_field(record, ids[index])
+            if field is not None:
+                later = (record["step"], field)
+    if later is None or element_shows(later[1], value):
+        return None
+    shown = " | ".join(str(later[1].get(key) or "") for key in ELEMENT_TEXT_FIELDS)
+    return f"but the same field shows {shown[:80]!r} at later step {later[0]}; cite the current value."
+
+
 def completion_gate_problems(goal, checklist, trace, open_issues):
     """Why a `complete` claim cannot be accepted yet; an empty list means the claim passes the gate.
 
@@ -203,9 +267,16 @@ def completion_gate_problems(goal, checklist, trace, open_issues):
     it (element_shows: verbatim, or for a phone number its digits in one number run), so
     "b98q_clever_catmd" on screen cannot stand in for "b98q_clever_cat.md". The goal is
     the text the agent is given anyway; task parameters and verifier state are never read.
-    Known limits: the model chooses the requirements, so an item it leaves out is not checked, and an
-    item with `required_value: null` (a fact without a value, e.g. "SMS sent") is checked only for a
-    valid citation. The gate makes a false claim harder and visible in the trace; it is not a verifier.
+    Every file name and +phone number in the goal (goal_values) must also be part of some item's
+    required_value, so the model cannot leave out the value most likely to be wrong, such as a file
+    name without its extension (seen live on 8 Oct 2026). A file name may instead be two items, its
+    name and its extension with the dot, since Markor shows them in separate elements. Evidence must be
+    current: a cited editable field (by view ID) that a later screen shows with other content is
+    refused (_later_change).
+    Known limits: other requirements are chosen by the model, so one it leaves out is not checked, and
+    an item with `required_value: null` (a fact without a value, e.g. "SMS sent") is checked only for a
+    valid citation. A goal that names a file only to read it would still demand it in the checklist.
+    The gate makes a false claim harder and visible in the trace; it is not a verifier.
     """
     problems = [
         f"The issue from step {issue['step']} is still open: expected {issue['expected']!r}, observed "
@@ -236,6 +307,24 @@ def completion_gate_problems(goal, checklist, trace, open_issues):
             problems.append(
                 f"{item['requirement']}: step {step} element {index} shows {shown[:120]!r}, which does not "
                 f"contain {value!r}."
+            )
+        else:
+            stale = _later_change(trace, step, index, value)
+            if stale:
+                problems.append(
+                    f"{item['requirement']}: step {step} element {index} showed {value!r}, {stale}"
+                )
+    listed = [item.get("required_value") or "" for item in checklist]
+    # A file name may be two items, its name and its extension with the dot: Markor never shows name.ext
+    # in one element. Each item is checked against its own element above, so they may cite different steps.
+    for value in goal_values(goal):
+        stem, dot, extension = value.rpartition(".")
+        split = bool(dot) and {stem, dot + extension} <= set(listed)
+        if not split and not any(value in required for required in listed):
+            problems.append(
+                f"The goal names {value!r}, but no completion_checklist item has it in its required_value. "
+                "Add an item with it and the element that shows it; a file name may also be two items, its "
+                "name and its extension with the dot."
             )
     return problems
 
@@ -403,6 +492,8 @@ class GuiAgent:
         try:
             observation = self.env.observe()
             record["observation"] = observation.as_dict()
+            if observation.element_ids is not None:
+                record["element_ids"] = observation.element_ids
             record["observation_id"] = observation_id(observation)
             record["observation_text"] = observation_text(observation)
             if observation.image_bytes:

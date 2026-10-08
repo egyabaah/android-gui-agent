@@ -192,7 +192,9 @@ class GateProblemTests(unittest.TestCase):
 
     def test_a_value_cannot_match_across_two_fields(self):
         self.trace[1]["observation"]["elements"] = [{"text": "Create a", "description": "note named"}]
-        (problem,) = self.check([item("Phrase", "a note", 2, 0)])
+        (problem,) = completion_gate_problems(
+            "Write a note here.", [item("Phrase", "a note", 2, 0)], self.trace, []
+        )
         self.assertIn("does not contain", problem)
 
     def test_a_phone_number_matches_its_formatted_display(self):
@@ -222,10 +224,118 @@ class GateProblemTests(unittest.TestCase):
         self.assertIn("b98q_clever_catmd", problem)
 
     def test_refuses_while_an_issue_is_open(self):
-        checklist = [item("Text", "Hello", 1, 1)]
+        checklist = [item("Text", "Hello", 1, 1), item("File name", "b98q_clever_cat.md", 2, 0)]
         issue = {"step": 1, "expected": "File created", "observed": "wrong name"}
         (problem,) = self.check(checklist, [issue])
         self.assertIn("issue from step 1", problem)
+
+
+COMPOSITE_GOAL = (
+    "Create a new note in Markor named fine_monkey_edited.md with the following text: Better late than never.."
+    " Share the entire content of the note with the phone number +13934735714 via SMS using Simple SMS Messenger"
+)
+
+
+class GoalValueTests(unittest.TestCase):
+    def test_file_names_and_phone_numbers_are_taken_from_the_goal(self):
+        from gui_agent.agent import goal_values
+
+        self.assertEqual(goal_values(COMPOSITE_GOAL), ["fine_monkey_edited.md", "+13934735714"])
+        self.assertEqual(
+            goal_values("Create a new contact for Emilia Wang. Their number is +18570839347."),
+            ["+18570839347"],
+        )
+
+    def test_sentences_numbers_and_dates_are_not_values(self):
+        from gui_agent.agent import goal_values
+
+        text = (
+            "Your dentist appointment is scheduled for 2 PM on Thursday.. Pay 3.50 by 2026-10-08, e.g. today."
+        )
+        self.assertEqual(goal_values(text), [])
+
+    def test_a_goal_value_missing_from_the_checklist_is_refused(self):
+        trace = [
+            {
+                "step": 5,
+                "observation": {"elements": [{"text": "fine_monkey_edited"}, {"text": "+1 393-473-5714"}]},
+            }
+        ]
+        checklist = [item("Name", "fine_monkey_edited", 5, 0), item("Phone", "+13934735714", 5, 1)]
+        (problem,) = completion_gate_problems(COMPOSITE_GOAL, checklist, trace, [])
+        self.assertIn("'fine_monkey_edited.md'", problem)
+        self.assertIn("names", problem)
+
+    def test_a_file_name_may_be_covered_by_its_name_and_its_extension(self):
+        # Markor's new-file dialog shows them in two fields (seen in every recorded run).
+        goal = "Create a new note in Markor named fine_monkey_edited.md with the following text: Hi."
+        dialog = [
+            {"text": "fine_monkey_edited"},
+            {"text": ".md", "hint": ".md"},
+            {"text": "md", "hint": ".md"},
+        ]
+        trace = [
+            {"step": 4, "observation": {"elements": dialog}},
+            {"step": 5, "observation": {"elements": dialog}},
+        ]
+        both = [item("Name", "fine_monkey_edited", 4, 0), item("Extension", ".md", 4, 1)]
+        self.assertEqual(completion_gate_problems(goal, both, trace, []), [])
+        # They may cite different steps, as a real run did (editor title at one step, dialog at another).
+        apart = [item("Name", "fine_monkey_edited", 5, 0), item("Extension", ".md", 4, 1)]
+        self.assertEqual(completion_gate_problems(goal, apart, trace, []), [])
+        # The name alone does not cover the file name.
+        alone = [item("Name", "fine_monkey_edited", 4, 0)]
+        self.assertIn("names 'fine_monkey_edited.md'", completion_gate_problems(goal, alone, trace, [])[0])
+        # The dotless extension of v1.0.0 is still refused: the field shows "md", not ".md".
+        dotless = [item("Name", "fine_monkey_edited", 4, 0), item("Extension", ".md", 4, 2)]
+        self.assertIn("does not contain '.md'", completion_gate_problems(goal, dotless, trace, [])[0])
+
+    def test_a_hint_is_never_evidence(self):
+        # Markor's extension field always has hint ".md", whatever it holds: v1.0.0's dotless "md" had it too.
+        goal = "Create a new note in Markor named fine_monkey_edited.md with the following text: Hi."
+        dialog = [{"text": "fine_monkey_edited"}, {"text": "md", "hint": ".md"}]
+        trace = [{"step": 4, "observation": {"elements": dialog}}]
+        checklist = [item("Name", "fine_monkey_edited", 4, 0), item("Extension", ".md", 4, 1)]
+        self.assertIn("does not contain '.md'", completion_gate_problems(goal, checklist, trace, [])[0])
+
+    def test_an_overwritten_field_is_stale_evidence(self):
+        goal = "Create a new note in Markor named fine_monkey_edited.md with the following text: Hi."
+        ids = ["markor:id/name", "markor:id/ext"]
+        before = [{"text": "fine_monkey_edited", "editable": True}, {"text": ".md", "editable": True}]
+        after = [{"text": "fine_monkey_edited", "editable": True}, {"text": "md", "editable": True}]
+        trace = [
+            {"step": 3, "observation": {"elements": before}, "element_ids": ids},
+            {"step": 4, "observation": {"elements": after}, "element_ids": ids},
+        ]
+        checklist = [item("Name", "fine_monkey_edited", 4, 0), item("Extension", ".md", 3, 1)]
+        (problem,) = completion_gate_problems(goal, checklist, trace, [])
+        self.assertIn("later step 4", problem)
+        trace[1]["observation"]["elements"] = before  # unchanged later: still current
+        self.assertEqual(completion_gate_problems(goal, checklist, trace, []), [])
+
+    def test_only_unique_editable_fields_are_followed(self):
+        goal = "Share it with the phone number +13934735714 via SMS"
+        bubble = {"text": "+13934735714 Hello", "editable": False}
+        trace = [
+            {"step": 5, "observation": {"elements": [bubble]}, "element_ids": ["sms:id/row"]},
+            # A later screen: two rows share the id, and neither is the cited text. Not followed.
+            {
+                "step": 6,
+                "observation": {"elements": [{"text": "x"}, {"text": "y"}]},
+                "element_ids": ["sms:id/row"] * 2,
+            },
+        ]
+        self.assertEqual(completion_gate_problems(goal, [item("Phone", "+13934735714", 5, 0)], trace, []), [])
+        # Not editable, so a single later row with other text is not followed either.
+        trace[1] = {"step": 6, "observation": {"elements": [{"text": "x"}]}, "element_ids": ["sms:id/row"]}
+        self.assertEqual(completion_gate_problems(goal, [item("Phone", "+13934735714", 5, 0)], trace, []), [])
+
+    def test_a_goal_value_inside_a_longer_required_value_counts(self):
+        goal = "Create a note named a1.md with the text: call +15551234567 now."
+        shown = [{"text": "a1.md"}, {"text": "call +15551234567 now"}]
+        trace = [{"step": 1, "observation": {"elements": shown}}]
+        checklist = [item("Name", "a1.md", 1, 0), item("Text", "call +15551234567 now", 1, 1)]
+        self.assertEqual(completion_gate_problems(goal, checklist, trace, []), [])
 
 
 class GateEpisodeTests(unittest.TestCase):

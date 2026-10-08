@@ -411,6 +411,33 @@ def element(text):
 
 
 class AdapterTests(unittest.TestCase):
+    def test_field_ids_are_recorded_beside_the_observation_not_shown_to_the_model(self):
+        class Image:
+            width, height = 100, 100
+
+            def convert(self, mode):
+                return self
+
+            def save(self, stream, format):
+                stream.write(b"image")
+
+        named = element("Save")
+        named.resource_name, named.resource_id = "net.gsantner.markor:id/ext", None
+        unnamed = element("Back")
+        unnamed.resource_name, unnamed.resource_id = None, None
+        pixels = types.SimpleNamespace(tobytes=lambda: b"px", shape=(100, 100, 3))
+        native = types.SimpleNamespace(
+            get_state=lambda **kwargs: types.SimpleNamespace(ui_elements=[named, unnamed], pixels=pixels)
+        )
+        pil, pil_image = types.ModuleType("PIL"), types.ModuleType("PIL.Image")
+        pil_image.fromarray = lambda pixels: Image()
+        pil.Image = pil_image
+        with patch.dict(sys.modules, {"PIL": pil, "PIL.Image": pil_image}):
+            observation = AndroidWorldEnvironment(native, None).observe()
+        self.assertEqual(observation.element_ids, ["net.gsantner.markor:id/ext", None])
+        self.assertNotIn("element_ids", observation.as_dict())
+        self.assertNotIn("net.gsantner.markor:id/ext", json.dumps(observation.as_dict()))
+
     def test_coordinate_click_rejects_changed_pixels_or_dimensions(self):
         class Pixels:
             def __init__(self, data, shape=(100, 100, 3)):

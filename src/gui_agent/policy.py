@@ -65,8 +65,13 @@ element indices that show the fix and a short evidence text; otherwise leave the
 The harness refuses complete while an issue is open. With complete, fill
 completion_checklist with one item per requirement of the goal: the requirement, the
 exact value the goal names for it (or null), and the step and element index of an
-observation in this episode that shows it. The harness checks that the value appears
-verbatim in the goal and in that element. A refusal is returned as the step's result.
+observation in this episode that shows it. Every file name and phone number in the goal
+must be the exact value of some item. A file name may instead be two items: its name, and
+its extension with the dot (as a new-file dialog shows them). Cite screens that show the
+outcome, such as a saved file or a sent message, not a field typed into before it was
+submitted: a field that later shows other content is refused. The harness checks
+that the value appears verbatim in the goal and in that element. A refusal is returned as
+the step's result.
 Leave completion_checklist empty for any other action."""
 
 
