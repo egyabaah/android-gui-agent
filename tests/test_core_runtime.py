@@ -90,9 +90,13 @@ class RuntimeTests(unittest.TestCase):
                 kind = variant
 
                 def complete(self, messages, schema, image, metadata):
-                    context = json.loads(messages[1]["content"])
-                    if context["recent_actions"]:
-                        seen[self.kind] = context["recent_actions"]
+                    context = json.loads(messages[-1]["content"])
+                    if len(messages) > 2:
+                        # The observed side of the transcript: replayed user turns and the current context
+                        # (previous_evidence aside, which only evidence_state fills). Answers differ by design.
+                        replayed = [m["content"] for m in messages[1:-1] if m["role"] == "user"]
+                        current = {key: value for key, value in context.items() if key != "previous_evidence"}
+                        seen[self.kind] = (replayed, current)
                     action = {key: None for key in schema["properties"]}
                     action["action_type"] = "wait"
                     if self.kind == "evidence_state":
@@ -121,7 +125,7 @@ class RuntimeTests(unittest.TestCase):
                 self.assertEqual(result["errors"], 0)
                 self.assertEqual(result["ui_actions"], 2)
         self.assertEqual(seen["baseline"], seen["evidence_state"])
-        self.assertIn("first", seen["baseline"][0]["observation_text"])
+        self.assertIn("first", json.loads(seen["baseline"][0][0])["observation_text"])
 
     def test_history_retains_bounded_prior_observation_and_identity(self):
         for variant in ("baseline", "evidence_state"):
@@ -138,7 +142,10 @@ class RuntimeTests(unittest.TestCase):
                 previous = policy.history[1][0]
                 self.assertIn("first", previous["observation_text"])
                 self.assertEqual(len(previous["observation_id"]), 64)
-                self.assertEqual(previous["action"]["action_type"], "input_text")
+                # The model's own answer is replayed in place of the parsed action (None for this fixture).
+                self.assertIn("answer", previous)
+                self.assertNotIn("action", previous)
+                self.assertEqual(previous["result"]["submitted_to_environment"], True)
                 self.assertNotIn("screenshot", previous)
 
     def test_provider_error_retains_response_metadata_and_physical_count(self):

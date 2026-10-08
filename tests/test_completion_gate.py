@@ -19,6 +19,7 @@ from gui_agent.agent import (
     evaluate_episode,
     harness_status,
     observation_id,
+    transcript_history,
 )
 from gui_agent.policy import ModelPolicy, action_schema, normalize_action
 
@@ -66,11 +67,12 @@ class ScriptedBackend:
     name, model = "fixture", "fixture-model"
 
     def __init__(self, replies):
-        self.replies, self.contexts = list(replies), []
+        self.replies, self.contexts, self.requests = list(replies), [], []
 
     def complete(self, messages, schema, image, metadata):
-        context = json.loads(messages[1]["content"])
+        context = json.loads(messages[-1]["content"])
         self.contexts.append(context)
+        self.requests.append(messages)
         action = {key: None for key in schema["properties"]}
         action.update(self.replies.pop(0)(context))
         metadata["request_count"] = 1
@@ -78,8 +80,8 @@ class ScriptedBackend:
         return json.dumps(action)
 
 
-def run(replies, texts, *, variant="evidence_state", gate=True, max_steps=10):
-    backend = ScriptedBackend(replies)
+def run(replies, texts, *, variant="evidence_state", gate=True, max_steps=10, backend=None):
+    backend = backend or ScriptedBackend(replies)
     with tempfile.TemporaryDirectory(dir=TEST_TMP) as tmp:
         agent = GuiAgent(
             Screens(texts),
@@ -217,7 +219,7 @@ class GateEpisodeTests(unittest.TestCase):
         self.assertEqual(result["completion_gate"], "passed")
         self.assertEqual(result["errors"], 0)
         self.assertEqual(trace[0]["status"], "completion_refused")
-        refusal = contexts[1]["recent_actions"][-1]["result"]
+        refusal = contexts[1]["previous_action_result"]
         self.assertTrue(refusal["completion_refused"])
         self.assertIn("does not contain", refusal["reasons"][0])
 
@@ -285,7 +287,7 @@ class GateEpisodeTests(unittest.TestCase):
 
 
 class StatusInContextTests(unittest.TestCase):
-    def test_progress_notes_reach_later_steps_beyond_the_history_window(self):
+    def test_progress_notes_reach_every_later_step(self):
         def step(context):
             note = "SMS sent" if context["step"] == 1 else None
             # Alternate, so the no-progress guard (same screen, same action) does not end the episode.
@@ -296,15 +298,59 @@ class StatusInContextTests(unittest.TestCase):
         _, contexts, _ = run(replies, ["x"], variant="baseline", gate=False, max_steps=15)
         last = contexts[-1]
         self.assertEqual(last["step"], 15)
-        self.assertEqual(len(last["recent_actions"]), 12)
         self.assertEqual(last["harness_status"]["progress"], [{"step": 1, "note": "SMS sent"}])
         self.assertEqual(last["harness_status"]["open_issues"], [])
         self.assertEqual(list(last)[-1], "harness_status")
 
-    def test_history_entries_carry_their_step(self):
-        replies = [lambda context: {"action_type": "wait"}] * 3
-        _, contexts, _ = run(replies, ["x"], variant="baseline", gate=False, max_steps=3)
-        self.assertEqual([entry["step"] for entry in contexts[2]["recent_actions"]], [1, 2])
+    def test_earlier_steps_are_replayed_with_the_answers_unchanged(self):
+        backend = ScriptedBackend([lambda context: {"action_type": "wait"}] * 3)
+        run(None, ["x"], variant="baseline", gate=False, max_steps=3, backend=backend)
+        third = backend.requests[2]
+        self.assertEqual(
+            [m["role"] for m in third], ["system", "user", "assistant", "user", "assistant", "user"]
+        )
+        self.assertEqual([json.loads(third[i]["content"])["step"] for i in (1, 3, 5)], [1, 2, 3])
+        # Earlier turns are the same bytes in every later request: a stable prefix providers can cache.
+        self.assertEqual(backend.requests[1][:3], third[:3])
+        self.assertEqual(json.loads(third[2]["content"])["action_type"], "wait")
+
+
+class TranscriptHistoryTests(unittest.TestCase):
+    def test_oldest_steps_are_dropped_a_chunk_at_a_time_past_the_budget(self):
+        trace = [{"step": n, "observation_text": "x" * 100} for n in range(1, 26)]
+        self.assertEqual(len(transcript_history(trace, budget=10_000, chunk=10)), 25)
+        kept = transcript_history(trace, budget=4_000, chunk=10)  # 25 entries of ~200 chars
+        self.assertEqual([entry["step"] for entry in kept], list(range(11, 26)))
+
+    def test_the_newest_chunk_is_never_dropped(self):
+        trace = [{"step": n, "observation_text": "x" * 1000} for n in range(1, 6)]
+        self.assertEqual(len(transcript_history(trace, budget=10, chunk=10)), 5)
+
+    def test_a_late_start_names_the_dropped_steps(self):
+        from gui_agent.policy import transcript_messages
+
+        history = [
+            {"step": 11, "observation_id": "a", "observation_text": "t", "answer": "{}", "result": None}
+        ]
+        first = json.loads(transcript_messages("system", "Goal", history, "{}")[1]["content"])
+        self.assertTrue(first["omitted_steps"].startswith("1-10"))
+        self.assertEqual(first["goal"], "Goal")
+
+    def test_a_step_without_a_reply_joins_the_next_user_turn(self):
+        from gui_agent.policy import transcript_messages
+
+        history = [
+            {
+                "step": 1,
+                "observation_id": "a",
+                "observation_text": "t",
+                "answer": None,
+                "result": {"error": "x"},
+            },
+        ]
+        messages = transcript_messages("system", "Goal", history, '{"current": true}')
+        self.assertEqual([m["role"] for m in messages], ["system", "user"])
+        self.assertIn('{"current": true}', messages[1]["content"])
 
     def test_evidence_state_sees_its_open_issues(self):
         def first(context):

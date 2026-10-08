@@ -180,3 +180,39 @@ def extract_json_object(text):
     """Return the outermost {...} span of a reply (drops prose and ``` fences); unchanged if none."""
     start, end = text.find("{"), text.rfind("}")
     return text[start : end + 1] if 0 <= start < end else text
+
+
+def conversation(messages):
+    """Split the contract's messages into the system text and the turns after it, as (role, text) pairs.
+
+    The turns alternate user and assistant and end with the current user turn, which is the one a
+    transport attaches the screenshot to.
+    """
+    if not messages or messages[0].get("role") != "system":
+        raise ValueError("Messages must start with the system message.")
+    turns = [(message["role"], message["content"]) for message in messages[1:]]
+    if not turns or turns[-1][0] != "user" or any(role not in {"user", "assistant"} for role, _ in turns):
+        raise ValueError(
+            "Messages after the system message must be user and assistant turns ending with user."
+        )
+    return messages[0]["content"], turns
+
+
+def cached_input_tokens(usage):
+    """Prompt tokens the provider served from its cache, under one name for every transport, or None.
+
+    Anthropic: cache_read_input_tokens. OpenAI Responses: input_tokens_details.cached_tokens. OpenAI-style
+    chat (OpenAI, OpenRouter, Gemini, vLLM): prompt_tokens_details.cached_tokens. DeepSeek:
+    prompt_cache_hit_tokens. None when the reply names none of them, which is not the same as 0.
+    """
+    if not isinstance(usage, dict):
+        return None
+    for details, key in (
+        (usage, "cache_read_input_tokens"),
+        (usage.get("input_tokens_details"), "cached_tokens"),
+        (usage.get("prompt_tokens_details"), "cached_tokens"),
+        (usage, "prompt_cache_hit_tokens"),
+    ):
+        if isinstance(details, dict) and type(details.get(key)) is int:
+            return details[key]
+    return None

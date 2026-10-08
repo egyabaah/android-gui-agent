@@ -9,6 +9,8 @@ from .http import (
     _endpoint,
     _post_json,
     _safe_raw,
+    cached_input_tokens,
+    conversation,
     extract_json_object,
     schema_instruction,
 )
@@ -61,15 +63,19 @@ class OpenAIChat:
                 f"Provider API key is not configured: set {self.api_key_env} (in .env or the environment).",
                 metadata,
             )
-        user_content = [{"type": "text", "text": messages[1]["content"]}]
+        system_text, turns = conversation(messages)
+        if self.structured_mode != "json_schema":
+            system_text += schema_instruction(schema)
+        chat = [{"role": "system", "content": system_text}] + [{"role": r, "content": t} for r, t in turns]
+        # The screenshot goes on the current (last) user turn only; earlier turns stay plain text, so the
+        # prompt up to the current turn is the same on every request and the provider can cache it.
+        user_content = [{"type": "text", "text": turns[-1][1]}]
         if image_data_url:
             user_content.append({"type": "image_url", "image_url": {"url": image_data_url}})
-        system = dict(messages[0])  # a copy, so the schema text never reaches the caller's message
-        if self.structured_mode != "json_schema":
-            system["content"] += schema_instruction(schema)
+        chat[-1] = {"role": "user", "content": user_content}
         body = {
             "model": self.model,
-            "messages": [system, {"role": "user", "content": user_content}],
+            "messages": chat,
             "stream": False,
             # Chat Completions names the output cap max_tokens (OpenAI Responses: max_output_tokens).
             "max_tokens": self.max_output_tokens,
@@ -91,6 +97,7 @@ class OpenAIChat:
             response_id=_safe_raw(data.get("id"), key),
             actual_model=_safe_raw(data.get("model"), key),
             usage=_safe_raw(data.get("usage"), key),
+            cached_input_tokens=cached_input_tokens(data.get("usage")),
         )
         choices = data.get("choices")
         choice = choices[0] if isinstance(choices, list) and choices and isinstance(choices[0], dict) else {}
@@ -106,4 +113,6 @@ class OpenAIChat:
             raise ProviderResponseError("Provider response was incomplete or failed.", metadata)
         if not isinstance(raw, str) or not raw:
             raise ProviderResponseError("Provider response contained no action text.", metadata)
-        return raw if self.structured_mode == "json_schema" else extract_json_object(raw)
+        answer = raw if self.structured_mode == "json_schema" else extract_json_object(raw)
+        metadata["answer_text"] = _safe_raw(answer, key)
+        return answer

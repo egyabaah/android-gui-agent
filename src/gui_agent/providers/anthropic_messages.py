@@ -16,10 +16,16 @@ from .http import (
     ProviderResponseError,
     _endpoint,
     _safe_raw,
+    cached_input_tokens,
+    conversation,
     extract_json_object,
     failure_message,
     schema_instruction,
 )
+
+# Anthropic caches only where a request marks it. ephemeral is the 5-minute cache: a step takes seconds,
+# so every request refreshes it, and a 1-hour entry would cost twice as much to write.
+CACHE_MARK = {"type": "ephemeral"}
 
 
 def _make_client(api_key, base_url, timeout):
@@ -65,6 +71,7 @@ class AnthropicMessages:
         reasoning_effort=None,
         max_output_tokens=8192,
         temperature=None,
+        prompt_cache=False,
     ):
         if structured_mode not in {"json_schema", "tool", "prompt"}:
             raise ValueError(f"Anthropic Messages cannot use structured mode {structured_mode!r}.")
@@ -76,6 +83,8 @@ class AnthropicMessages:
             max_output_tokens,
             temperature,
         )
+        # Cache markers only where the preset says the endpoint takes them (api.anthropic.com).
+        self.prompt_cache = prompt_cache
         # Built on the first request and reused; _client_key is the key it was built with.
         self._client = self._client_key = None
 
@@ -89,21 +98,32 @@ class AnthropicMessages:
         }
 
     def request(self, messages, schema, image_data_url):
-        """The keyword arguments for one ``messages.create`` call."""
-        content = [{"type": "text", "text": messages[1]["content"]}]
+        """The keyword arguments for one ``messages.create`` call.
+
+        Earlier turns are replayed as plain text blocks (thinking blocks never are). With prompt_cache,
+        two cache marks: the system prompt, and the last assistant turn, which ends the part of the
+        transcript that every later request repeats byte for byte. The current turn, with the
+        screenshot, comes after the last mark, so it is never written to the cache.
+        """
+        system, turns = conversation(messages)
+        chat = [{"role": role, "content": [{"type": "text", "text": text}]} for role, text in turns]
         if image_data_url:
             header, _, data = image_data_url.partition(",")
             media_type = header.removeprefix("data:").removesuffix(";base64")
             # Anthropic recommends placing images before the text that refers to them.
-            content.insert(
+            chat[-1]["content"].insert(
                 0, {"type": "image", "source": {"type": "base64", "media_type": media_type, "data": data}}
             )
+        if self.prompt_cache:
+            last_answer = next((turn for turn in reversed(chat) if turn["role"] == "assistant"), None)
+            if last_answer is not None:
+                last_answer["content"][-1]["cache_control"] = dict(CACHE_MARK)
         body = {
             "model": self.model,
             # This API names the output cap max_tokens (OpenAI Responses: max_output_tokens).
             "max_tokens": self.max_output_tokens,
-            "system": messages[0]["content"],
-            "messages": [{"role": "user", "content": content}],
+            "system": system,
+            "messages": chat,
         }
         output_config = {}
         if self.structured_mode == "json_schema":
@@ -126,6 +146,9 @@ class AnthropicMessages:
         # Sent only when asked for: Claude Haiku 5.5 rejects a temperature (docs/providers.md).
         if self.temperature is not None:
             body["temperature"] = self.temperature
+        if self.prompt_cache:
+            # Last, after the schema text joins the system prompt in prompt mode.
+            body["system"] = [{"type": "text", "text": body["system"], "cache_control": dict(CACHE_MARK)}]
         return body
 
     def complete(self, messages, schema, image_data_url, metadata):
@@ -189,6 +212,7 @@ class AnthropicMessages:
             usage=_safe_raw(_dump(getattr(response, "usage", None)), key),
             stop_reason=_safe_raw(stop_reason, key),
         )
+        metadata["cached_input_tokens"] = cached_input_tokens(metadata["usage"])
         blocks = list(getattr(response, "content", None) or [])
         if self.structured_mode == "tool":
             # tool_choice forces the action tool, so the first tool_use block holds the action as its input.
@@ -207,4 +231,6 @@ class AnthropicMessages:
             raise ProviderResponseError("Provider response was incomplete or failed.", metadata)
         if not raw:
             raise ProviderResponseError("Provider response contained no action text.", metadata)
-        return extract_json_object(raw) if self.structured_mode == "prompt" else raw
+        answer = extract_json_object(raw) if self.structured_mode == "prompt" else raw
+        metadata["answer_text"] = _safe_raw(answer, key)
+        return answer

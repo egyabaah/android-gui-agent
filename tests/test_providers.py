@@ -187,7 +187,7 @@ class ProviderTests(unittest.TestCase):
 
         def respond(request, timeout):
             sent = json.loads(request.data)
-            context = json.loads(sent["input"][0]["content"][0]["text"])
+            context = json.loads(sent["input"][-1]["content"][0]["text"])
             captures.append(context)
             first = len(captures) == 1
             evidence = evidence_for(
@@ -215,6 +215,8 @@ class ProviderTests(unittest.TestCase):
                 OBS,
                 [
                     {
+                        "step": 1,
+                        "answer": action(evidence_state=evidence_for()),
                         "action": {"action_type": "click", "index": 0},
                         "result": {"submitted_to_environment": True},
                     }

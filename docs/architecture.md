@@ -21,19 +21,36 @@ flowchart LR
 ## The step loop (`agent.py`)
 
 Each `GuiAgent.step(goal)` call does four things: observe, ask the policy for one action,
-validate it, and execute it. The policy sees:
+validate it, and execute it. The policy sends the model a conversation, the transcript
+(`transcript_messages` in `policy.py`):
 
-- the goal and the current step number;
-- the current screenshot and accessibility elements (text for the first 30);
-- the last 12 history entries, each with its step: earlier observation text, actions and their
-  outcomes;
-- last, the harness status (`harness_status` in `agent.py`), rebuilt from the whole trace every
-  step and never cut to 12 entries: the progress list (each `progress_note` the model wrote,
-  with its step) and, for `evidence_state`, the open issues (below).
+- the system prompt;
+- for every earlier step, a user turn with its compact form (step, the previous action's result,
+  the observation text of its first 30 elements) followed by the model's own answer to it,
+  replayed unchanged as an assistant turn. The first turn also carries the goal;
+- last, the current user turn: the goal, the step number, the previous action's result, the full
+  observation and its screenshot, the previous evidence register, and the harness status
+  (`harness_status` in `agent.py`), rebuilt from the whole trace every step: the progress list
+  (each `progress_note` the model wrote, with its step) and, for `evidence_state`, the open
+  issues (below).
 
-Old screenshots stay on disk but are never re-sent. The progress list exists because of v1.0.0
-composite seed 203 (`evidence_state`): the SMS sent at step 17 had left the 12-entry history by
-step 30, and the agent sent it again at step 33.
+Old screenshots stay on disk but are never re-sent, and an earlier step is never re-rendered: its
+turns are the same bytes on every later request. So everything before the current turn is a
+stable prefix that providers can cache ([providers](providers.md#prompt-caching)). The model's
+thinking is never replayed, only its answer.
+
+The transcript is bounded by size, not by step count (`transcript_history`): past about 200,000
+characters (roughly 60k tokens), its oldest steps are dropped 10 at a time, and the first
+remaining turn names the dropped steps. Their progress notes and open issues stay in the harness
+status. A chunk keeps the start of the transcript stable for many steps, so a cut costs one
+cache rewrite, not one per step. Recorded steps take about 2.3k characters each, so an episode
+reaches the budget only near the default limit of 80 steps; the longest counted episode so far
+took 34.
+
+Up to v1.1.0 every request was a fresh `[system, user]` pair whose user message held only the
+last 12 steps, without the model's earlier answers. In v1.0.0 composite seed 203
+(`evidence_state`) the SMS sent at step 17 had left that window by step 30, and the agent sent it
+again at step 33.
 
 An episode stops on the first of these:
 
@@ -82,14 +99,16 @@ What one `GuiAgent.step(goal)` call does, file by file:
 2. **`android_env.py`, `AndroidWorldEnvironment.observe`** reads AndroidWorld's state with
    `wait_to_stabilize=True`, so the screenshot and the element tree come from the same moment.
    `serialize_elements` turns the UI elements into plain dicts; the pixels become a PNG.
-3. **`agent.py`** saves the screenshot (`screen_NNN.png`), builds the text history of the last
-   12 steps and writes `step_in_progress.json`, so a crash leaves the in-flight state on disk.
+3. **`agent.py`** saves the screenshot (`screen_NNN.png`), builds the transcript history
+   (`transcript_history`) and the harness status (`harness_status`), and writes
+   `step_in_progress.json`, so a crash leaves the in-flight state on disk.
 4. **`policy.py`, `ModelPolicy.decide`** builds the system prompt (`SYSTEM`, plus
-   `EVIDENCE_INSTRUCTION` for `evidence_state`), the strict schema (`action_schema`) and the
-   image, and calls the provider.
+   `EVIDENCE_INSTRUCTION` for `evidence_state`), the transcript (`transcript_messages`), the
+   strict schema (`action_schema`) and the image, and calls the provider.
 5. **`providers/anthropic_messages.py`, `AnthropicMessages.complete`** sends exactly one
-   request through the official SDK (no retry, no redirect) and records the usage, the returned
-   model ID and the raw output, with any echoed key redacted.
+   request through the official SDK (no retry, no redirect), with cache marks for the `anthropic`
+   preset, and records the usage, cached tokens, the returned model ID, the raw output and the
+   answer to replay, with any echoed key redacted.
 6. **`policy.py`** refuses an unexpected model ID (`model_identity`). `normalize_action` parses
    the JSON, drops the unused null fields (`canonical_action`), checks the evidence register for
    `evidence_state`, and maps `complete` and `infeasible` to AndroidWorld's `status` action.

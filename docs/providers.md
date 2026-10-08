@@ -69,6 +69,25 @@ next mode to try.
 | `--expected-returned-model` | none | see identity below |
 | `--allow-insecure-http` | off | needed to send a key over plain HTTP to a non-loopback host |
 
+## Prompt caching
+
+Each request repeats the earlier transcript byte for byte and adds the current turn at the end
+([architecture](architecture.md#the-step-loop-agentpy)), so the prompt up to the current turn can
+be served from a provider's cache.
+
+| Provider | How it caches | What the code does |
+| --- | --- | --- |
+| Anthropic (`anthropic` preset) | only where a request marks it | marks the system prompt and the last replayed answer (`cache_control`, 5-minute cache) |
+| Anthropic-compatible (`opencode`, `anthropic-compatible`) | unknown per endpoint | no marks, so an endpoint that rejects them still works |
+| OpenAI, OpenRouter, Gemini, DeepSeek | on their own, for a repeated prompt prefix | nothing |
+| vLLM, LM Studio, Ollama | the server reuses a repeated prefix if it is set up to | nothing |
+
+Every step records `cached_input_tokens` in its trace metadata: the prompt tokens the provider
+says came from its cache, under one name for all providers (None when it does not say, as
+Ollama). Cost in `scripts/episode_pages.py` still prices every input token at the full list
+price. With caching that is roughly an upper bound: cache reads cost much less, but Anthropic
+charges 1.25 times the list price for the tokens it writes to the cache.
+
 ## Guarantees (all transports)
 
 - **One request per decision.** There are no client retries (the Anthropic SDK is built with

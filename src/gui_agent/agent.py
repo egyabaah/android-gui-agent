@@ -92,12 +92,50 @@ def element_shows(element, value):
     return any(value in str(element.get(key) or "") for key in ELEMENT_TEXT_FIELDS)
 
 
+# The transcript the policy replays is bounded by its size, not by a step count. About 200,000 characters
+# of JSON is roughly 60k tokens, which keeps a request under 80k tokens with the system prompt, the
+# current observation and the screenshot; Claude Haiku 5.5's price rises above 100k-token prompts.
+TRANSCRIPT_CHAR_BUDGET = 200_000
+# Steps are dropped 10 at a time, so the start of the transcript, and with it every cached prefix,
+# changes rarely instead of on every step.
+TRANSCRIPT_DROP_CHUNK = 10
+
+
+def transcript_history(trace, *, budget=TRANSCRIPT_CHAR_BUDGET, chunk=TRANSCRIPT_DROP_CHUNK):
+    """Every earlier step as the policy replays it: step, observation text, the model's answer, the result.
+
+    Only fields the policy sends are kept, so the size budget measures what a request carries.
+
+    `answer` is the reply text the transport returned (cut to its JSON object in the prompt and
+    json_object modes, key-redacted; None when no reply arrived), so the
+    policy can replay it unchanged as an assistant turn. Old screenshots are never included. When the
+    entries exceed `budget` characters as JSON, the oldest are dropped `chunk` at a time; the harness
+    status keeps the progress notes and open issues of dropped steps.
+    """
+    entries = [
+        {
+            "step": r.get("step"),
+            "observation_id": r.get("observation_id"),
+            "observation_text": r.get("observation_text"),
+            "answer": (r.get("model") or {}).get("answer_text"),
+            "result": r.get("result"),
+        }
+        for r in trace
+    ]
+    sizes = [len(json.dumps(entry, ensure_ascii=False)) for entry in entries]
+    start = 0
+    while sum(sizes[start:]) > budget and start + chunk < len(entries):
+        start += chunk
+    return entries[start:]
+
+
 def harness_status(trace):
     """The status the harness keeps across the whole episode, rebuilt from the trace (not from the model).
 
-    `progress`: every non-empty `progress_note` the model wrote, with its step. Unlike the history, which
-    keeps the last 12 steps, this list is never cut, so a fact like "SMS sent at step 17" is still there
-    at step 30. `open_issues` (evidence_state only): one entry per `not_met` verdict, naming the
+    `progress`: every non-empty `progress_note` the model wrote, with its step. Unlike the transcript,
+    which drops its oldest steps past a size budget, this list is never cut. (Up to v1.1.0 the history
+    held only the last 12 steps, and v1.0.0 composite seed 203 re-sent an SMS it had sent 16 steps
+    earlier.) `open_issues` (evidence_state only): one entry per `not_met` verdict, naming the
     expectation that failed, until a later register lists it under `resolved_issues`. A verdict on a
     refused `complete` opens nothing (the refusal reasons already reach the model as that step's result),
     and neither does a step whose action failed before it ran: its expectation was never tested. Steps
@@ -344,19 +382,11 @@ class GuiAgent:
                 image_path = self.output_dir / f"screen_{step:03d}.{observation.image_format}"
                 image_path.write_bytes(observation.image_bytes)
                 record["screenshot"] = image_path.name
-            # History keeps the relevant results as text, without resending old screenshots. Only the last
-            # 12 entries: the history is sent again with every model request, so this caps the token cost.
-            context = [
-                {
-                    "step": r.get("step"),
-                    "observation_id": r.get("observation_id"),
-                    "observation_text": r.get("observation_text"),
-                    "action": r.get("action"),
-                    "result": r.get("result"),
-                }
-                for r in self.trace[:-1]
-            ][-12:]
-            # The harness status covers the whole episode, so what the 12-entry window drops survives here.
+            # The history becomes the transcript the policy replays: every earlier step as text (no old
+            # screenshots) with the model's own answer. Only past the size budget are the oldest steps
+            # dropped, and the harness status, rebuilt from the whole trace, keeps what they held.
+            context = transcript_history(self.trace[:-1])
+            record["transcript_first_step"] = context[0]["step"] if context else None
             status = {"current_step": step, **harness_status(self.trace[:-1])}
             record["harness_status"] = status
             # step_in_progress.json is rewritten at each stage ("deciding", "action_validated") and when the

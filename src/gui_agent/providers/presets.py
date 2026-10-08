@@ -31,11 +31,16 @@ class Preset:
     key_env: str | None  # None: the endpoint takes no key
     structured_mode: str = "json_schema"
     images: bool = True  # False: the model takes no screenshot, so only the accessibility tree is sent
+    # True: the transport marks the stable prompt prefix for caching (Anthropic needs explicit marks;
+    # other providers cache a repeated prefix on their own). Only for endpoints known to accept the marks.
+    prompt_cache: bool = False
 
 
 PRESETS = {
     "openai": Preset("openai_responses", "https://api.openai.com/v1", "OPENAI_API_KEY"),
-    "anthropic": Preset("anthropic_messages", "https://api.anthropic.com", "ANTHROPIC_API_KEY"),
+    "anthropic": Preset(
+        "anthropic_messages", "https://api.anthropic.com", "ANTHROPIC_API_KEY", prompt_cache=True
+    ),
     "gemini": Preset(
         "openai_chat", "https://generativelanguage.googleapis.com/v1beta/openai", "GEMINI_API_KEY"
     ),

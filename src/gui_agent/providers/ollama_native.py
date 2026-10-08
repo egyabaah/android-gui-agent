@@ -1,8 +1,6 @@
 """Ollama native /api/chat transport (JSON schema via `format`)."""
 
-import json
-
-from .http import DEFAULT_TIMEOUT, ProviderResponseError, _endpoint, _post_json
+from .http import DEFAULT_TIMEOUT, ProviderResponseError, _endpoint, _post_json, conversation
 
 
 class OllamaNative:
@@ -38,10 +36,13 @@ class OllamaNative:
         Only done_reason "stop" is a complete reply. response_id is always None, and usage holds Ollama's
         two token counters as input_tokens and output_tokens, the names report.py reads.
         """
-        copied = json.loads(json.dumps(messages))  # deep copy: the image goes into the copy only
+        system, turns = conversation(messages)
+        # New dicts, so the image goes into this request only. Ollama reuses its computed prompt when a
+        # request starts like the previous one, which the stable transcript prefix allows.
+        copied = [{"role": "system", "content": system}] + [{"role": r, "content": t} for r, t in turns]
         if image_data_url:
-            # Ollama takes bare base64 in "images", not a data URL.
-            copied[1]["images"] = [image_data_url.split(",", 1)[1]]
+            # Ollama takes bare base64 in "images", not a data URL, on the current (last) user turn.
+            copied[-1]["images"] = [image_data_url.split(",", 1)[1]]
         body = {
             "model": self.model,
             "messages": copied,
@@ -56,6 +57,8 @@ class OllamaNative:
             actual_model=data.get("model"),
             raw_output=raw,
             response_id=None,
+            # Ollama reports no cache hits; a reused prompt shows only as a lower prompt_eval_count.
+            cached_input_tokens=None,
             usage={"input_tokens": data.get("prompt_eval_count"), "output_tokens": data.get("eval_count")},
             finish_reason=data.get("done_reason"),
         )
@@ -63,4 +66,6 @@ class OllamaNative:
             raise ProviderResponseError("Provider response was incomplete or failed.", metadata)
         if message.get("role") != "assistant" or not isinstance(raw, str) or not raw:
             raise ProviderResponseError("Provider response contained no action text.", metadata)
+        # No key on this transport, so nothing to redact.
+        metadata["answer_text"] = raw
         return raw
