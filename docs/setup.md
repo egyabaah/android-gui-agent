@@ -25,7 +25,16 @@ gui-agent --help
 - `.[anthropic]` adds the official Anthropic SDK. The rest of the package uses only the
   standard library.
 - `pip install -e ".[dev]"` adds ruff, at the version CI uses.
-- With uv: `uv sync --all-extras`, then `uv run gui-agent ...`. `uv.lock` pins every version.
+- With uv: `uv sync --all-extras`, then `uv run gui-agent ...`. `uv.lock` pins every version,
+  and uv downloads Python 3.11 itself if your system has an older one.
+- Python 3.11 or newer. If `python` is missing or older, try `python3` (macOS, Linux) or
+  `py -3.13` (Windows), or use uv.
+- If PowerShell refuses to run `Activate.ps1`, run
+  `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once, or skip activation and call
+  `.venv\Scripts\python -m gui_agent ...`.
+- CI runs these commands on Linux, macOS and Windows with Python 3.11 and 3.13; a fresh clone
+  also passes on 3.12 and 3.14. To check the published numbers offline, see
+  [results/README.md](../results/README.md#check-the-numbers-yourself).
 
 ## API keys
 

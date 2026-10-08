@@ -60,9 +60,28 @@ apart: `PASS` (1.0), `PARTIAL` (0.5, the composite task's note or SMS half), `FA
 `UNVERIFIED` (no score) and `NOT_RUN`. The protocol is in
 [docs/evaluation.md](../docs/evaluation.md#protocol).
 
+## Check the numbers yourself
+
+Anyone can rebuild the reports from the raw run files in this folder, on any OS, without an
+emulator, a key or a network. After the [offline quickstart](../README.md#quickstart):
+
+```bash
+gui-agent report results/raw/d1e76b71df9d42839743a68054acd00a --output-dir runs/check
+git diff --no-index results/summary.md runs/check/summary.md   # no output: identical
+git diff --no-index results/run-log.md runs/check/run-log.md
+```
+
+`summary.md`, `run-log.md` and `index.json` come out byte for byte the same. `index.csv`
+differs only in its line endings: the report writes CRLF, and git checks the file out with LF.
+The same check works for series 2 (`results/series2/raw/<collection>` against
+[series2/final/](series2/final/summary.md) or
+[series2/confirmation/](series2/confirmation/summary.md)) and for the development round (its
+three collections together against [development/](development/)).
+
 ## Regenerate these files
 
-With the run directories on the host that ran them (`runs/` is not in git):
+Everything, including the episode pages and the release files, needs the run directories on
+the host that ran them (`runs/` is not in git):
 
 ```bash
 gui-agent report runs/final/d1e76b71df9d42839743a68054acd00a --output-dir results
