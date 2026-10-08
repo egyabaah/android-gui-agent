@@ -114,13 +114,14 @@ cd agentic-ai-group-project
 export PATH="$HOME/.local/share/androidworld/venv/bin:$PATH"
 gui-agent doctor --live --probe
 gui-agent run --phase development --tasks ContactsAddContact --trials 1 --variants baseline \
-  --emulator-only --allow-task-data-reset
+  --reasoning-effort high --emulator-only --allow-task-data-reset
 gui-agent report runs/<collection-id> --output-dir runs/<collection-id>/report
 ```
 
 - Without `--provider` and `--model`, every command uses the project model: Claude Haiku 5.5
-  (`anthropic`, `claude-haiku-5-5`), which needs `ANTHROPIC_API_KEY` in `.env`.
-
+  (`anthropic`, `claude-haiku-5-5`), which needs `ANTHROPIC_API_KEY` in `.env`. The effort has
+  no default: pass `--reasoning-effort high` as the study did, or the API uses Haiku 5.5's own
+  default, `medium`.
 - `doctor` prints a fix for every failed check.
 - `--emulator-only --allow-task-data-reset` acknowledges that AndroidWorld resets the task apps'
   data, on the named disposable AVD only.

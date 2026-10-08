@@ -112,7 +112,7 @@ docker compose run --rm plan    # a plan, without emulator or model calls
 ```bash
 gui-agent doctor --live --probe   # every check, plus one real request to Claude Haiku 5.5
 gui-agent run --phase development --tasks ContactsAddContact --trials 1 --variants baseline \
-  --emulator-only --allow-task-data-reset
+  --reasoning-effort high --emulator-only --allow-task-data-reset
 gui-agent report runs/<collection-id>
 ```
 

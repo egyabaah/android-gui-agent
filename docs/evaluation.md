@@ -5,7 +5,7 @@ postcondition checking (`evidence_state`) raise verified task completion over `b
 
 ## Course requirements and where they are met
 
-Sources: the course brief D1 (pp. 6–7 and 48–50) and the block-week syllabus. Both were supplied
+Sources: the course brief D1 (pp. 6–8 and 48–50) and the block-week syllabus. Both were supplied
 privately and are not redistributed here.
 
 | Requirement | Where | Status |
@@ -14,7 +14,7 @@ privately and are not redistributed here.
 | Three tasks covering the three difficulty rows | [tasks](#tasks) | done |
 | Three recorded, evaluated runs per task | 18 final episodes, 6 per task: [results.md](results.md), [episodes](../results/episodes/README.md), videos in the release. Series 2: 24 more ([results/series2](../results/series2/README.md)) | done |
 | The exact model is named | Claude Haiku 5.5 (`claude-haiku-5-5`, effort `high`), returned ID checked on every request: [model-card.md](model-card.md) | done |
-| Working implementation and a demo | the code; every episode recorded; demo GIF in the [README](../README.md) | done |
+| Working implementation and a demo | the code; every episode recorded; demo GIF in the [README](../README.md); in the talk, one recorded episode played in full ([presentation.md](presentation.md#demo-and-clips)) | done |
 | A run-log row per run, with failure classes | [results/run-log.md](../results/run-log.md) from `gui-agent report` (series 2: [final](../results/series2/final/run-log.md), [confirmation](../results/series2/confirmation/run-log.md)); classes proposed in [failure-analysis.md](failure-analysis.md) | rows done; human review of the classes pending |
 | At least one genuine failure analysed | [failure-analysis.md](failure-analysis.md): the lost dot and the leftover extension (final), done declared before saving (development, and once in series 2) | done |
 | A documented improvement with before/after | **Series 2 on the 18 frozen final cases:** composite task 0/6 → 6/6, plus 6/6 on held-out seeds: [failure-analysis.md](failure-analysis.md#series-2-the-fix-before-and-after). During development: Qwen runs 4–5 → 6–7 on identical inputs (the action guide), Contacts runs 1 → 3: [failure-analysis.md](failure-analysis.md#development-the-input-loop-qwen38-27b-before-and-after) | done |

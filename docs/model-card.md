@@ -24,7 +24,14 @@ Every agent step is exactly one request:
   nullable fields are written as `anyOf: [type, null]`, because Anthropic rejects an `enum`
   combined with a type list.
 - **Reasoning:** `output_config.effort: "high"` on top of the model's default adaptive
-  thinking. Thinking tokens are billed as output tokens.
+  thinking. Thinking tokens are billed as output tokens. Haiku 5.5's default effort is
+  `medium`. Anthropic's guidance gives `high` for longer agent tasks and strict instruction
+  following, and `xhigh` or `max` only where the caller's own evaluation shows a gain worth the
+  cost. `high` was set before the development round, and no other level was compared. At
+  `high` the model still decides per request how much to think: in series 2, a median
+  of 230 thinking tokens, none in 36 of 273 requests, and at most 2,500 of the 8,192 output
+  tokens in one reply. Another level changes the frozen configuration, so it would be a new
+  series.
 - **Sampling:** `temperature`, `top_p` and `top_k` are not sent; Haiku 5.5 rejects them.
   `max_tokens` is 8,192.
 - **Failure handling:** a 60 s timeout, `max_retries=0` and no server-side fallback model.
