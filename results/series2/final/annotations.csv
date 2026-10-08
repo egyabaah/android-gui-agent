@@ -6,7 +6,7 @@ d0ed53bdf01c4aed9a1590b9497ee244,ContactsAddContact,baseline,2,PASS,,,,,
 a8e624fa629e44fc82f3c998ba5afe6e,ContactsAddContact,baseline,3,PASS,,,,,
 26d87d288db542c88e0ed5c7456324f8,ContactsAddContact,evidence_state,3,PASS,,,,,
 e135153b464d46b3842874e7b1d34492,MarkorCreateNote,baseline,1,PASS,,,,,
-2b86d7fe5d164a8084b5d4fae666c234,MarkorCreateNote,evidence_state,1,FAIL,,,,,
+2b86d7fe5d164a8084b5d4fae666c234,MarkorCreateNote,evidence_state,1,FAIL,false_done,7,00:55,Fiorella Medina,"File name correct (kind_tiger_arUR.txt, typed with the dot at 00:40). Text typed into the editor, but the agent declared done without tapping Save; video ends with the save icon untouched, so the file stayed empty."
 8075e917a33e4d70b848ede787b7d2fa,MarkorCreateNote,baseline,2,PASS,,,,,
 b66fc5b0e0404e75a448296a20f5bc49,MarkorCreateNote,evidence_state,2,PASS,,,,,
 3a83e010af1143dd9e29bcf3a50af72a,MarkorCreateNote,baseline,3,PASS,,,,,
