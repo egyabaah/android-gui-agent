@@ -232,6 +232,22 @@ Each `gui-agent run` creates `runs/<collection-id>/` (gitignored):
 | `attempts/<id>/screen_NNN.png` | the screenshot the model saw at each step |
 | `attempts/<id>/result.json`, `worker.log` | final row of the attempt and its worker log |
 
+To read an episode the way the model saw it, dump its trajectory:
+
+```bash
+python scripts/trajectory.py runs/<collection-id>    # writes runs/trajectories/<collection-id>/
+```
+
+One `<attempt_id>.json` per attempt holds the outcome, the system prompt and the action schema, and
+per step the request as role-tagged messages (system, user, assistant; the screenshot as a file
+name), the model's reply, the action, the evidence register, the progress note and the result.
+`<attempt_id>.md` shows each step for reading: the screen as text, the context the model got
+(without the element list), its reply, the action, the evidence register and the result. The
+default output is under `runs/`, so dumping a published collection never writes into `results/`. The requests are rebuilt from `trace.jsonl` with
+the code that made the run; a run of other code, such as a published series, keeps its steps but no
+requests. The model's own reasoning is not included: Claude Haiku 5.5 returns its thinking empty by
+default, so it was never stored.
+
 Videos and screenshots never go into git. They are published with a release instead.
 
 ## Troubleshooting
