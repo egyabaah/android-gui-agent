@@ -54,7 +54,9 @@ The repository is private. Ask Felix for access if a link does not open.
    | `action`, `status`, `result` | the validated action, and whether it was executed or rejected (with the reason) |
 
 5. The score comes from AndroidWorld's official task verifier, run after the episode ended. It
-   is `verifier_score` in the attempt's `result.json`. The agent never sees it.
+   is `verifier_score` in the attempt's `result.json`. The agent never sees it. A PASS does not
+   need literal text equality: the verifier compares note and SMS texts approximately (see the
+   [vocabulary](../docs/evaluation.md#vocabulary)).
 
 ## How runs are counted
 

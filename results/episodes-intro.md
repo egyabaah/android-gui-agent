@@ -7,5 +7,6 @@ without its dot into Markor's extension field. Markor remembers that field, and 
 resets app data but not app settings, so each later episode found a dotless extension already
 there and kept it or typed another one. Details: [failure analysis](../../docs/failure-analysis.md).
 
-**Series 2** re-ran the same 18 cases after a fix. All six composite episodes pass there, and so
-do six more on new seeds: [series 2 episodes](../series2/episodes/README.md).
+**Series 2** re-ran the same 18 cases after two changes made together (the extension reset and
+an exact-value prompt rule). All six composite episodes pass there, and so do six more on the
+unseen seeds 301–303: [series 2 episodes](../series2/episodes/README.md).

@@ -9,45 +9,89 @@ postcondition checking (`evidence_state`) raise verified task completion over `b
 | --- | --- |
 | task | one AndroidWorld task type, e.g. `MarkorCreateNote` |
 | seed, case | a seed makes AndroidWorld generate fixed task parameters (names, texts, numbers). A case is a task plus a seed, e.g. `MarkorCreateNote` 203. Trial *n* is seed 100 + *n* in development, 200 + *n* in final, 300 + *n* in confirmation |
-| phase | development (seeds 101–103: debugging, never counted), final (201–203: not used while developing), confirmation (301–303: held out, never seen by any fix). "Held-out" in these docs means only 301–303 |
+| phase | development (seeds 101–103: debugging, never counted), final (201–203: not used while developing), confirmation (301–303: held out, never seen by any fix). "Held-out" and "unseen" in these docs mean only 301–303: series 2 repeats seeds 201–203, the same frozen cases as v1.0.0 before and after the fix, so those are neither held-out nor a test of generalisation |
 | variant, pair | `baseline` or `evidence_state`. The two variants of one case form a pair and get identical task parameters |
 | episode, attempt | one run of the agent on one case and variant. An attempt is an episode as started, so an aborted one stays in the record |
-| verifier, score | AndroidWorld's own check of the device state after the episode (`is_successful`), never shown to the agent. PASS = 1.0, FAIL = 0 |
+| verifier, score | AndroidWorld's own check of the device state after the episode (`is_successful`), never shown to the agent. PASS = 1.0, FAIL = 0. A PASS does not need literal text equality: at AndroidWorld `2dfc5ca` the note text and the SMS text are compared with `fuzzy_match` (case-insensitive, `difflib` similarity ratio of at least 0.9; `android_world/utils/fuzzy_match_lib.py`). The file name must match exactly, and so must the phone number apart from dashes and spaces. The SMS must also have been sent within five minutes before the check, with Simple SMS Messenger in the foreground |
 | PARTIAL | a score between 0 and 1. Only the composite task has one: the mean of its note check and its SMS check, so 0.5 means one of the two passed |
 | evidence register, postcondition | what `evidence_state` adds to every action: the screen elements it relies on, the screen it expects next (the postcondition), and whether the previous expectation came true. It is the model's own claim, not verification, and it does not block `complete` |
 | collection | the folder `runs/<id>` that one `gui-agent run` writes: inputs, one folder per attempt, the attempt ledger and results |
 | manifest, freeze | `data/*_inputs.json`, written once by `gui-agent freeze`: every case's task parameters, the model and its configuration (budgets included), the AndroidWorld commit and the source hash. Its SHA-256 digest sits beside it in a `.sha256` file. A run whose configuration differs is refused |
 | source hash | SHA-256 over `src/gui_agent/**/*.py`. Any code change gives a new hash, so a frozen manifest can only be rerun at its tag |
-| series | runs made with one frozen code state: v1.0.0 is the final study, v1.1.0 is series 2 (the same 18 cases after the fix, plus the confirmation) |
+| series | runs made with one frozen code state: v1.0.0 is the final study, v1.1.0 is series 2 (the same 18 cases after two changes made together, plus the confirmation) |
 
-## Course requirements and where they are met
+## Requirements checklist
 
-Sources: the course brief D1 (pp. 6–8 and 48–50) and the block-week syllabus. Both were supplied
-privately and are not redistributed here.
+This is the project's single checklist. Part 1 is what the course asks for and nothing more.
+Part 2 is our own, stricter protocol; the course does not require it. Part 3 is optional
+engineering. The items for the day of the talk are in
+[presentation.md](presentation.md#presentation-day-checklist).
 
-Checked against both on 8 Oct 2026. "Open" items need people, not code.
+Sources of part 1: the course brief D1 (pp. 4, 6–8 and 48–50) and the block-week syllabus
+(§2 and §3). Both were supplied privately and are not redistributed here. Checked against both
+on 8 Oct 2026. "Open" items need people, not code.
+
+### 1. Course deliverables (mandatory)
 
 | Requirement (source) | Where it is met | Status |
 | --- | --- | --- |
-| Group of 3–5 (D1 p. 6); the syllabus says 2–4 | five members | **open:** to confirm with the course |
 | One agent: a class with a single `step()` that reads the screen and the task, chooses an action and says whether it is done (D1 p. 6) | `src/gui_agent/agent.py` (`GuiAgent.step`); the `status` action declares done | done |
 | Any model, its name given when presenting (D1 p. 6) | Claude Haiku 5.5 (`claude-haiku-5-5`, effort `high`), returned ID checked on every request: [model-card.md](model-card.md); slide 6 | done |
 | Three tasks from D1's AndroidWorld list, at least one per difficulty row (D1 pp. 6–7) | `ContactsAddContact` (warm-up), `MarkorCreateNote` (real work), `MarkorCreateNoteAndSms` (multi-app and memory): [tasks](#tasks) | done |
 | Three runs per task (D1 p. 6) | 6 per task in v1.0.0 (3 cases × 2 variants), 6 more per task in series 2, plus 6 composite confirmation runs | done |
 | Screen recording during every evaluation run (D1 p. 6) | all 42 counted episodes have a recording and an official score; videos in the [v1.0.0](https://github.com/felixapel/agentic-ai-group-project/releases/tag/v1.0.0) and [v1.1.0](https://github.com/felixapel/agentic-ai-group-project/releases/tag/v1.1.0) releases | done |
-| Scores from AndroidWorld's own task checks | the runner uses AndroidWorld's registry at a pinned commit, its seeded `generate_random_params()`, `env.reset`, `initialize_task`, then `is_successful` after the episode (never shown to the agent) and `tear_down` (`src/gui_agent/runner.py`, `android_env.py`). PARTIAL 0.5 is AndroidWorld's own score for the composite task: the mean of its note and SMS checks | done |
 | A run log, one row per run: task, run, model, observation, grounding, steps and budget, verifier, failure class, recording, note (D1 p. 49) | [results/run-log.md](../results/run-log.md), series 2: [final](../results/series2/final/run-log.md), [confirmation](../results/series2/confirmation/run-log.md), all from `gui-agent report` | rows done |
 | One failure class per run, from the fixed five (D1 p. 50) | recorded for the 7 counted runs that did not pass (6 v1.0.0 `lost_value`, 1 series-2 `false_done`) and the one Haiku development failure (`false_done`) by Fiorella Medina in the annotations CSVs (PR #40), and shown in the run logs; passing runs carry `—`, as in D1's example. See [failure-analysis.md](failure-analysis.md#recorded-annotations) | done |
 | Re-run the evaluation when the model or provider changes (D1 p. 48) | one model and provider for all counted runs; the Qwen development runs are reported apart and never counted | done |
-| Working implementation (syllabus) | the package, the offline test suite on Linux, macOS and Windows, Docker | done |
-| Evaluation results (syllabus) | [results.md](results.md), [results/summary.md](../results/summary.md), [series 2](../results/series2/README.md) | done |
-| Trajectory logs (syllabus; D1 p. 8) | `trace.jsonl` per episode in [results/raw](../results/raw) and [series 2](../results/series2/raw); one page per episode in [episodes](../results/episodes/README.md) | done |
-| At least one failure analysed (syllabus; D1 p. 8) | [failure-analysis.md](failure-analysis.md): the lost dot and the leftover extension (v1.0.0), done declared before saving (development and series 2) | done |
-| One documented improvement with before/after results (syllabus) | series 2 on the 18 frozen v1.0.0 cases: composite task 0/6 → 6/6, plus 6/6 on new seeds ([failure-analysis.md](failure-analysis.md#series-2-the-fix-before-and-after)) | done |
-| Demo and selected use case (D1 p. 8) | demo GIF in the [README](../README.md); in the talk one recorded episode played in full ([presentation.md](presentation.md#demo-and-clips)) | done; **open:** confirm with the course whether the demo must be live |
-| Reproducibility (syllabus) | pinned AndroidWorld commit and environment, frozen manifests with SHA-256, source hash, the [offline number check](../results/README.md#check-the-numbers-yourself), CI | done |
-| Presentation of 10–30 min plus 5–10 min Q&A, covering the use case, design, implementation, results, findings and at least one failure (syllabus; D1 p. 8) | [presentation.md](presentation.md), [slides](slides/slides.pdf) | slides done; **open:** names on slide 1, rehearsal |
-| Submission (syllabus) | channel, format and deadline are not stated in D1 or the syllabus | **open:** to confirm with the course |
+| Working implementation (syllabus §3) | the package, the offline test suite on Linux, macOS and Windows, Docker | done |
+| Evaluation results (syllabus §3) | [results.md](results.md), [results/summary.md](../results/summary.md), [series 2](../results/series2/README.md) | done |
+| Trajectory logs (syllabus §3; D1 p. 8) | `trace.jsonl` per episode in [results/raw](../results/raw) and [series 2](../results/series2/raw); one page per episode in [episodes](../results/episodes/README.md) | done |
+| At least one failure analysed (syllabus §3; D1 p. 8) | [failure-analysis.md](failure-analysis.md): the lost dot and the leftover extension (v1.0.0), done declared before saving (development and series 2), with the trace step and video time | done |
+| One documented improvement with before/after results (syllabus §3) | series 2 on the 18 frozen v1.0.0 cases: composite task 0/6 → 6/6, plus 6/6 on new seeds. Two changes were applied together, so the gain cannot be attributed to either ([failure-analysis.md](failure-analysis.md#series-2-the-fix-before-and-after)) | done |
+| Demo and selected use case (D1 p. 8) | demo GIF in the [README](../README.md); in the talk one recorded episode played in full ([presentation.md](presentation.md#demo-and-clips)) | done; **open:** whether the demo must be live |
+| Reproducibility, an assessment criterion (syllabus §3) | pinned AndroidWorld commit and environment, frozen manifests with SHA-256, source hash, the [offline number check](../results/README.md#check-the-numbers-yourself), CI | done |
+| Presentation of 10–30 min plus 5–10 min Q&A, covering the use case, design, implementation, results, findings and at least one failure (syllabus §3; D1 p. 8) | [presentation.md](presentation.md), [slides](slides/slides.pdf); slide 1 names all five members | slides done; **open:** rehearsal |
+| Group of 3–5 (D1 pp. 4 and 6); the syllabus says 2–4 | five members | **open:** see below |
+| Submission (syllabus) | channel, format and deadline are not stated in D1 or the syllabus | **open:** see below |
+
+### 2. This project's additional protocol (stricter than the course; not required by it)
+
+| Rule | Where it is met | Status |
+| --- | --- | --- |
+| Frozen manifests with SHA-256 digests and a source hash; the runner refuses a changed configuration | [`data/*_inputs.json`](../data) and their `.sha256` files; [Protocol](#protocol) step 2; the provenance table in [results.md](results.md#provenance) | done |
+| Paired variants get identical task parameters (same parameter hashes) | the manifests; [results.md](results.md#verified-completion) | done |
+| Scores only from AndroidWorld's own task checks | the runner uses AndroidWorld's registry at a pinned commit, its seeded `generate_random_params()`, `env.reset`, `initialize_task`, then `is_successful` after the episode (never shown to the agent) and `tear_down` (`src/gui_agent/runner.py`, `android_env.py`). PARTIAL 0.5 is AndroidWorld's own score for the composite task: the mean of its note and SMS checks | done |
+| A confirmation on unseen seeds (301–303) | `data/series2_confirmation_inputs.json`, [Protocol](#protocol) step 5 | done |
+| Every started attempt is reconciled in `gui-agent report`; the first attempt counts | 18 started, 18 evaluated, no replacements; series 2: 24 and 24 ([how runs were counted](../results/series2/README.md#how-runs-were-counted)) | done |
+| The model card names the exact provider, requested model and returned model | [model-card.md](model-card.md) | done |
+| Releases with the videos, the screenshots and `SHA256SUMS` | the [v1.0.0](https://github.com/felixapel/agentic-ai-group-project/releases/tag/v1.0.0) and [v1.1.0](https://github.com/felixapel/agentic-ai-group-project/releases/tag/v1.1.0) releases; the reviewer checked the videos against `SHA256SUMS` ([failure-analysis.md](failure-analysis.md)) | done; **open:** playing on another member's machine, see below |
+| Every video watched in full, next to its trace (the course asks only for the recordings and one class per run) | classes are recorded for all 8 non-passing episodes; one was watched in full and the key steps of the other 7; the passing episodes and the confirmation episodes are not reviewed ([CONTRIBUTING.md](../CONTRIBUTING.md#reviewing-a-run-video)) | **open** |
+
+### 3. Optional future engineering
+
+None of this is part of the 9 Oct delivery.
+
+- **Issue #17, a completion gate** that refuses `complete` while the evidence register reports
+  an unmet postcondition. A gate on the latest verdict would not have stopped any of the five
+  recorded `evidence_state` failures
+  ([why](failure-analysis.md#would-a-completion-gate-have-stopped-these-failures)).
+- **Issue #41, agent context, memory and completion** (Emmanuel Gyabaah's analysis).
+- **Issues #28–#32,** harness hardening: stale-screen tolerance, visual no-progress detection,
+  reconciliation of orphaned attempts, the race when freezing a manifest, the Windows process
+  tree and other cleanups.
+
+### Needs a human confirmation
+
+Not done, and not to be marked done by anyone who cannot confirm it:
+
+- **Group size.** D1 says 3–5, the syllabus says 2–4; the team has five.
+- **Dates.** The syllabus says 21–25 Sept 2026 (and is headed "2025 Winter Semester"); the talk
+  is planned for 9 Oct 2026.
+- **Submission** channel, deadline and format.
+- **Demo expectations.** Live or recorded? D1's Project slide lists "Demo".
+- **Access.** Graders can open the private repository, and the release videos play on another
+  member's machine.
+- **Rehearsal,** and any outstanding full-video review (including the confirmation episodes).
 
 ## Tasks
 
@@ -63,8 +107,9 @@ the two Markor tasks, and the composite adds a cross-app transfer. The original 
 deadline (talk on 9 Oct 2026) allowed.
 
 The policy receives only the generated goal and what is on screen. It never sees the task
-parameters, app databases or verifier state. AndroidWorld's own task setup resets the apps for
-every case.
+parameters, app databases or verifier state. AndroidWorld's own task setup resets the apps' data
+for every case, but not their settings (see
+[failure-analysis.md](failure-analysis.md#the-confound-markor-remembers-the-last-extension)).
 
 ## Protocol
 
@@ -118,9 +163,12 @@ every case.
    two parts:
    - **The 18 final cases again** (`data/series2_final_inputs.json`). Task parameters, seeds,
      pair order and configuration equal `data/final_inputs.json`; only the code differs. That
-     makes it a before/after on identical inputs.
+     makes it a before/after on identical inputs. These are the same frozen cases as v1.0.0,
+     repeated, so they are not held-out. Both changes were applied together, so the
+     before/after cannot say which one mattered.
    - **A held-out confirmation** of the composite task (`data/series2_confirmation_inputs.json`):
-     `MarkorCreateNoteAndSms` on seeds 301–303, both variants. No fix was tuned on these cases.
+     `MarkorCreateNoteAndSms` on seeds 301–303, both variants. No fix was tuned on these cases;
+     they are the only unseen ones.
 
    Both manifests were committed before the first series-2 episode started, and both parts run
    with the same flags as step 3. A run must select the same cases its manifest was frozen
@@ -161,7 +209,8 @@ all six. Results: [results.md](results.md#series-2-after-the-fix).
     zero;
   - agent success: the agent claimed completion and the verifier passed.
 - **Also reported:** steps, model requests, wall time, tokens and the returned model ID.
-  Three cases per cell support a small case comparison, not reliability or latency claims.
+  Three cases per cell support a small case comparison. They cannot show a difference between
+  the variants either way, and they support no reliability or latency claims.
 
 Failure classes are the course's five: `grounding`, `too_early`, `lost_value`, `wrong_app` and
 `false_done`. A human reviewer picks one per failed run from its first divergence. Infrastructure

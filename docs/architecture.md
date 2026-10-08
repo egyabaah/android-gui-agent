@@ -21,8 +21,11 @@ Each `GuiAgent.step(goal)` call does four things: observe, ask the policy for on
 validate it, and execute it. The policy sees:
 
 - the goal;
-- the current screenshot and accessibility elements (text for the first 30);
-- the last 12 history entries: earlier observation text, actions and their outcomes.
+- the current observation in full: every accessibility element of the current screen, plus the
+  current screenshot;
+- the last 12 history entries: actions, their outcomes and an earlier observation text. Only
+  the history is text-only and capped: at most 30 elements per step and 6,000 characters
+  (`observation_text` in `agent.py`).
 
 Old screenshots stay on disk but are never re-sent.
 
@@ -55,8 +58,16 @@ Every action is validated against the current observation:
 - the element index must exist, be enabled and (from v1.2.0) have on-screen bounds;
 - `input_text` needs an editable element;
 - coordinates must lie on the screen;
-- only the three task apps can be opened. The response schema has always listed only these;
-  up to v1.1.0 the validator also accepted Chrome and Files, which the schema never offered.
+- `open_app` accepts only Contacts, Markor and Simple SMS Messenger. The response schema has
+  always listed only these; up to v1.1.0 the validator also accepted Chrome and Files, which the
+  schema never offered.
+
+This list is not an application sandbox. It limits only `open_app`. The agent can still reach
+other apps by tapping, for example through the launcher after `navigate_home`, a share sheet or a
+notification. The traces show the share sheet: in composite 201 `evidence_state` the agent chose
+Simple SMS Messenger in Android's share chooser and never called `open_app` for it
+([step 10](../results/episodes/final/MarkorCreateNoteAndSms-201-evidence_state.md)). Nothing
+isolates the apps from each other; what contains a run is the disposable emulator, not this list.
 
 Before an action with an element index or coordinates is sent, the screen is read again. If the
 target has changed, the action is not sent, and the model is told so on its next turn. This
@@ -114,8 +125,13 @@ Both variants get the same inputs and budgets.
 
 The register is the model's own assessment. It is recorded under that label and never counts as
 verification, and it does not gate `complete`: the model may declare success while its own
-register reports an unmet postcondition (gating is future work). Whatever difference we measure can only be credited to this bundle as a whole:
-prompt structure, evidence citation and the carried expectation.
+register reports an unmet postcondition. Gating is future work (issue #17), and a gate on the
+latest verdict would not have stopped the recorded failures: the verdict rates only the previous
+step, and all five failed `evidence_state` episodes ended with `met`
+([failure-analysis.md](failure-analysis.md#would-a-completion-gate-have-stopped-these-failures)).
+Whatever difference we measure can only be credited to this bundle as a whole: prompt structure,
+evidence citation and the carried expectation. The same holds for latency: the variants differ
+in prompt length, output length and number of steps.
 
 ## Providers (`providers/`)
 

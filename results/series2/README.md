@@ -1,7 +1,8 @@
 # Series 2: the same cases after the fix
 
 Series 2 re-ran the 18 frozen final cases of v1.0.0 after two changes. Then it ran the composite
-task on three held-out seeds that no fix was tuned on. v1.0.0 stays as published in
+task on three held-out seeds that no fix was tuned on. Only these three seeds (301–303) are
+unseen; seeds 201–203 are the same cases as v1.0.0, repeated. v1.0.0 stays as published in
 [results/](../README.md); this folder has the same layout. The interpretation is in
 [docs/results.md](../../docs/results.md#series-2-after-the-fix) and
 [docs/failure-analysis.md](../../docs/failure-analysis.md#series-2-the-fix-before-and-after).
@@ -18,6 +19,8 @@ the source hash and the runner refuses the frozen manifests.
   `app_settings_reset`. In v1.0.0 a dotless `txt` carried over from one episode to the next.
 - **Exact-value rule.** One prompt sentence for both variants: type values exactly as the goal
   gives them, including punctuation, e.g. `.txt` with its leading dot.
+
+Both changes were applied together, so the improvement cannot be attributed to either one alone.
 
 Besides these two, the code since v1.0.0 adds the confirmation phase (seeds 301–303) and the
 Windows file-retry fix (commit `b622aa0`: retries in the supervisor's file handling). Neither
@@ -38,6 +41,11 @@ Verifier PASS out of 3 per task and variant, from [final/summary.md](final/summa
 On the same 18 cases, v1.0.0 scored 12 PASS and 6 PARTIAL: every composite episode got 0.5.
 The one series-2 failure (`MarkorCreateNote` 201, `evidence_state`) declared the note done
 before saving it.
+
+No difference between the variants is shown: `baseline` passed 9 of 9 of the final cases and
+`evidence_state` 8 of 9, and both passed 3 of 3 in the confirmation. Three cases per cell cannot
+show a difference either way. A PASS is the official verifier's check, which compares note and
+SMS texts approximately (see the [vocabulary](../../docs/evaluation.md#vocabulary)).
 
 ## Start here
 

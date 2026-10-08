@@ -143,12 +143,40 @@ traces cannot show whether it noticed; none of its episodes tried to repair the 
 repair attempts cost time: the composite `evidence_state` episodes
 took a median of 355 s and 31 steps, against 99 s and 15 steps for baseline.
 
-This is the most useful finding for the variant: the evidence register **surfaced** the unmet
-postcondition, but nothing in the loop **acted** on it. The model was free to call `complete`
-against its own evidence. A gate that refuses `complete` while the register reports an unmet
-postcondition, and returns that as feedback, is the obvious next step. It would have turned
-these three `false_done` endings into further repair attempts; whether those succeed is
-untested.
+This is a useful finding for the variant: the register's text **surfaced** the missing dot, but
+nothing in the loop **acted** on it. The model was free to call `complete` against its own
+evidence. Whether a gate on the register would have changed that is the next question, and the
+traces answer it with no.
+
+### Would a completion gate have stopped these failures?
+
+The gate in issue #17 would refuse `complete` while the register reports an unmet
+postcondition. A gate on the **latest verdict** would not have fired in any of the five failed
+`evidence_state` episodes. The register's verdict (`previous_postcondition`) rates only the
+expectation of the step before. At the `complete` step of all five, it said `met`:
+
+| Failed `evidence_state` episode | Verdict at the `complete` step | `not_met` verdicts in the episode |
+| --- | --- | --- |
+| Composite 201 (v1.0.0) | `met` (the SMS bubbles were on screen) | 8 of 31 |
+| Composite 202 (v1.0.0) | `met` (the SMS thread's preview was on screen) | 6 of 24 |
+| Composite 203 (v1.0.0) | `met` (the SMS bubbles were on screen) | 9 of 34 |
+| `MarkorCreateNote` 201 (series 2) | `met` (the text was in the editor) | 0 |
+| `MarkorCreateNote` 101 (development) | `met` (the text was in the editor) | 0 |
+
+The missing dot sits in the free text of `reason` at step 8 of composite 201 and step 7 of 202,
+where the verdict was still `met`; only at step 5 of 203 was the verdict itself `not_met`.
+
+Two stricter versions of the gate would not help either:
+
+- **Accumulating every `not_met` flag** misses the two `MarkorCreateNote` failures: they contain
+  no `not_met` verdict at all, because the model took the text visible in the editor as proof.
+- **Keeping every `not_met` for good** would also block episodes that recovered. In series 2,
+  5 of the 11 passing `evidence_state` episodes contain at least one `not_met` verdict (composite
+  201, 202 and 203 with 2, 3 and 1; confirmation 302 and 303 with 2 each) and still passed.
+
+So a gate on the register as it is would not have fixed these failures. No gate was run, so what
+a better one would do is untested. The gate (issue #17) and the analysis of agent context and
+completion by Emmanuel Gyabaah (issue #41) are future work, not part of the 9 Oct delivery.
 
 ## Series 2: the fix, before and after
 
@@ -212,7 +240,9 @@ the dialog; without the reset, it would have been pre-filled.
 
 Six composite episodes on cases no fix was tuned on, run right after the final cases:
 **6/6 PASS** ([summary](../results/series2/confirmation/summary.md),
-[episodes](../results/series2/episodes/README.md)).
+[episodes](../results/series2/episodes/README.md)). These are the only unseen episodes of the
+study. Seeds 201–203 in series 2 are the v1.0.0 cases again, so they are not held-out and say
+nothing about generalisation.
 
 | Seed | Needed | `baseline`: dialog showed → agent typed | `evidence_state`: dialog showed → agent typed | Steps (b / e) |
 | --- | --- | --- | --- | --- |
