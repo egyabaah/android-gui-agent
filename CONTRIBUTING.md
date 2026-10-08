@@ -1,15 +1,30 @@
 # Contributing
 
+## Where the code lives and how changes land
+
+- The code is on GitHub (`felixapel/agentic-ai-group-project`, private; remote `origin`).
+- `main` is protected: changes land only by pull request, with all 8 CI checks green
+  (`.github/workflows/ci.yml`: ruff; the tests on Ubuntu, macOS and Windows with Python 3.11
+  and 3.13; the offline Docker image). Pull requests are squash-merged and the branch is
+  deleted on merge.
+- After a merge the maintainer pushes `main` and the tags to a Gitea mirror (remote `gitea`,
+  a homelab backup that runs no CI).
+- The published results belong to tags: `v1.0.0` (final study) and `v1.1.0` (series 2). Any
+  change under `src/gui_agent` changes the source hash, so rerunning a published series means
+  checking out its tag; `main` refuses those manifests. The package version in `pyproject.toml`
+  (0.2.0) is not the release name; releases are named by tag.
+
 ## Workflow
 
-1. Branch from `main`: `feat/…`, `fix/…`, `docs/…` or `results/…`.
+1. Branch from `main`: `feat/…`, `fix/…`, `docs/…`, `test/…` or `chore/…`.
 2. Commit with [Conventional Commits](https://www.conventionalcommits.org/):
    `type(scope): subject`.
    - Types: `feat`, `fix`, `docs`, `test`, `refactor`, `chore`, `ci`, `perf`.
-   - Scopes: `agent`, `policy`, `providers`, `runner`, `cli`, `report`, `doctor`, `results`, `docs`.
-3. Open a pull request. CI must be green: ruff, the tests on Linux, macOS and Windows, and the
-   Docker build.
-4. Squash-merge. The branch is deleted on merge.
+   - The scope is optional and names the touched module or area, e.g. `agent`, `policy`,
+     `providers`, `runner`, `supervisor`, `device`, `report`, `doctor`, `cli`, `pages`,
+     `docker`, `ci`, `results`.
+3. Open a pull request; fill in the template.
+4. When CI is green, squash-merge.
 
 Before you push:
 
@@ -17,6 +32,10 @@ Before you push:
 python -B -m unittest discover -s tests
 uvx ruff@0.16.10 check . && uvx ruff@0.16.10 format --check .   # or: pip install -e ".[dev]"
 ```
+
+The three tests in `tests/test_anthropic_wire.py` check the request the real Anthropic SDK
+sends. They are skipped unless the `anthropic` extra is installed (`pip install -e
+".[anthropic]"`); CI installs it.
 
 ## Rules
 

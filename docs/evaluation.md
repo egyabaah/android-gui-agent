@@ -3,6 +3,23 @@
 **Research question.** With the same model and the same observed inputs, does evidence-linked
 postcondition checking (`evidence_state`) raise verified task completion over `baseline`?
 
+## Vocabulary
+
+| Term | Meaning |
+| --- | --- |
+| task | one AndroidWorld task type, e.g. `MarkorCreateNote` |
+| seed, case | a seed makes AndroidWorld generate fixed task parameters (names, texts, numbers). A case is a task plus a seed, e.g. `MarkorCreateNote` 203. Trial *n* is seed 100 + *n* in development, 200 + *n* in final, 300 + *n* in confirmation |
+| phase | development (seeds 101–103: debugging, never counted), final (201–203: not used while developing), confirmation (301–303: held out, never seen by any fix). "Held-out" in these docs means only 301–303 |
+| variant, pair | `baseline` or `evidence_state`. The two variants of one case form a pair and get identical task parameters |
+| episode, attempt | one run of the agent on one case and variant. An attempt is an episode as started, so an aborted one stays in the record |
+| verifier, score | AndroidWorld's own check of the device state after the episode (`is_successful`), never shown to the agent. PASS = 1.0, FAIL = 0 |
+| PARTIAL | a score between 0 and 1. Only the composite task has one: the mean of its note check and its SMS check, so 0.5 means one of the two passed |
+| evidence register, postcondition | what `evidence_state` adds to every action: the screen elements it relies on, the screen it expects next (the postcondition), and whether the previous expectation came true. It is the model's own claim, not verification, and it does not block `complete` |
+| collection | the folder `runs/<id>` that one `gui-agent run` writes: inputs, one folder per attempt, the attempt ledger and results |
+| manifest, freeze | `data/*_inputs.json`, written once by `gui-agent freeze`: every case's task parameters, the model and its configuration (budgets included), the AndroidWorld commit and the source hash. Its SHA-256 digest sits beside it in a `.sha256` file. A run whose configuration differs is refused |
+| source hash | SHA-256 over `src/gui_agent/**/*.py`. Any code change gives a new hash, so a frozen manifest can only be rerun at its tag |
+| series | runs made with one frozen code state: v1.0.0 is the final study, v1.1.0 is series 2 (the same 18 cases after the fix, plus the confirmation) |
+
 ## Course requirements and where they are met
 
 Sources: the course brief D1 (pp. 6–8 and 48–50) and the block-week syllabus. Both were supplied
@@ -12,7 +29,7 @@ Checked against both on 8 Oct 2026. "Open" items need people, not code.
 
 | Requirement (source) | Where it is met | Status |
 | --- | --- | --- |
-| Group of 3–5 (D1 p. 6); the syllabus says 2–4 | five members | **open:** ask the course which size applies |
+| Group of 3–5 (D1 p. 6); the syllabus says 2–4 | five members | **open:** to confirm with the course |
 | One agent: a class with a single `step()` that reads the screen and the task, chooses an action and says whether it is done (D1 p. 6) | `src/gui_agent/agent.py` (`GuiAgent.step`); the `status` action declares done | done |
 | Any model, its name given when presenting (D1 p. 6) | Claude Haiku 5.5 (`claude-haiku-5-5`, effort `high`), returned ID checked on every request: [model-card.md](model-card.md); slide 6 | done |
 | Three tasks from D1's AndroidWorld list, at least one per difficulty row (D1 pp. 6–7) | `ContactsAddContact` (warm-up), `MarkorCreateNote` (real work), `MarkorCreateNoteAndSms` (multi-app and memory): [tasks](#tasks) | done |
@@ -22,15 +39,15 @@ Checked against both on 8 Oct 2026. "Open" items need people, not code.
 | A run log, one row per run: task, run, model, observation, grounding, steps and budget, verifier, failure class, recording, note (D1 p. 49) | [results/run-log.md](../results/run-log.md), series 2: [final](../results/series2/final/run-log.md), [confirmation](../results/series2/confirmation/run-log.md), all from `gui-agent report` | rows done |
 | One failure class per run, from the fixed five (D1 p. 50) | proposed for every run that did not pass in [failure-analysis.md](failure-analysis.md#proposed-annotations); the run log says "pending review" until a teammate confirms them in `annotations.csv` | **open:** human review, issue #4 |
 | Re-run the evaluation when the model or provider changes (D1 p. 48) | one model and provider for all counted runs; the Qwen development runs are reported apart and never counted | done |
-| Working implementation (syllabus) | the package, 140 offline tests on Linux, macOS and Windows, Docker | done |
+| Working implementation (syllabus) | the package, the offline test suite on Linux, macOS and Windows, Docker | done |
 | Evaluation results (syllabus) | [results.md](results.md), [results/summary.md](../results/summary.md), [series 2](../results/series2/README.md) | done |
 | Trajectory logs (syllabus; D1 p. 8) | `trace.jsonl` per episode in [results/raw](../results/raw) and [series 2](../results/series2/raw); one page per episode in [episodes](../results/episodes/README.md) | done |
 | At least one failure analysed (syllabus; D1 p. 8) | [failure-analysis.md](failure-analysis.md): the lost dot and the leftover extension (v1.0.0), done declared before saving (development and series 2) | done |
 | One documented improvement with before/after results (syllabus) | series 2 on the 18 frozen v1.0.0 cases: composite task 0/6 → 6/6, plus 6/6 on new seeds ([failure-analysis.md](failure-analysis.md#series-2-the-fix-before-and-after)) | done |
-| Demo and selected use case (D1 p. 8) | demo GIF in the [README](../README.md); in the talk one recorded episode played in full ([presentation.md](presentation.md#demo-and-clips)) | done; ask whether it must be live |
+| Demo and selected use case (D1 p. 8) | demo GIF in the [README](../README.md); in the talk one recorded episode played in full ([presentation.md](presentation.md#demo-and-clips)) | done; **open:** confirm with the course whether the demo must be live |
 | Reproducibility (syllabus) | pinned AndroidWorld commit and environment, frozen manifests with SHA-256, source hash, the [offline number check](../results/README.md#check-the-numbers-yourself), CI | done |
 | Presentation of 10–30 min plus 5–10 min Q&A, covering the use case, design, implementation, results, findings and at least one failure (syllabus; D1 p. 8) | [presentation.md](presentation.md), [slides](slides/slides.pdf) | slides done; **open:** names on slide 1, rehearsal |
-| Submission (syllabus) | channel, format and deadline are not stated in D1 or the syllabus | **open:** ask the course |
+| Submission (syllabus) | channel, format and deadline are not stated in D1 or the syllabus | **open:** to confirm with the course |
 
 ## Tasks
 
@@ -42,8 +59,8 @@ Checked against both on 8 Oct 2026. "Open" items need people, not code.
 
 Felix chose this set on 7 Oct 2026 to fit the deadline. The note workflow is shared between
 the two Markor tasks, and the composite adds a cross-app transfer. The original proposal
-(Contacts, Calendar, ExpenseFromMarkor) needed more date and extraction work than Friday
-allowed.
+(Contacts, Calendar, ExpenseFromMarkor) needed more date and extraction work than the
+deadline (talk on 9 Oct 2026) allowed.
 
 The policy receives only the generated goal and what is on screen. It never sees the task
 parameters, app databases or verifier state. AndroidWorld's own task setup resets the apps for
@@ -147,9 +164,8 @@ Failure classes are the course's five: `grounding`, `too_early`, `lost_value`, `
 `false_done`. A human reviewer picks one per failed run from its first divergence. Infrastructure
 problems have their own fields and are not failure classes.
 
-**Fallback.** If timing projects the 18-run batch past about four hours, we declare a 12-run
-design **before** the freeze: all baseline runs plus three `evidence_state` runs on the hard
-task. Improvement claims then cover that task only.
+**Fallback (not needed).** Had the 18-run batch been projected past about four hours, a 12-run
+design would have been declared before the freeze. The batch took 42 minutes.
 
 ## Model choice
 
@@ -170,8 +186,11 @@ Before the freeze:
 
 ## Development runs
 
-Development runs use seeds 101–103 and never enter the final tables. Each one is recorded and
-has an episode page in [results/episodes](../results/episodes/README.md).
+Development runs use seeds 101–103 and never enter the final tables. The Claude Haiku runs and
+Qwen runs 4–7 are published with their traces and an episode page in
+[results/episodes](../results/episodes/README.md). Qwen runs 1–3, the smoke run and the cut-off
+attempt were early debugging runs on older code; their collections stay on the development host
+and only their report rows are quoted below.
 
 ### Claude Haiku 5.5, before the freeze
 
@@ -191,7 +210,8 @@ cost $0.09.
 ### Qwen3.8-27B, before the model choice
 
 All runs used `qwen3.8-27b` on vLLM, the baseline variant and development seeds. The numbers
-come from `gui-agent report`. Runs on the same task and seed had identical task parameters
+come from `gui-agent report`. These fixes were development work before the model choice; the
+project's documented before/after improvement is series 2 (protocol step 5). Runs on the same task and seed had identical task parameters
 (same parameter hash).
 
 | Run | Task | Seed | Verifier | Claimed done | Stop | Steps | Requests | Time | Tokens in / out |

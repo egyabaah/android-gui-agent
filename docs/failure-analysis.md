@@ -86,8 +86,7 @@ became six partial scores.
 The mechanism is visible on the emulator itself. After the batch, Markor's settings file
 (`shared_prefs/app.xml`) contained
 `<string name="pref_key__new_file_dialog_lastused_extension">md</string>`: the dotless value
-the last episode left. (Earlier versions of this page named
-`net.gsantner.markor_preferences.xml`; the key is in `app.xml`, checked on the AVD on 8 Oct.)
+the last episode left.
 
 What this means for the experiment:
 
@@ -156,13 +155,14 @@ published; series 2 has its own code (tag `v1.1.0`), frozen inputs and results
 | **Exact-value rule** (prompt, both variants) | *"Type values exactly as the goal gives them, including case and punctuation. When a value is split across fields, such as a file name and its extension, each field must hold its exact part, e.g. ".txt" with its leading dot."* |
 
 Besides these two, the code since v1.0.0 adds the confirmation phase (seeds 301–303) and the
-Windows fix for #14 (retries in the supervisor's file handling). Neither changes what the agent
-does.
+Windows file-retry fix (commit `b622aa0`: retries in the supervisor's file handling). Neither
+changes what the agent does.
 
 The reset rewrites the settings file in place. Its first version used `sed -i`, which writes a
-new file. Written by root, that file got the SELinux level `s0` without Markor's categories, so
-Markor could not have opened it. The live check on the AVD before the freeze caught this; the
-final version keeps the file's label and every other setting, and the dialog then shows `.md`.
+new file. Written by root, that file got the SELinux (Android's access control) level `s0`
+without Markor's categories, so Markor could not have opened it. The live check on the AVD
+before the freeze caught this; the final version keeps the file's label and every other
+setting, and the dialog then shows `.md`.
 
 ### The same 18 cases, before and after
 
@@ -274,7 +274,7 @@ presses Enter.
 
 **Fix:** one line per action type in the system prompt, for example *"input_text: taps the
 editable element at index, replaces its content with text, then presses Enter; there is no need
-to click the field first."* (PR #8). It was the only change to the agent between runs 4–5 and
+to click the field first."* (commit `167c7b7`). It was the only change to the agent between runs 4–5 and
 6–7.
 
 Earlier development fixes (Contacts runs 1 → 3) are in

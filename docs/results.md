@@ -149,7 +149,7 @@ request.
 | Device | AVD `AgenticTum_Disposable`: Android 13 emulator image (`sdk_gphone64_x86_64`), 1080 × 2400, on Felix's laptop (Linux, KVM) |
 | Recording | emulator console WebM, 1080 × 2400, 24 fps, one per episode |
 | Accounting | [`raw/d1e76b71…/attempts.jsonl`](../results/raw/d1e76b71df9d42839743a68054acd00a/attempts.jsonl): 18 started, 18 finished, 18 evaluated |
-| Code for a rerun | tag [`v1.0.0`](https://github.com/felixapel/agentic-ai-group-project/releases/tag/v1.0.0). Later code changes (from the Windows fix for #14 on) change the source hash, and the runner refuses the frozen manifest on them. |
+| Code for a rerun | tag [`v1.0.0`](https://github.com/felixapel/agentic-ai-group-project/releases/tag/v1.0.0). Later code changes (from the Windows file-retry fix, commit `b622aa0`, on) change the source hash, and the runner refuses the frozen manifest on them. |
 | Series 2 | manifests, source hash `8b8d229c…`, collections and accounting in [results/series2](../results/series2/README.md#how-runs-were-counted); model identity 273 of 273 exact; code for a rerun: tag [`v1.1.0`](https://github.com/felixapel/agentic-ai-group-project/releases/tag/v1.1.0). Besides the two changes, the series-2 code adds the confirmation phase and the Windows fix for #14 (retries in the supervisor's file handling); neither changes what the agent does. |
 
 ## Limits

@@ -6,6 +6,10 @@ task on three held-out seeds that no fix was tuned on. v1.0.0 stays as published
 [docs/results.md](../../docs/results.md#series-2-after-the-fix) and
 [docs/failure-analysis.md](../../docs/failure-analysis.md#series-2-the-fix-before-and-after).
 
+These results were produced by the code at tag `v1.1.0`. The report check works with the
+current code too; rerunning the episodes needs `git checkout v1.1.0`, because later code changes
+the source hash and the runner refuses the frozen manifests.
+
 **What changed** (tag `v1.1.0`, source hash `8b8d229c…`):
 
 - **Settings reset.** Before every Markor episode, the worker removes the extension Markor's
@@ -16,8 +20,8 @@ task on three held-out seeds that no fix was tuned on. v1.0.0 stays as published
   gives them, including punctuation, e.g. `.txt` with its leading dot.
 
 Besides these two, the code since v1.0.0 adds the confirmation phase (seeds 301–303) and the
-Windows fix for #14 (retries in the supervisor's file handling). Neither changes what the agent
-does.
+Windows file-retry fix (commit `b622aa0`: retries in the supervisor's file handling). Neither
+changes what the agent does.
 
 ## Results
 

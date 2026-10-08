@@ -52,13 +52,52 @@ coordinates. `complete` and `infeasible` map to AndroidWorld's `status` action.
 
 Every action is validated against the current observation:
 
-- the element index must exist and be enabled;
+- the element index must exist, be enabled and (from v1.2.0) have on-screen bounds;
 - `input_text` needs an editable element;
 - coordinates must lie on the screen;
-- only the three task apps can be opened.
+- only the three task apps can be opened. The response schema has always listed only these;
+  up to v1.1.0 the validator also accepted Chrome and Files, which the schema never offered.
 
-Before an action is sent, the screen is read again. If it has changed, the action is not sent,
-and the model is told so on its next turn.
+Before an action with an element index or coordinates is sent, the screen is read again. If the
+target has changed, the action is not sent, and the model is told so on its next turn. This
+narrows the window but cannot close it: AndroidWorld takes its own snapshot when it acts. A
+coordinate click needs a pixel-identical screen, so a ticking clock or a blinking cursor can
+also cause a rejection, which costs one error slot.
+
+## One step through the code
+
+What one `GuiAgent.step(goal)` call does, file by file:
+
+1. **`agent.py`, `GuiAgent.step`** checks the step, request, action and time budgets, then
+   calls `observe()`.
+2. **`android_env.py`, `AndroidWorldEnvironment.observe`** reads AndroidWorld's state with
+   `wait_to_stabilize=True`, so the screenshot and the element tree come from the same moment.
+   `serialize_elements` turns the UI elements into plain dicts; the pixels become a PNG.
+3. **`agent.py`** saves the screenshot (`screen_NNN.png`), builds the text history of the last
+   12 steps and writes `step_in_progress.json`, so a crash leaves the in-flight state on disk.
+4. **`policy.py`, `ModelPolicy.decide`** builds the system prompt (`SYSTEM`, plus
+   `EVIDENCE_INSTRUCTION` for `evidence_state`), the strict schema (`action_schema`) and the
+   image, and calls the provider.
+5. **`providers/anthropic_messages.py`, `AnthropicMessages.complete`** sends exactly one
+   request through the official SDK (no retry, no redirect) and records the usage, the returned
+   model ID and the raw output, with any echoed key redacted.
+6. **`policy.py`** refuses an unexpected model ID (`model_identity`). `normalize_action` parses
+   the JSON, drops the unused null fields (`canonical_action`), checks the evidence register for
+   `evidence_state`, and maps `complete` and `infeasible` to AndroidWorld's `status` action.
+7. **`agent.py`, `validate_action`** checks the action against the current observation
+   (`ACTION_CONTRACTS`, index, bounds, editable, coordinates, app list); then the no-progress
+   check runs.
+8. **`android_env.py`, `execute`** re-reads the screen for an index or coordinate target,
+   builds AndroidWorld's `JSONAction` and calls `execute_action`. Any exception from that call
+   becomes `ActionOutcomeUnknown`: the action may have run, so it is never replayed.
+9. **`agent.py`** appends the step record to `trace.jsonl` in a `finally` block, so even a
+   failed step is logged, and returns a `StepResult`.
+
+After the last step, `evaluate_episode` asks the official verifier (`verify`, which calls the
+task's `is_successful`) for the score. Around this loop, `runner.py` (`run_worker`) sets up the
+task and the recording under the phase deadlines in `PHASE_SECONDS`. The parent process
+(`runner.py` `execute`, `supervisor.py` `supervise`) enforces those deadlines and holds the
+emulator lock.
 
 ## Policy variants (`policy.py`)
 
@@ -116,8 +155,9 @@ that might have gone through is never replayed blindly.
   was recorded completely.
 - **Checkpoints.** A step-in-progress checkpoint is written before every model call and every
   action, and each trace line is flushed as it happens.
-- **Attempt log.** `attempts.jsonl` is append-only. The verifier score is saved before
-  teardown.
+- **Attempt log.** `attempts.jsonl` is append-only. The verifier score is saved as soon as the
+  verifier returns: before the terminal screenshot, the recording stop and the teardown, any of
+  which can hang.
 - **Provenance.** Every collection records:
   - the SHA-256 of `src/gui_agent/**/*.py`;
   - the AndroidWorld commit;

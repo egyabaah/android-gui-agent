@@ -64,7 +64,8 @@ The probe ends with `[ok] probe … returned claude-haiku-5-5 (exact)`. In Docke
 section shows `[FAIL]` for AndroidWorld, adb and KVM. That is expected: the image has no
 emulator, and those checks only count with `--live`. To reach a model server on your own
 machine from Docker (Ollama, LM Studio), use `--base-url http://host.docker.internal:<port>/...`.
- `.env` is gitignored. `gui-agent` loads it from the current
+
+`.env` is gitignored. `gui-agent` loads it from the current
 directory at start-up, and real environment variables win over it. Key values are never printed
 and never written to run outputs: runs record the variable name only. `doctor` shows whether
 the configured key is set and `doctor --probe` checks that it works. Which flag selects which

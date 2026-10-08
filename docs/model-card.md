@@ -8,7 +8,7 @@ it cost.
 | Model | Claude Haiku 5.5 (Anthropic) |
 | Requested model ID | `claude-haiku-5-5` (a pinned snapshot; the ID carries no date) |
 | Returned model ID | `claude-haiku-5-5` on every request (exact match, checked per request): 233 of 233 final, 273 of 273 in series 2 |
-| API | Anthropic Messages, `https://api.anthropic.com`, official `anthropic` Python SDK 1.11.0 |
+| API | Anthropic Messages, `https://api.anthropic.com`, official `anthropic` Python SDK: 1.11.0 on the live host that ran every episode ([requirements/live-linux.txt](../requirements/live-linux.txt)); `uv.lock` and the Docker image pin 1.12.0; `tests/test_anthropic_wire.py` checks the exact request the installed SDK sends |
 | Chosen | 7 Oct 2026 by Felix; probed and tested on development seeds before the freeze (below) |
 | Frozen | 7 Oct 2026, 22:07 UTC, in [`data/final_inputs.json`](../data/final_inputs.json) (SHA-256 `2fee68ab…`), with source hash `f5797ed8…` |
 | Series 2 | 8 Oct 2026: same model and configuration, frozen again in `data/series2_*_inputs.json` with source hash `8b8d229c…`; the prompt gained one rule (below) |
@@ -55,12 +55,18 @@ switched the project to Claude Haiku 5.5:
 
 1. **Probe** (`gui-agent doctor --probe`, one real request). The first probe failed with HTTP
    400: Anthropic rejects an `enum` combined with a type list in the schema. Nullable fields
-   became `anyOf` [type, null] (PR #11). The second probe returned a valid action in 2.8 s from
-   `claude-haiku-5-5`.
+   became `anyOf` [type, null] (commit `8bcc4ed`). The second probe returned a valid action in
+   2.8 s from `claude-haiku-5-5`.
 2. **Development round** (seed 101, all three tasks, both variants, same flags as the final
    runs). 5 of 6 episodes passed. The failure is analysed in
    [failure-analysis.md](failure-analysis.md#development-declared-done-before-saving).
 3. **Freeze.** The configuration was frozen with the final inputs before any final episode ran.
+
+**Why not GELab-Zero**, the GUI model named in the course slides? The course allows any model, as
+long as it is named. A general vision-language model behind our own `step()` agent keeps the
+harness, the action validation and the verifier ours. GELab-Zero (StepFun, 4B parameters, MIT
+licence) is a specialised GUI model with its own action format; trying it would need an adapter
+and, like any model change, a new series.
 
 ## Usage and cost
 

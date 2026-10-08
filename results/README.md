@@ -4,6 +4,10 @@ Everything the final study (v1.0.0) produced, and how to check any number yourse
 run after the fixes, has its own folder: [series2/](series2/README.md). The interpretation
 is in [docs/results.md](../docs/results.md) and [docs/failure-analysis.md](../docs/failure-analysis.md).
 
+These results were produced by the code at tag `v1.0.0`. The report check below works with the
+current code too. Rerunning the episodes needs `git checkout v1.0.0`: later code changes the
+source hash, and the runner refuses the frozen manifest.
+
 ## Start here
 
 | File | What it is |

@@ -7,6 +7,9 @@ screen (screenshot plus accessibility tree), asks a vision-language model for on
 validates the action and executes it on an emulator. When the agent stops, AndroidWorld's
 official verifier scores the episode. Every episode is screen-recorded.
 
+**Research question.** With the same model and the same observed inputs, does evidence-linked
+postcondition checking (`evidence_state`) raise verified task completion over `baseline`?
+
 | Course row | AndroidWorld task | Passes when (official verifier) |
 | --- | --- | --- |
 | Warm-up | `ContactsAddContact` | the requested contact exists |
@@ -22,17 +25,24 @@ official verifier scores the episode. Every episode is screen-recorded.
 </p>
 
 **Experiment.** Two policy variants get the same observations, model and budgets. `baseline`
-proposes one action. `evidence_state` also cites the screen elements it relies on, predicts the
-next screen, and checks that prediction on the following turn. The final study ran 3 tasks ×
-3 frozen cases × 2 variants = 18 recorded episodes on held-out seeds 201–203, with Claude Haiku
-5.5 (`claude-haiku-5-5`, effort `high`). Series 2 ran the same 18 cases again after a fix,
-plus 6 composite episodes on new held-out seeds 301–303. See [evaluation](docs/evaluation.md).
+proposes one action. `evidence_state` also writes a small *evidence register* with every
+action: the screen elements it relies on, the screen it expects next (its *postcondition*), and
+whether its previous expectation came true. The final study ran 3 tasks × 3 frozen cases ×
+2 variants = 18 recorded episodes on the final seeds 201–203 (not used during development), with
+Claude Haiku 5.5 (`claude-haiku-5-5`, effort `high`). Series 2 ran the same 18 cases again after
+a fix, plus 6 composite episodes on the confirmation seeds 301–303, which no fix had seen. Terms
+are defined in the [vocabulary](docs/evaluation.md#vocabulary); the protocol is in
+[evaluation](docs/evaluation.md).
+
+**Read in 20 minutes:** this page; [results](docs/results.md) for what happened;
+[failure analysis](docs/failure-analysis.md) for why; one episode page, e.g. the demo above;
+[evaluation](docs/evaluation.md) for the protocol and the course requirements.
 
 ## Results
 
-8 Oct 2026, verifier PASS out of 3 per task and variant. v1.0.0 is the frozen final study;
-series 2 ran the same cases, with identical task parameters, after two fixes from the failure
-analysis.
+Results of 8 Oct 2026. Each cell counts the episodes the official verifier scored PASS, out of
+3 per task and variant. v1.0.0 is the frozen final study; series 2 re-ran the same cases, with
+identical task parameters, after two fixes derived from the failure analysis.
 
 | Task (course row) | v1.0.0 `baseline` | v1.0.0 `evidence_state` | Series 2 `baseline` | Series 2 `evidence_state` |
 | --- | --- | --- | --- | --- |
@@ -40,6 +50,9 @@ analysis.
 | `MarkorCreateNote` (real work) | **3/3** | **3/3** | **3/3** | 2/3 |
 | `MarkorCreateNoteAndSms` (multi-app) | 0/3, 3 partial (0.5) | 0/3, 3 partial (0.5) | **3/3** | **3/3** |
 | `MarkorCreateNoteAndSms`, new seeds 301–303 | – | – | **3/3** | **3/3** |
+
+Partial (0.5) is AndroidWorld's own score for the composite task: the mean of its note check and
+its SMS check, so one of the two passed. It counts as not passed.
 
 - **Single-app tasks: 23 of 24 across both series.** v1.0.0 passed all 12 in 7–9 steps and
   40–82 s. Series 2 passed 11; one `evidence_state` episode typed the note and declared done
@@ -54,8 +67,9 @@ analysis.
   punctuation. Every note got its exact name, `.txt` on a held-out seed included, and every
   SMS went out once.
 - **`evidence_state` noticed, but did not fix.** In v1.0.0 its evidence register flagged the
-  wrong file name in all three of its composite episodes; it still declared success. Neither
-  series shows a difference between the variants.
+  wrong file name in all three of its composite episodes; it still declared success. The
+  register is advice to the model, not a gate on `complete`; making it one is future work.
+  Neither series shows a difference between the variants.
 - **Cost:** $0.44 for the 18 v1.0.0 episodes and $0.46 for the 24 of series 2, at list price.
 
 Details: [results](docs/results.md), [failure analysis](docs/failure-analysis.md),
@@ -80,7 +94,10 @@ Details: [results](docs/results.md), [failure analysis](docs/failure-analysis.md
 | Run it yourself | [Get started](#get-started) below, details in [docs/setup.md](docs/setup.md) |
 | Use another model or endpoint | [docs/providers.md](docs/providers.md) |
 | How we work, how to review a video | [CONTRIBUTING.md](CONTRIBUTING.md) |
-| Who does what | [issues](https://github.com/felixapel/agentic-ai-group-project/issues) |
+| Who does what | [issues](https://github.com/felixapel/agentic-ai-group-project/issues), roles in [presentation.md](docs/presentation.md) |
+
+The repository and its releases (videos) are private: teammates and graders need an invitation
+to the GitHub repository.
 
 ## Get started
 
@@ -92,8 +109,8 @@ Pick what you want to do. Everything except live runs works on Windows, macOS an
 | Check the published numbers myself | the same | 1 min | [B](#b-check-the-published-numbers) |
 | Use Docker instead of a local Python | Docker | 3 min | [C](#c-docker-any-os) |
 | Look at the recorded episodes | a browser | – | [episodes](results/episodes/README.md), [releases](https://github.com/felixapel/agentic-ai-group-project/releases) |
-| Run a live episode on the emulator | Linux x86-64 with KVM, 16 GB RAM, 15 GB disk, an Anthropic key | first setup, then ~1 min and ~$0.01 per episode | [D](#d-live-episode-linux-with-kvm) |
-| Reproduce the whole study | the same | ~45 min, ~$0.45 for 18 episodes | [evaluation.md](docs/evaluation.md#protocol) |
+| Run a live episode on the emulator | Linux x86-64 with KVM (hardware virtualization), 16 GB RAM, 15 GB disk, an Anthropic key | first setup, then ~1 min and ~$0.01 per `ContactsAddContact` episode (composite task: up to ~$0.07) | [D](#d-live-episode-linux-with-kvm) |
+| Reproduce the whole study | the same, at tag `v1.0.0` (series 2: `v1.1.0`); `main` refuses the frozen manifests | ~45 min, ~$0.45 for 18 episodes | [evaluation.md](docs/evaluation.md#protocol) |
 
 ### A. Run the tests (any OS)
 
@@ -120,6 +137,10 @@ python -m pip install -e ".[anthropic]"
 python -B -m unittest discover -s tests
 gui-agent plan --phase final
 ```
+
+`py -3.13` picks an installed Python 3.13; any 3.11 or newer works (`py -0` lists them). If
+PowerShell refuses to run `Activate.ps1`, allow scripts for this window first:
+`Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass`.
 
 Or, with [uv](https://docs.astral.sh/uv/) on any OS (it fetches Python 3.11 itself):
 `uv sync --all-extras`, then `uv run python -B -m unittest discover -s tests` and
@@ -157,10 +178,13 @@ To test your API key from Docker, put it in `.env` (`cp .env.example .env`) and 
 ### D. Live episode (Linux with KVM)
 
 Follow [docs/setup.md](docs/setup.md#live-host-linux) once: install the prerequisites, run
-`scripts/setup_androidworld.sh`, start the emulator, set up the task apps, and put your
-`ANTHROPIC_API_KEY` in `.env`. After that, each live episode is:
+`scripts/setup_androidworld.sh` (it also creates the AVD, the Android Virtual Device that
+emulates the phone), set up the task apps, and put your `ANTHROPIC_API_KEY` in `.env`. After that, start the
+emulator ([setup step 2](docs/setup.md#2-start-the-emulator)) and run an episode:
 
 ```bash
+tmux new-session -d -s aw-emulator "$HOME/Android/Sdk/emulator/emulator -avd AgenticTum_Disposable -port 5554 -no-snapshot -grpc localhost:8554 -no-window -no-audio"
+sleep 20                           # the emulator boots in about 12 s
 export PATH="$HOME/.local/share/androidworld/venv/bin:$PATH"
 gui-agent doctor --live            # every check must say [ok]
 gui-agent run --phase development --tasks ContactsAddContact --trials 1 --variants baseline \
@@ -173,20 +197,11 @@ screenshots the model saw and the step trace are in its `attempts/` folder.
 
 ## Model providers
 
-The project uses `anthropic` (the default). One flag picks another endpoint. Every setting is
-frozen into each run, and each decision makes exactly one request: no retries, no redirects, no
-fallback model. Details are in [docs/providers.md](docs/providers.md).
-
-| `--provider` | API | Key variable |
-| --- | --- | --- |
-| `anthropic` (default) | Anthropic Messages (official SDK) | `ANTHROPIC_API_KEY` |
-| `openai` | OpenAI Responses | `OPENAI_API_KEY` |
-| `gemini` | Gemini OpenAI-compatible endpoint | `GEMINI_API_KEY` |
-| `openrouter` | OpenRouter | `OPENROUTER_API_KEY` |
-| `deepseek` | DeepSeek (text only) | `DEEPSEEK_API_KEY` |
-| `opencode` | opencode Go (Anthropic-compatible) | `OPENCODE_API_KEY` |
-| `vllm`, `lmstudio`, `ollama` | local servers | none |
-| `openai-compatible`, `anthropic-compatible` | any such endpoint, with `--base-url` | optional |
+The study uses `anthropic` (the default). `--provider` picks another endpoint: OpenAI, Gemini,
+OpenRouter, DeepSeek, opencode, local vLLM, LM Studio or Ollama servers, or any OpenAI- or
+Anthropic-compatible URL. Every setting is frozen into each run, and each decision makes exactly
+one request: no retries, no redirects, no fallback model. The provider list, key variables and
+flags are in [docs/providers.md](docs/providers.md).
 
 ## Repository layout
 
@@ -198,11 +213,13 @@ src/gui_agent/
   android_env.py   AndroidWorld observation and action adapter with stale-screen guards
   tasks.py         the three tasks, seeds and the paired plan
   runner.py        freeze, manifest, one supervised worker per episode, collection files
-  device.py        adb, AVD identity, emulator console recording
+  device.py        adb (Android Debug Bridge), AVD identity, emulator recording, Markor reset
   supervisor.py    watchdog, phase deadlines, emulator lock, atomic files
   report.py        run log, task x variant table, CSV/JSON
   doctor.py        readiness checks and the one-request probe
   cli.py           gui-agent plan | freeze | run | report | doctor
+  dotenv.py        .env loader (real environment variables win)
+  __main__.py      python -m gui_agent; also the entry point of each worker process
 tests/             stdlib unittest; no emulator and no network
 scripts/           live-host setup; episode pages, usage table and release assets
 requirements/      exact package sets: live-linux.txt (live host), docker.txt (image)
@@ -215,8 +232,9 @@ docs/              results, failure analysis, model card, evaluation, architectu
 ## Team
 
 Five students. Felix Apel built the agent, the harness and the runs. The other roles are task
-walkthroughs, video review and failure annotation, failure analysis, slides and rehearsal.
-They are assigned in the repository issues. See [CONTRIBUTING.md](CONTRIBUTING.md) for how we
+walkthroughs, video review and failure annotation, failure analysis, slides and rehearsal
+(defined in [presentation.md](docs/presentation.md); people are assigned in the repository
+issues). See [CONTRIBUTING.md](CONTRIBUTING.md) for how we
 work.
 
 **AI assistance.** The code and docs were written with AI coding assistants (Claude Code,
