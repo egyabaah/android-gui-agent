@@ -1,8 +1,9 @@
 """Turn recorded collections into the course run log, a task x variant table and CSV/JSON.
 
-The first started attempt of each case counts; later attempts are listed but never replace it.
-Verified, partial, unverified and not-run outcomes stay separate. Failure classes come only
-from human review (annotations CSV), never from the agent.
+Called by cli.py (`gui-agent report`). It reads what runner.py wrote: results.json, attempts.jsonl and
+each attempt's trace.jsonl. The first started attempt of each case counts; later attempts are listed
+but never replace it. Verified, partial, unverified and not-run outcomes stay separate. Failure
+classes come only from human review (annotations CSV), never from the agent.
 """
 
 import csv
@@ -60,6 +61,11 @@ def _load(collection, warnings):
 
 
 def _outcome(row):
+    """PASS (score 1), PARTIAL (0 < score < 1), FAIL (score 0), UNVERIFIED (no usable score) or NOT_RUN.
+
+    NOT_RUN means the case never started (no attempt id). Only the official verifier's score counts,
+    never the agent's own claim. A started attempt without a score is UNVERIFIED, not FAIL.
+    """
     if not row.get("attempt_id"):
         return "NOT_RUN"
     score = row.get("verifier_score")
@@ -78,6 +84,8 @@ def _trace_facts(collection, row, warnings):
         for step in _jsonl(trace, f"{collection.name}/{row['run_directory']}/{name}", warnings):
             model = step.get("model") or {}
             usage = model.get("usage") or {}
+            # Anthropic's input_tokens excludes cache reads and writes, so both are added. OpenAI-style
+            # prompt_tokens already includes cached tokens, and those APIs have no cache_* fields.
             tokens_in += (usage.get("input_tokens") or usage.get("prompt_tokens") or 0) + (
                 (usage.get("cache_read_input_tokens") or 0) + (usage.get("cache_creation_input_tokens") or 0)
             )
@@ -87,6 +95,13 @@ def _trace_facts(collection, row, warnings):
 
 
 def _entry(collection, metadata, row, warnings):
+    """Flatten one row into a report record: identity, outcome, budgets used, tokens and the video path.
+
+    max_steps and screenshots come from the collection's frozen configuration. `agent_success` needs both
+    the agent's claim and a verifier PASS. `recording` starts at the collection folder name (POSIX style
+    on every OS) or is "missing". The review fields start empty; _annotations fills them from the CSV.
+    A case that never started (NOT_RUN) keeps zero tokens and no recording.
+    """
     config = metadata.get("configuration") or {}
     entry = {
         "phase": row["phase"],
@@ -165,6 +180,10 @@ def _median(values):
 
 
 def _summary(rows):
+    """The task x variant table: outcome counts, medians and token totals per (phase, task, variant).
+
+    `runs` counts every planned case; medians and token totals use only the attempts that started.
+    """
     groups = {}
     for row in rows:
         groups.setdefault((row["phase"], row["task"], row["variant"]), []).append(row)
@@ -196,6 +215,14 @@ def _summary(rows):
 
 
 def build(collections, *, annotations=None):
+    """Combine collection directories into one report dict: rows, summary, later attempts and warnings.
+
+    One counted row per case and variant: its first started attempt, ordered by the "started" event
+    time in attempts.jsonl. Later attempts, also from other collections, go to `not_counted`. A planned
+    case that never started is a NOT_RUN row. Warnings cover skipped damaged log lines, reruns with
+    different task parameters, and collections of mixed provenance (code, configuration, AndroidWorld
+    revision) that must not be pooled. With `annotations`, the human review is merged into the rows.
+    """
     planned, attempts, provenance, warnings = {}, {}, [], []
     for collection in map(Path, collections):
         metadata, rows, started = _load(collection, warnings)
@@ -212,6 +239,7 @@ def build(collections, *, annotations=None):
             key = (row["case_id"], row["variant"])
             planned.setdefault(key, (collection, metadata, row))
             if row.get("attempt_id"):
+                # "~" sorts after every ISO timestamp: an attempt with no started event counts last.
                 attempts.setdefault(key, []).append(
                     (started.get(row["attempt_id"], "~"), collection, metadata, row)
                 )
@@ -224,6 +252,7 @@ def build(collections, *, annotations=None):
                 f"{key[0]} ({key[1]}) ran with different task parameters in different collections;"
                 " these are not reruns of one case."
             )
+        # [1:] drops the start timestamp used for ordering; _entry takes (collection, metadata, row).
         first = ordered[0][1:] if ordered else plan
         counted.append(_entry(*first, warnings))
         not_counted += [_entry(*later[1:], warnings) for later in ordered[1:]]
@@ -301,6 +330,7 @@ def run_log(result):
 
 
 def summary_markdown(result):
+    """summary.md: the task x variant table, the warnings, and the later attempts that were not counted."""
     header = ["phase", "task", "variant", "runs", "verifier PASS", "partial", "fail", "unverified", "not run",
               "agent success", "missing video", "median steps", "median wall s", "median model requests",
               "tokens in", "tokens out"]  # fmt: skip
@@ -335,6 +365,11 @@ def summary_markdown(result):
 
 
 def write(result, output_dir):
+    """Write index.json, index.csv, run-log.md and summary.md to `output_dir` and return it.
+
+    The CSV and the run log hold the counted rows only; the later attempts appear in index.json and
+    summary.md.
+    """
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     atomic_json(output_dir / "index.json", result)

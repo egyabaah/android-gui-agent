@@ -1,4 +1,8 @@
-"""Minimal .env loader (stdlib only). Real environment variables always win; values are never logged."""
+"""Minimal .env loader (stdlib only). Real environment variables always win; values are never logged.
+
+cli.main calls it once, before the parser reads its GUI_AGENT_* defaults; the providers then find their
+API keys in os.environ.
+"""
 
 import os
 import re
@@ -6,6 +10,16 @@ from pathlib import Path
 
 
 def _value(raw):
+    """The value of a KEY=value line. The quoting rules:
+
+    - Surrounding whitespace is stripped.
+    - A value wrapped in one matching pair of single or double quotes is taken as written between
+      them: spaces and `#` inside stay, and there are no escape sequences.
+    - A quoted value followed by ` # comment` gives the quoted text only.
+    - An unquoted value ends at the first ` #` (a space, then #); a `#` with no space before it stays
+      part of the value.
+    There is no variable expansion.
+    """
     raw = raw.strip()
     if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in "\"'":
         return raw[1:-1]

@@ -1,9 +1,10 @@
 """``gui-agent doctor``: is this machine ready, and does the configured model answer?
 
-The checks never change the machine. Offline and provider checks decide the exit code; live
-(AndroidWorld host) checks only do so with ``--live``. ``--probe`` sends one small
-screenshot + schema request to the configured provider, the only network call, and keeps the
-response as evidence under ``<output-dir>/doctor/``.
+Called by cli.py. It reuses runner.py (provider, AndroidWorld, source hash) and device.py (adb,
+emulator), so it checks what a run would check. The checks never change the machine. Offline and
+provider checks decide the exit code; live (AndroidWorld host) checks only do so with ``--live``.
+``--probe`` sends one small screenshot + schema request to the configured provider, the only network
+call, and keeps the response as evidence under ``<output-dir>/doctor/``.
 """
 
 import os
@@ -34,10 +35,12 @@ MARKS = {"ok": "[ok]  ", "fail": "[FAIL]", "skip": "[skip]"}
 
 
 def _row(section, name, status, detail, fix=""):
+    """One check result. `status` is ok, fail or skip (see MARKS); `fix` is shown only for a fail."""
     return {"section": section, "name": name, "status": status, "detail": detail, "fix": fix}
 
 
 def _kvm():
+    """(status, detail, fix) for /dev/kvm: live episodes need a Linux host with KVM usable by this user."""
     if not sys.platform.startswith("linux"):
         return "skip", "only Linux hosts use /dev/kvm", ""
     if os.access("/dev/kvm", os.R_OK | os.W_OK):
@@ -85,6 +88,7 @@ def _png(width, height):
 
 
 def offline_checks():
+    """Checks that need no network or emulator: the Python version and the source hash collections record."""
     ok = sys.version_info >= (3, 11)
     yield _row(
         "offline",
@@ -133,6 +137,12 @@ def provider_checks(args):
 
 
 def live_checks(args):
+    """Checks for a live run: AndroidWorld, adb, the named emulator, then what needs the emulator.
+
+    A check whose prerequisite failed reports "skip" (the emulator without adb; root, task apps and
+    console recording without the emulator), so one root cause shows up as one FAIL. KVM stands alone.
+    These rows decide the exit code only with --live.
+    """
     setup = "Live runs need the AndroidWorld host setup (Linux); see docs/setup.md."
     try:
         runner.installed_tasks(list(TASKS), args.androidworld_revision)
@@ -195,6 +205,10 @@ def live_checks(args):
 
 
 def _probe_fix(args, metadata, error):
+    """One hint for a failed probe, chosen from the HTTP status, the error text and the response metadata.
+
+    A heuristic: it names the flag most likely to help. The evidence file holds the raw response.
+    """
     status = metadata.get("http_status")
     if status in (401, 403):
         return f"The endpoint rejected the credential; check {args.api_key_env} in .env."
@@ -207,6 +221,7 @@ def _probe_fix(args, metadata, error):
         )
     if status == 429:
         return "Rate limited or out of credit; wait, or check the provider account."
+    # These two match the wording of the ProviderResponseError messages in policy.py.
     if "model ID" in error:
         returned = metadata.get("actual_model")
         return f"The endpoint answered as {returned!r}; if that is the model you mean, pass --expected-returned-model."
@@ -218,6 +233,10 @@ def _probe_fix(args, metadata, error):
 
 
 def probe(args):
+    """Send one real request (a blank screenshot and a one-button screen) and save the outcome as evidence.
+
+    The evidence JSON is written whether the request passed or failed.
+    """
     policy = runner.policy_for(runner.execution_config(args), "baseline")
     observation = Observation(
         [{"text": "Save", "class_name": "android.widget.Button", "clickable": True, "enabled": True}],
@@ -258,6 +277,11 @@ def probe(args):
 
 
 def run(args):
+    """Run all checks and return (rows, exit_code).
+
+    The exit code is 1 when an offline, provider or probe check failed, and with --live also when a
+    live check failed. With --probe, the request is sent only if the provider checks passed.
+    """
     rows = [*offline_checks(), *provider_checks(args), *live_checks(args)]
     if args.probe:
         if any(row["status"] == "fail" for row in rows if row["section"] == "provider"):
@@ -270,6 +294,7 @@ def run(args):
 
 
 def render(rows):
+    """The text report: rows grouped by section, with the fix line under each failed check."""
     lines = []
     for section, title in SECTIONS.items():
         members = [row for row in rows if row["section"] == section]

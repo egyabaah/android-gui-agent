@@ -1,4 +1,8 @@
-"""Crash-aware local runtime helpers; no emulator or model calls are made here."""
+"""Crash-safe files, the emulator lock and the worker watchdog; no emulator or model calls are made here.
+
+runner.py uses all of it: the parent takes the lock and calls supervise(), and the worker reports its
+phases through PhaseMonitor. atomic_json is shared with agent.py, cli.py, doctor.py and report.py.
+"""
 
 import csv
 import hashlib
@@ -87,6 +91,12 @@ class ExclusiveEmulatorLock:
         self.quarantined = False
 
     def acquire(self):
+        """Create the lock file, or raise FileExistsError that names the holder and how to clear it.
+
+        O_EXCL makes the creation atomic, so only one process wins, even from another checkout. The file
+        holds this pid and a random owner token. A lock left by a crashed run is never taken over
+        automatically: a person reviews the last attempt first.
+        """
         if self.token is not None:
             raise RuntimeError("This lock object already owns an emulator lock.")
         self.lock_dir.mkdir(parents=True, exist_ok=True)
@@ -130,6 +140,12 @@ class ExclusiveEmulatorLock:
         )
 
     def _owned_record(self):
+        """The lock file's record, after checking that it still carries our owner token.
+
+        Raises RuntimeError when the file is unreadable or carries another token (say, a person deleted
+        it and another run took the lock), so quarantine() and release() never change a lock they
+        do not own.
+        """
         if self.token is None:
             raise RuntimeError("This lock object does not own a lock.")
         try:
@@ -141,6 +157,11 @@ class ExclusiveEmulatorLock:
         return record
 
     def quarantine(self, reason):
+        """Mark the lock file "quarantined" with the reason, and keep it.
+
+        Later runs on this emulator are refused until a person has reviewed the last attempt and
+        deleted the file. Used when the device state after an attempt is unknown.
+        """
         record = self._owned_record()
         record.update(state="quarantined", reason=str(reason), quarantined_at_unix=time.time())
         atomic_json(self.path, record)
@@ -148,6 +169,7 @@ class ExclusiveEmulatorLock:
         return self.path
 
     def release(self):
+        """Delete the lock file after a clean run; refuse (RuntimeError) if it is quarantined or not ours."""
         record = self._owned_record()
         if record.get("state") == "quarantined" or self.quarantined:
             raise RuntimeError("Quarantined emulator lock requires manual review.")
@@ -167,7 +189,10 @@ class ExclusiveEmulatorLock:
 
 
 class PhaseMonitor:
-    """The child reports the phase before entering code the parent supervises."""
+    """The worker reports each phase, with its deadline, before entering code the parent supervises.
+
+    The report is current_phase.json in the run directory; supervise() in the parent polls it.
+    """
 
     def __init__(self, run_dir):
         self.path = Path(run_dir) / "current_phase.json"
@@ -175,6 +200,12 @@ class PhaseMonitor:
         self.policy_finished_monotonic = None
 
     def call(self, phase, timeout_seconds, function, *args, **kwargs):
+        """Run `function` as `phase`; the parent stops the worker if it takes longer than timeout_seconds.
+
+        "policy_start" and "policy_end" are markers that open and close the policy window
+        (--policy-seconds). The first of each is kept, and policy_end needs a prior policy_start.
+        Exceptions from `function` propagate unchanged.
+        """
         if not isinstance(phase, str) or not phase:
             raise ValueError("A phase name is required.")
         if (
@@ -210,6 +241,9 @@ class PhaseMonitor:
             error_type = type(exc).__name__
             raise
         finally:
+            # Always leave an idle record, on success and on error. An "active" one would keep the finished
+            # phase's deadline, and the parent would kill the worker for time spent outside any supervised
+            # call. The record also keeps which phase failed, as the exception class only (never its message).
             atomic_json(
                 self.path,
                 {
@@ -267,7 +301,21 @@ def _stop_process(process):
 def supervise(
     command, run_dir, *, attempt_seconds=1500, policy_seconds=900, popen_factory=subprocess.Popen, env=None
 ):
-    """Watch one worker process. A timeout stops it and never retries."""
+    """Run the worker command and watch its phase file. A timeout stops it and never retries.
+
+    The worker's output goes to worker.log in `run_dir`. Returns a dict with exitcode, timed_out
+    (True for every timeout), phase (the last one seen), stop_reason and elapsed_seconds.
+    `stop_reason` says why watching ended. In each poll the first rule that matches wins:
+    - phase_monitor_invalid: the phase file stayed unreadable for a second or holds malformed content.
+      No deadline can be checked any more, so the worker is stopped.
+    - policy_timeout: the policy window (policy_start to policy_end) lasted longer than policy_seconds,
+      even if the worker has exited since.
+    - completed or worker_exit: the process ended by itself, with exit code 0 or another code.
+    - else the earliest passed deadline: attempt_timeout (the whole worker, attempt_seconds),
+      bootstrap_timeout (no phase reported within min(attempt_seconds, 180) s), policy_timeout (the
+      window is still open past policy_seconds) or phase_timeout (the active phase overran its own
+      deadline). Ties go in that order.
+    """
     if not isinstance(command, (list, tuple)) or not command:
         raise ValueError("Command must be a nonempty argument list.")
     if (
@@ -319,6 +367,8 @@ def supervise(
                     text = phase_path.read_text(encoding="utf-8")
                 except OSError:
                     # A read that collides with the worker's replace is retried for a moment only.
+                    # Malformed content (below) is never retried: the file is replaced atomically, so a
+                    # read that succeeds never sees half a write. Bad content is damage, not a race.
                     now = time.monotonic()
                     unreadable_since = now if unreadable_since is None else unreadable_since
                     if now - unreadable_since < PHASE_READ_GRACE_SECONDS:

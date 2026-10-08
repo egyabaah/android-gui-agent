@@ -1,4 +1,8 @@
-"""Host-side Android device helpers: adb, AVD identity and console screen recording."""
+"""Host-side Android device helpers: adb, AVD identity, console recording and the Markor settings reset.
+
+Called by runner.py (parent and worker) and doctor.py. Callers get the device serial from
+require_emulator, which accepts only the emulator that runs the named disposable AVD.
+"""
 
 import json
 import os
@@ -12,6 +16,10 @@ from types import SimpleNamespace
 
 
 def find_adb(explicit=None):
+    """Path of adb: --adb first, then PATH, then the usual Android SDK folders (Windows, Linux, macOS).
+
+    Never installs anything; the error points to docs/setup.md.
+    """
     candidates = [
         explicit,
         shutil.which("adb"),
@@ -26,6 +34,14 @@ def find_adb(explicit=None):
 
 
 def require_emulator(adb, console_port, expected_avd):
+    """Return the adb serial `emulator-<port>` after proving that it runs the named disposable AVD.
+
+    A run resets the task apps' data, so it must never reach the wrong emulator. The serial only says that
+    some emulator listens on that port; the AVD name, asked from the emulator itself (`emu avd name`),
+    says which one it is and must equal --avd-name exactly. Only the even console ports 5554..5682 are
+    accepted, so a physical device's serial can never be built. Raises ValueError for a bad name or
+    port, RuntimeError when the emulator is missing or runs another AVD.
+    """
     if not expected_avd or not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", expected_avd):
         raise ValueError("Pass --avd-name with the exact name of the disposable AVD you created.")
     if console_port < 5554 or console_port > 5682 or console_port % 2:
@@ -60,10 +76,15 @@ def reset_app_settings(adb, serial, task):
     """Remove app settings that carry one episode's input into the next; return what was removed.
 
     AndroidWorld resets Markor's files before a task, not its settings, and Markor's new-file
-    dialog pre-fills the extension used last. In v1.0.0 one dotless "txt" leaked into every
-    later Markor episode. Only that key is removed; Markor is stopped first so it rereads it.
+    dialog pre-fills the extension used last. In v1.0.0 a dotless extension typed in one episode
+    ("txt", then "md") was pre-filled in the next, and the five composite episodes that started from
+    such a leftover all ended PARTIAL (docs/failure-analysis.md). Only that key is removed; Markor is
+    stopped first so it rereads it.
     The file is rewritten in place: a replacement file would carry root's SELinux label,
     which Markor cannot open.
+
+    Returns None for tasks other than Markor's. Fails closed: if the reset cannot be done and verified,
+    it raises RuntimeError before the task is initialized.
     """
     if not task.startswith("Markor"):
         return None
@@ -131,7 +152,11 @@ class Recorder:
 
     Needs an emulator whose console supports `emu screenrecord`. A video written into the
     run is renamed to recording.webm; one in the AVD's console_out (older emulators) is
-    copied and left in place. Playback is reviewed by hand.
+    copied and left in place. Playback is reviewed by hand. Any serial that is not an
+    emulator is refused.
+
+    `start_attempted` is set before the start command goes out: an unacknowledged start may still be
+    recording, so the worker (and recover_recording after a kill) must stop it anyway.
     """
 
     def __init__(self, adb, serial, run_dir, avd_directory=None):
@@ -145,6 +170,11 @@ class Recorder:
         self.start_attempted, self.stop_acknowledged = False, False
 
     def command(self, operation):
+        """Send `emu screenrecord start|stop` to the console; return (ok, completed process).
+
+        ok means exit code 0, an `OK` line and no `KO:` line. `start` also passes the time limit, because
+        the console stops recording after 180 s otherwise. The raw output goes to recording_command.log.
+        """
         options = ["--time-limit", str(MAX_RECORDING_SECONDS)] if operation == "start" else []
         result = subprocess.run(
             [self.adb, "-s", self.serial, "emu", "screenrecord", operation, *options, str(self.output_path)],
@@ -158,6 +188,11 @@ class Recorder:
         return ok, result
 
     def start(self):
+        """Start recording; raise RuntimeError unless the console acknowledges it.
+
+        Refuses without the AVD directory: an older emulator writes the video into the AVD's
+        console_out, and stop() could not collect it.
+        """
         if self.avd_directory is None:
             raise RuntimeError("AVD path missing; refusing to start a recording that could not be collected.")
         self.start_attempted = True
@@ -168,6 +203,13 @@ class Recorder:
         self.started = True
 
     def stop(self):
+        """Stop the recording and collect the video as recording.webm in the run directory.
+
+        Returns the record stored as the row's "recording". `present` is true only when the console
+        acknowledged the stop and a non-empty file arrived. `stop_acknowledged` is kept apart: an
+        unconfirmed stop makes the attempt unsafe (see run_worker). `visual_review` stays "pending"
+        until a person has watched the video.
+        """
         if not self.start_attempted:
             return {"present": False, "start_attempted": False, "stop_acknowledged": None}
         elapsed = time.monotonic() - self.start_time
@@ -245,6 +287,10 @@ def environment_metadata(adb, serial):
 
 
 def require_console_recording(adb, serial):
+    """Fail unless the emulator console offers `screenrecord start` and `stop`.
+
+    A result needs a recorded episode, so this runs before any task data is touched.
+    """
     support = subprocess.run(
         [adb, "-s", serial, "emu", "help", "screenrecord"], capture_output=True, text=True, timeout=10
     )

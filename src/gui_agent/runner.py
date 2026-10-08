@@ -1,4 +1,9 @@
-"""Planning, frozen input manifests and supervised live episodes (one worker process per attempt)."""
+"""Live-run orchestration: plan and freeze the inputs, then run each episode in a supervised worker process.
+
+cli.py calls it (plan, freeze, run and the internal `_worker`); doctor.py reuses its provider and AndroidWorld
+checks. The parent (execute) holds the emulator lock and the watchdog from supervisor.py. The worker
+(run_worker) drives the device through device.py and the step loop from agent.py.
+"""
 
 import copy
 import hashlib
@@ -67,6 +72,13 @@ def resolve_provider(args):
 
 
 def source_hash():
+    """SHA-256 over the relative path and raw bytes of every .py file in the package.
+
+    Frozen into manifests and collections, so any code change refuses a frozen manifest (read_manifest)
+    and a worker started from other code: a published series can only be rerun at its tag. It hashes
+    raw bytes, so a checkout must keep LF line endings: a CRLF checkout on Windows would hash
+    differently (see .gitattributes).
+    """
     h = hashlib.sha256()
     for path in sorted(PACKAGE.rglob("*.py")):
         h.update(path.relative_to(PACKAGE.parent).as_posix().encode())
@@ -75,6 +87,11 @@ def source_hash():
 
 
 def collection_state(rows):
+    """Completeness flags of a collection, recomputed from its rows on every write.
+
+    Rows that never ran are still "pending", so a batch that stopped early reports False.
+    `deliverables_complete` stays False here: the video review and the failure analysis are manual.
+    """
     return {
         "benchmark_evaluated": bool(rows) and all(r["status"] == "evaluated" for r in rows),
         "recordings_collected": bool(rows) and all((r.get("recording") or {}).get("present") for r in rows),
@@ -131,6 +148,11 @@ def agent_time_budget(config):
 
 
 def policy_for(config, variant):
+    """Build the model policy for one variant from the frozen configuration.
+
+    Builds only: no request is sent and no credential is needed, so plan, freeze, run and doctor can call
+    it to validate the options early. require_provider_configuration checks the key before a run.
+    """
     from .policy import create_policy
 
     return create_policy(
@@ -151,6 +173,7 @@ def policy_for(config, variant):
 
 
 def require_provider_configuration(policy):
+    """Refuse a missing API key before any task is touched; return the offline preflight facts."""
     preflight = policy.preflight()
     if preflight.get("api_key_configured") is False:
         raise ValueError("Provider credential is not configured; no task was initialized.")
@@ -202,12 +225,17 @@ def materialize(rows, task_types):
 
 
 def canonical_hash(value):
+    """SHA-256 of the canonical JSON form of a value (sorted keys, UTF-8, NaN rejected)."""
     return hashlib.sha256(
         json.dumps(value, sort_keys=True, ensure_ascii=False, allow_nan=False).encode()
     ).hexdigest()
 
 
 def freeze_document(args, rows):
+    """The frozen-input manifest: materialized rows plus the code hash, AndroidWorld revision and settings.
+
+    Inputs only (state "frozen_inputs_not_results"); read_manifest refuses one that carries results.
+    """
     return {
         "format": "GUI_EXPERIMENT_V1",
         "state": "frozen_inputs_not_results",
@@ -220,6 +248,20 @@ def freeze_document(args, rows):
 
 
 def read_manifest(path, args, selected_rows):
+    """Return the manifest's rows for the selected plan rows, after proving it is still the frozen input.
+
+    Raises ValueError, before anything runs, when:
+    - the manifest's byte hash does not match its .sha256 sidecar or --manifest-sha256 (or neither exists);
+    - the code (source_hash), the provider and budget configuration or the AndroidWorld revision differ
+      from the freeze;
+    - a row is duplicated, not pending, not materialized, has params that do not match their hash, or
+      already holds a result;
+    - the two variants of a case differ in seed or params;
+    - a selected row is missing or differs in case, phase, seed, model or provider.
+    After the freeze, a change to code, prompts, model or budgets starts a new series (CONTRIBUTING.md),
+    so each mismatch is a refusal, not a warning. The returned rows are copies stamped with the
+    manifest hash.
+    """
     original = Path(path).read_bytes()
     sidecar = Path(str(path) + ".sha256")
     expected = args.manifest_sha256 or (
@@ -277,6 +319,11 @@ def read_manifest(path, args, selected_rows):
 
 
 class MonitoredEnvironment:
+    """The AndroidWorld adapter with each call announced to the PhaseMonitor, so the parent can time it.
+
+    verify() first stamps "policy_end", so the policy_seconds window closes before the verifier runs.
+    """
+
     def __init__(self, environment, monitor, *, observe_seconds, execute_seconds):
         self.environment, self.monitor = environment, monitor
         self.observe_seconds, self.execute_seconds = observe_seconds, execute_seconds
@@ -293,6 +340,13 @@ class MonitoredEnvironment:
 
 
 class MonitoredPolicy:
+    """The policy with each model request announced to the PhaseMonitor, under `timeout` seconds.
+
+    `real_model = True` is needed on the wrapper itself: GuiAgent counts model requests (the
+    --max-model-requests budget and the result fields) only for policies that declare it, and this
+    wrapper forwards decide() alone, so it would otherwise count none.
+    """
+
     real_model = True
 
     def __init__(self, policy, monitor, timeout):
@@ -331,7 +385,17 @@ def verify_worker_authority(request):
 
 
 def run_worker(request_path):
-    """One disposable task episode; parent owns the process watchdog and lock."""
+    """One disposable task episode in the worker process; the parent owns the watchdog and the lock.
+
+    Phases, in order, each announced to the parent with its PHASE_SECONDS deadline: check the worker's
+    authority and the emulator identity again, connect to AndroidWorld, reset the environment, reset
+    Markor's settings, initialize the task, start the recording, run the policy loop and the official
+    verifier, stop the recording, tear the task down, close the environment.
+    result.json is rewritten after each stage that matters. The official score is saved before the
+    terminal screenshot and the recorder stop, because those can hang and get the worker killed.
+    Returns 0 when teardown and the recorder stop are confirmed, else 2: the parent then treats the
+    device as unsafe and quarantines the lock.
+    """
     request = json.loads(Path(request_path).read_text(encoding="utf-8"))
     verify_worker_authority(request)
     run_dir = Path(request["run_dir"])
@@ -491,6 +555,11 @@ def worker_environment():
 
 
 def write_collection(out, metadata, rows):
+    """Rewrite results.json (atomically) and the results.csv summary from the current rows.
+
+    execute calls it before every attempt and after each one, so an interrupted batch still leaves a
+    consistent record. The completeness flags are recomputed into `metadata` each time.
+    """
     metadata.update(collection_state(rows))
     atomic_json(out / "results.json", {"metadata": metadata, "rows": rows})
     write_csv(
@@ -520,6 +589,18 @@ def write_collection(out, metadata, rows):
 
 
 def execute(args, rows):
+    """Run the planned rows one by one on the named emulator; return {"metadata", "rows"}.
+
+    The options, manifest, provider key and host checks all run before any task data is changed; a
+    failed check raises RuntimeError or ValueError. Everything is written to a new collection directory
+    under --output-dir: inputs.json, results.json and .csv, attempts.jsonl and attempts/<id>/ per episode.
+    Each row runs in its own worker process, under the emulator lock that is held for the whole batch.
+
+    The batch stops at the first unsafe attempt (killed or failed worker, unconfirmed teardown, recorder
+    stop or environment close) and quarantines the lock: the device state is then unknown, and a person
+    must review the attempt before the emulator is used again. It also stops, without quarantine, when
+    an attempt has no recording.
+    """
     if not args.emulator_only or not args.allow_task_data_reset:
         raise RuntimeError(
             "run requires --emulator-only and --allow-task-data-reset for the named disposable AVD."
@@ -592,6 +673,8 @@ def execute(args, rows):
                 "console_port": args.console_port,
                 "androidworld_revision": args.androidworld_revision,
             }
+            # The worker re-checks the lock, the inputs hash and these two flags (verify_worker_authority)
+            # before it touches the device, so a stray or stale request file cannot reset anything.
             request.update(
                 lock_path=str(lock.path),
                 lock_token=lock.token,
@@ -620,6 +703,7 @@ def execute(args, rows):
                     row["status"] = "aborted"
                 if not (row.get("recording") or {}).get("present"):
                     row["recording"] = recover_recording(adb, serial, run_dir, avd_directory)
+            # Unsafe: the device state after this attempt is unknown, so no later episode may run on it.
             unsafe = (
                 interrupted
                 or row.get("cleanup_status") not in {"complete", "not_needed"}
@@ -648,6 +732,7 @@ def execute(args, rows):
                 metadata["stopped_reason"] = "recording_unavailable"
                 break
     except BaseException as exc:
+        # The device state is unknown after any error here (Ctrl-C included): quarantine, then re-raise.
         if lock.token and not lock.quarantined:
             lock.quarantine(type(exc).__name__)
         raise
