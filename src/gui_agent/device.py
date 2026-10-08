@@ -8,6 +8,7 @@ import subprocess
 import time
 import uuid
 from pathlib import Path
+from types import SimpleNamespace
 
 
 def find_adb(explicit=None):
@@ -45,6 +46,12 @@ def require_emulator(adb, console_port, expected_avd):
 MARKOR = "net.gsantner.markor"
 MARKOR_SETTINGS = f"/data/data/{MARKOR}/shared_prefs/app.xml"  # where Markor keeps the dialog state
 MARKOR_LAST_EXTENSION = "pref_key__new_file_dialog_lastused_extension"
+ROOT_FIX = (
+    "Markor's settings reset needs root: use a google_apis (not google_play) system image; see docs/setup.md."
+)
+# The emulator console's screenrecord stops after 180 s by default; an episode can run up to the
+# attempt budget, so the limit is set explicitly (the maximum, 4 h).
+MAX_RECORDING_SECONDS = 14400
 
 
 def reset_app_settings(adb, serial, task):
@@ -60,8 +67,17 @@ def reset_app_settings(adb, serial, task):
         return None
 
     def shell(*command, input=None):
-        return subprocess.run(
-            [adb, "-s", serial, "shell", *command], input=input, capture_output=True, text=True, timeout=15
+        # Bytes in and out: text mode would translate newlines (CRLF on Windows) in the file we write.
+        done = subprocess.run(
+            [adb, "-s", serial, "shell", *command],
+            input=None if input is None else input.encode("utf-8"),
+            capture_output=True,
+            timeout=15,
+        )
+        return SimpleNamespace(
+            returncode=done.returncode,
+            stdout=done.stdout.decode("utf-8", "replace"),
+            stderr=done.stderr.decode("utf-8", "replace"),
         )
 
     if shell("am", "force-stop", MARKOR).returncode:
@@ -70,16 +86,24 @@ def reset_app_settings(adb, serial, task):
     if settings.returncode:
         if "No such file" in settings.stdout + settings.stderr:
             return {"app": MARKOR, "setting": MARKOR_LAST_EXTENSION, "previous_value": None, "reset": False}
-        raise RuntimeError("Cannot read Markor's settings; no task was initialized.")
+        raise RuntimeError(f"Cannot read Markor's settings. {ROOT_FIX} No task was initialized.")
     found = re.search(
         rf'^[ \t]*<string name="{MARKOR_LAST_EXTENSION}">([^<]*)</string>[ \t]*\n?', settings.stdout, re.M
     )
+    if not found and MARKOR_LAST_EXTENSION in settings.stdout:
+        # A form the pattern does not parse (self-closing, one-line map): do not report "nothing to reset".
+        raise RuntimeError(
+            "Markor's remembered extension is in a form this tool cannot edit; no task was initialized."
+        )
     if not found:
         return {"app": MARKOR, "setting": MARKOR_LAST_EXTENSION, "previous_value": None, "reset": False}
     kept = settings.stdout[: found.start()] + settings.stdout[found.end() :]
     written = shell("su", "0", "tee", MARKOR_SETTINGS, input=kept)
     after = shell("su", "0", "cat", MARKOR_SETTINGS)
     if written.returncode or after.returncode or after.stdout != kept:
+        # tee truncates the file before it writes, so a failed write can leave every Markor setting
+        # lost: put the original back once (best effort) before failing.
+        shell("su", "0", "tee", MARKOR_SETTINGS, input=settings.stdout)
         raise RuntimeError("Markor's remembered extension could not be reset; no task was initialized.")
     return {"app": MARKOR, "setting": MARKOR_LAST_EXTENSION, "previous_value": found.group(1), "reset": True}
 
@@ -119,7 +143,7 @@ class Recorder:
         self.start_attempted, self.stop_acknowledged = False, False
 
     def command(self, operation):
-        options = ["--time-limit", "14400"] if operation == "start" else []
+        options = ["--time-limit", str(MAX_RECORDING_SECONDS)] if operation == "start" else []
         result = subprocess.run(
             [self.adb, "-s", self.serial, "emu", "screenrecord", operation, *options, str(self.output_path)],
             capture_output=True,

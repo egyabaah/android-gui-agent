@@ -53,7 +53,19 @@ def _packages(adb, serial):
     listing = subprocess.run(
         [adb, "-s", serial, "shell", "pm", "list", "packages"], capture_output=True, text=True, timeout=20
     )
+    if listing.returncode:
+        raise RuntimeError("`pm list packages` failed: " + (listing.stderr or listing.stdout).strip())
     return {line.removeprefix("package:").strip() for line in listing.stdout.splitlines() if line.strip()}
+
+
+def _root(adb, serial):
+    """Markor's settings reset runs `su 0`, which only a google_apis image allows."""
+    result = subprocess.run(
+        [adb, "-s", serial, "shell", "su", "0", "id"], capture_output=True, text=True, timeout=15
+    )
+    if result.returncode == 0 and "uid=0" in result.stdout:
+        return "ok", "su 0 runs as root", ""
+    return "fail", "su 0 does not give root", device.ROOT_FIX
 
 
 def _png(width, height):
@@ -145,16 +157,29 @@ def live_checks(args):
     else:
         yield _row("live", "emulator", "skip", "needs adb")
     if serial:
-        missing = sorted(set(TASK_PACKAGES) - _packages(adb, serial))
-        yield _row(
-            "live",
-            "task apps",
-            "fail" if missing else "ok",
-            "missing: " + ", ".join(missing)
-            if missing
-            else "Contacts, Markor and Simple SMS Messenger installed",
-            "Install and set up the task apps as in docs/setup.md." if missing else "",
-        )
+        try:
+            yield _row("live", "root", *_root(adb, serial))
+        except (RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
+            yield _row("live", "root", "fail", str(exc), device.ROOT_FIX)
+        try:
+            missing = sorted(set(TASK_PACKAGES) - _packages(adb, serial))
+            yield _row(
+                "live",
+                "task apps",
+                "fail" if missing else "ok",
+                "missing: " + ", ".join(missing)
+                if missing
+                else "Contacts, Markor and Simple SMS Messenger installed",
+                "Install and set up the task apps as in docs/setup.md." if missing else "",
+            )
+        except (RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
+            yield _row(
+                "live",
+                "task apps",
+                "fail",
+                f"cannot list packages: {exc}",
+                "Check that the emulator has finished booting (adb -s <serial> shell pm list packages).",
+            )
         try:
             device.require_console_recording(adb, serial)
             yield _row("live", "recording", "ok", "emulator console screenrecord available")
@@ -163,6 +188,7 @@ def live_checks(args):
                 "live", "recording", "fail", str(exc), "Update the Android Emulator (see docs/setup.md)."
             )
     else:
+        yield _row("live", "root", "skip", "needs a running emulator")
         yield _row("live", "task apps", "skip", "needs a running emulator")
         yield _row("live", "recording", "skip", "needs a running emulator")
     yield _row("live", "kvm", *_kvm())

@@ -32,12 +32,18 @@ class DeviceTests(unittest.TestCase):
     REMEMBERED = '    <string name="pref_key__new_file_dialog_lastused_extension">md</string>\n'
     KEPT = '<map>\n    <boolean name="pref_key__is_launcher_shortcut" value="true" />\n</map>\n'
 
-    def reset_markor(self, before, read_back):
+    @staticmethod
+    def done(stdout="", returncode=0, stderr=""):
+        """A finished adb call; the module talks bytes so no newline translation can happen."""
+        return SimpleNamespace(returncode=returncode, stdout=stdout.encode(), stderr=stderr.encode())
+
+    def reset_markor(self, before, read_back, extra=()):
         outcomes = [
-            SimpleNamespace(returncode=0, stdout="", stderr=""),  # force-stop
-            SimpleNamespace(returncode=0, stdout=before, stderr=""),  # read
-            SimpleNamespace(returncode=0, stdout="", stderr=""),  # write
-            SimpleNamespace(returncode=0, stdout=read_back, stderr=""),  # read back
+            self.done(),  # force-stop
+            self.done(before),  # read
+            self.done(),  # write
+            self.done(read_back),  # read back
+            *extra,
         ]
         with patch.object(device.subprocess, "run", side_effect=outcomes) as run:
             record = device.reset_app_settings("adb", "emulator-5554", "MarkorCreateNoteAndSms")
@@ -54,7 +60,7 @@ class DeviceTests(unittest.TestCase):
         self.assertEqual(commands[0][-3:], ["am", "force-stop", "net.gsantner.markor"])
         # Markor keeps this key in app.xml (found on the AVD after the v1.0.0 batch).
         self.assertEqual(commands[1][-3:], ["0", "cat", self.SETTINGS])
-        self.assertEqual(calls[2].kwargs["input"], self.KEPT)  # every other setting stays
+        self.assertEqual(calls[2].kwargs["input"], self.KEPT.encode())  # every other setting stays
 
     def test_settings_are_rewritten_in_place_so_markor_can_still_read_them(self):
         # sed -i on the AVD replaced app.xml with a file labelled for root (SELinux s0 without
@@ -66,10 +72,7 @@ class DeviceTests(unittest.TestCase):
         self.assertFalse([part for command in commands for part in command if part in ("sed", "mv", "cp")])
 
     def test_settings_without_the_key_are_left_alone(self):
-        outcomes = [
-            SimpleNamespace(returncode=0, stdout="", stderr=""),
-            SimpleNamespace(returncode=0, stdout="<map>\n</map>\n", stderr=""),
-        ]
+        outcomes = [self.done(), self.done("<map>\n</map>\n")]
         with patch.object(device.subprocess, "run", side_effect=outcomes) as run:
             record = device.reset_app_settings("adb", "emulator-5554", "MarkorCreateNote")
         self.assertIsNone(record["previous_value"])
@@ -84,13 +87,76 @@ class DeviceTests(unittest.TestCase):
     def test_a_reset_that_does_not_stick_stops_the_episode(self):
         before = self.KEPT.replace("<map>\n", "<map>\n" + self.REMEMBERED)
         with self.assertRaises(RuntimeError):
-            self.reset_markor(before, before)  # still there
+            self.reset_markor(before, before, extra=[self.done()])  # still there
 
     def test_a_damaged_settings_file_stops_the_episode(self):
         # A cut-off write would reset every other Markor setting too, so it must not pass as done.
         before = self.KEPT.replace("<map>\n", "<map>\n" + self.REMEMBERED)
         with self.assertRaises(RuntimeError):
-            self.reset_markor(before, "<map>\n")
+            self.reset_markor(before, "<map>\n", extra=[self.done()])
+
+    def reset_with(self, *outcomes):
+        with patch.object(device.subprocess, "run", side_effect=list(outcomes)) as run:
+            try:
+                return device.reset_app_settings("adb", "emulator-5554", "MarkorCreateNote"), run
+            except RuntimeError as exc:
+                return exc, run
+
+    def test_a_failed_force_stop_stops_the_episode(self):
+        error, run = self.reset_with(self.done(returncode=1))
+        self.assertIsInstance(error, RuntimeError)
+        self.assertIn("no task was initialized.", str(error))
+        self.assertEqual(run.call_count, 1)
+
+    def test_a_missing_settings_file_means_nothing_to_reset(self):
+        record, _ = self.reset_with(
+            self.done(), self.done(returncode=1, stderr="cat: ...: No such file or directory")
+        )
+        self.assertEqual(record["reset"], False)
+        self.assertIsNone(record["previous_value"])
+
+    def test_an_unreadable_settings_file_stops_the_episode_and_names_the_root_fix(self):
+        error, _ = self.reset_with(self.done(), self.done(returncode=1, stderr="su: not allowed"))
+        self.assertIsInstance(error, RuntimeError)
+        self.assertIn("google_apis", str(error))
+        self.assertTrue(str(error).endswith("No task was initialized."))
+
+    def test_an_unparsed_form_of_the_key_fails_closed(self):
+        # A self-closing or one-line form must not pass as "nothing to reset": the leak would survive.
+        for text in (
+            f'<map>\n    <string name="{device.MARKOR_LAST_EXTENSION}" />\n</map>\n',
+            f'<map><string name="{device.MARKOR_LAST_EXTENSION}">txt</string></map>',
+        ):
+            with self.subTest(text=text):
+                error, run = self.reset_with(self.done(), self.done(text))
+                self.assertIsInstance(error, RuntimeError)
+                self.assertTrue(str(error).endswith("no task was initialized."))
+                self.assertEqual(run.call_count, 2)  # nothing written
+
+    def test_a_failed_write_puts_the_original_file_back_before_raising(self):
+        # tee truncates app.xml before it writes, so a failed write must not leave it empty.
+        before = self.KEPT.replace("<map>\n", "<map>\n" + self.REMEMBERED)
+        outcomes = [self.done(), self.done(before), self.done(returncode=1), self.done(""), self.done()]
+        error, run = self.reset_with(*outcomes)
+        self.assertIsInstance(error, RuntimeError)
+        self.assertEqual(run.call_count, 5)
+        restore = run.call_args_list[4]
+        self.assertEqual(restore.args[0][-3:], ["0", "tee", self.SETTINGS])
+        self.assertEqual(restore.kwargs["input"], before.encode())
+
+    def test_a_reset_that_does_not_stick_also_restores_the_original(self):
+        before = self.KEPT.replace("<map>\n", "<map>\n" + self.REMEMBERED)
+        with self.assertRaises(RuntimeError):
+            self.reset_markor(before, "<map>\n", extra=[self.done()])
+
+    def test_the_tee_input_is_utf8_bytes(self):
+        before = self.KEPT.replace(
+            "<map>\n", '<map>\n    <string name="n">caf\u00e9</string>\n' + self.REMEMBERED
+        )
+        kept = before.replace(self.REMEMBERED, "")
+        _, calls = self.reset_markor(before, kept)
+        self.assertEqual(calls[2].kwargs["input"], kept.encode("utf-8"))
+        self.assertFalse(calls[2].kwargs.get("text"))
 
     def test_recorder_rejects_physical_device(self):
         with self.assertRaises(ValueError):
@@ -129,7 +195,7 @@ class DeviceTests(unittest.TestCase):
                 nonlocal target
                 self.assertEqual(args[:5], ["unused", "-s", "emulator-5554", "emu", "screenrecord"])
                 if args[5] == "start":
-                    self.assertEqual(args[6:8], ["--time-limit", "14400"])
+                    self.assertEqual(args[6:8], ["--time-limit", str(device.MAX_RECORDING_SECONDS)])
                     target = Path(args[-1])
                     self.assertTrue(target.is_absolute())
                     self.assertEqual(target.parent, run_dir.resolve())

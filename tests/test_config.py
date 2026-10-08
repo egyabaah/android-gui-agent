@@ -57,6 +57,16 @@ class DotenvTests(unittest.TestCase):
         )
         self.assertEqual(sorted(loaded), ["A_KEY", "B_KEY", "C_KEY", "D_KEY"])
 
+    def test_bom_and_quoted_value_with_comment(self):
+        # Windows Notepad writes a UTF-8 BOM; it must not hide the first key.
+        with tempfile.TemporaryDirectory(dir=ROOT / "tests" / ".tmp") as tmp:
+            path = Path(tmp) / ".env"
+            path.write_bytes(b"\xef\xbb\xbfFIRST=1\nQ=\"a b\" # c\nS='x y'  # d\n")
+            environ = {}
+            loaded = load_dotenv(path, environ)
+        self.assertEqual(loaded, ["FIRST", "Q", "S"])
+        self.assertEqual(environ, {"FIRST": "1", "Q": "a b", "S": "x y"})
+
     def test_missing_file_is_not_an_error(self):
         environ = {}
         self.assertEqual(load_dotenv(ROOT / "tests" / ".tmp" / "absent.env", environ), [])

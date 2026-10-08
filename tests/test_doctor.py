@@ -4,12 +4,14 @@ import io
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
 import urllib.error
 from contextlib import ExitStack
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -34,14 +36,21 @@ class FakeResponse:
         return self.payload
 
 
-def host(prepared, packages=PACKAGES):
+ROOT_OK = ("ok", "uid=0(root)", "")
+
+
+def host(prepared, packages=PACKAGES, root=ROOT_OK):
     """Stub every host probe: a prepared live host, or a laptop without Android tooling."""
     stack = ExitStack()
     if prepared:
         stack.enter_context(patch.object(device, "find_adb", return_value="/sdk/adb"))
         stack.enter_context(patch.object(device, "require_emulator", return_value="emulator-5554"))
         stack.enter_context(patch.object(device, "require_console_recording", return_value=None))
-        stack.enter_context(patch.object(doctor, "_packages", return_value=set(packages)))
+        listing = (
+            {"side_effect": packages} if isinstance(packages, Exception) else {"return_value": set(packages)}
+        )
+        stack.enter_context(patch.object(doctor, "_packages", **listing))
+        stack.enter_context(patch.object(doctor, "_root", return_value=root))
         stack.enter_context(patch.object(runner, "installed_tasks", return_value={}))
     else:
         missing_adb = RuntimeError("adb not found; see docs/setup.md (it is never installed automatically).")
@@ -53,12 +62,12 @@ def host(prepared, packages=PACKAGES):
 
 
 class DoctorTests(unittest.TestCase):
-    def run_doctor(self, *argv, prepared=False, env=None, packages=PACKAGES):
+    def run_doctor(self, *argv, prepared=False, env=None, packages=PACKAGES, root=ROOT_OK):
         # Doctor mechanics run on the stdlib OpenAI transport, whatever the project default is.
         if "--provider" not in argv:
             argv = ("--provider", "openai", "--model", "gpt-6.1-sol", *argv)
         with (
-            host(prepared, packages),
+            host(prepared, packages, root),
             patch.dict(os.environ, env if env is not None else {"OPENAI_API_KEY": "k"}, clear=True),
         ):
             rows, code = doctor.run(cli.build_parser().parse_args(["doctor", *argv]))
@@ -91,11 +100,49 @@ class DoctorTests(unittest.TestCase):
     def test_prepared_live_host_is_all_green(self):
         rows, code = self.run_doctor("--live", prepared=True)
         self.assertEqual(code, 0)
-        for name in ("androidworld", "adb", "emulator", "task apps", "recording", "kvm"):
+        for name in ("androidworld", "adb", "emulator", "root", "task apps", "recording", "kvm"):
             self.assertEqual(rows[name]["status"], "ok", name)
         rows, code = self.run_doctor("--live", prepared=True, packages=PACKAGES - {"net.gsantner.markor"})
         self.assertEqual((code, rows["task apps"]["status"]), (1, "fail"))
         self.assertIn("net.gsantner.markor", rows["task apps"]["detail"])
+
+    def test_root_row_is_skipped_without_an_emulator_and_names_the_image_fix(self):
+        self.assertEqual(self.run_doctor("--live")[0]["root"]["status"], "skip")
+        rows, code = self.run_doctor(
+            "--live", prepared=True, root=("fail", "su is not available", doctor.device.ROOT_FIX)
+        )
+        self.assertEqual((code, rows["root"]["status"]), (1, "fail"))
+        self.assertIn("google_apis", rows["root"]["fix"])
+
+    def test_root_check_reads_uid_from_su(self):
+        def adb(output, returncode=0):
+            return patch.object(
+                doctor.subprocess,
+                "run",
+                return_value=SimpleNamespace(returncode=returncode, stdout=output, stderr=""),
+            )
+
+        with adb("uid=0(root) gid=0(root)\n") as run:
+            self.assertEqual(doctor._root("/sdk/adb", "emulator-5554")[0], "ok")
+        self.assertEqual(run.call_args.args[0], ["/sdk/adb", "-s", "emulator-5554", "shell", "su", "0", "id"])
+        with adb("uid=2000(shell)\n"):
+            self.assertEqual(doctor._root("/sdk/adb", "emulator-5554")[0], "fail")
+        with adb("", returncode=1):
+            self.assertEqual(doctor._root("/sdk/adb", "emulator-5554")[0], "fail")
+
+    def test_a_failing_package_listing_is_a_failed_row_not_a_traceback(self):
+        for error in (subprocess.TimeoutExpired("adb", 20), RuntimeError("pm list failed")):
+            with self.subTest(error=type(error).__name__):
+                rows, code = self.run_doctor("--live", prepared=True, packages=error)
+                self.assertEqual((code, rows["task apps"]["status"]), (1, "fail"))
+                self.assertIn("cannot list packages", rows["task apps"]["detail"])
+                self.assertTrue(rows["task apps"]["fix"])
+
+    def test_package_listing_checks_the_return_code(self):
+        failed = SimpleNamespace(returncode=1, stdout="", stderr="error: closed")
+        with patch.object(doctor.subprocess, "run", return_value=failed):
+            with self.assertRaises(RuntimeError):
+                doctor._packages("/sdk/adb", "emulator-5554")
 
     def test_probe_sends_one_request_and_keeps_the_evidence(self):
         action = {key: None for key in action_schema()["properties"]} | {"action_type": "click", "index": 0}

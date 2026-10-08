@@ -1,6 +1,7 @@
 """Minimal .env loader (stdlib only). Real environment variables always win; values are never logged."""
 
 import os
+import re
 from pathlib import Path
 
 
@@ -8,6 +9,9 @@ def _value(raw):
     raw = raw.strip()
     if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in "\"'":
         return raw[1:-1]
+    quoted = re.match(r"([\"'])(.*?)\1\s+#", raw)  # KEY="a b" # note: keep the quoted text only
+    if quoted:
+        return quoted.group(2)
     return raw.split(" #", 1)[0].strip()
 
 
@@ -18,7 +22,8 @@ def load_dotenv(path=".env", environ=None):
     if not path.is_file():
         return []
     loaded = []
-    for line in path.read_text(encoding="utf-8").splitlines():
+    # utf-8-sig: Windows Notepad writes a BOM that would otherwise glue itself to the first key.
+    for line in path.read_text(encoding="utf-8-sig").splitlines():
         line = line.strip()
         if not line or line.startswith("#"):
             continue
