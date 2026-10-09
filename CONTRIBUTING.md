@@ -6,7 +6,10 @@
 - `main` is protected: changes land only by pull request, with all 8 CI checks green
   (`.github/workflows/ci.yml`: ruff; the tests on Ubuntu, macOS and Windows with Python 3.11
   and 3.13; the offline Docker image). Pull requests are squash-merged and the branch is
-  deleted on merge.
+  deleted on merge. A teammate's pull request is merged as their own pull request, so that
+  GitHub keeps them as the commit author; a squash of their work under another author lists
+  them only as co-author. The one exception, #56, was merged with a merge commit: it adds the
+  original commits of #49 and #50, which were integrated through #51 and #53.
 - After a merge the maintainer pushes `main` and the tags to a Gitea mirror (remote `gitea`,
   a homelab backup that runs no CI).
 - The published results belong to tags: `v1.0.0` (final study), `v1.1.0` (series 2) and

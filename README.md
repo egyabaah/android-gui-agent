@@ -26,9 +26,9 @@ postcondition checking (`evidence_state`) raise verified task completion over `b
 
 **At a glance**
 
-- **66 counted episodes in three series on the same frozen cases.** v1.0.0, series 2 and series
-  3 passed 12 of 18, 23 of 24 and 24 of 24. Every episode is screen-recorded and scored by
-  AndroidWorld's own verifier, never by the agent.
+- **66 counted episodes in three frozen series.** v1.0.0 ran 18 cases; series 2 and 3 repeated
+  them and added 6 on seeds 301–303. They passed 12 of 18, 23 of 24 and 24 of 24. Every
+  episode is screen-recorded and scored by AndroidWorld's own verifier, never by the agent.
 - **Frozen before the first attempt.** Each series has a manifest of task parameters with its
   SHA-256 and the code's source hash. Every started attempt counts; nothing was re-run.
 - **One documented improvement, before and after on identical inputs.** In series 2 the
@@ -283,9 +283,10 @@ docs/              results, failure analysis, model card, evaluation, architectu
 
 Five students: Felix Apel, Fiorella Medina, Emmanuel Gyabaah, Yihan Xue and Gary Onofre. Felix
 Apel built the agent, the harness and the runs. Emmanuel Gyabaah analysed how the agent keeps
-context and decides it is done (issue #41). He built the transcript, the progress list and the
-completion gate measured in series 3 (PR #49, merged with review fixes as #51) and the
-trajectory dump (PR #50, merged as #53), and ran the Mac replication. Fiorella Medina recorded
+context and decides it is done (issue #41). He built the transcript memory with prompt
+caching, the progress list, open issues and the completion gate measured in series 3 (PR #49,
+merged with review fixes as #51), the trajectory dump (PR #50, merged as #53), and ran the Mac
+replication; #56 adds his original commits to `main`'s history. Fiorella Medina recorded
 the failure classes of the episodes that did not pass, after checking the videos (PR #40). The other roles are
 task walkthroughs, video review and failure annotation, failure analysis, slides and
 rehearsal (defined in [presentation.md](docs/presentation.md); people are assigned in the
