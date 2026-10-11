@@ -6,57 +6,78 @@ TUM Agentic AI block course, group project, presented on 9 October 2026.
 Their student numbers are on the Moodle copy of this page (`00_START_HERE.pdf`) and on the title
 slide of the presentation; they are not stored in the repository.
 
-**Submitted state:** tag `v1.4.5` of the project repository. The published results were
-produced at tags `v1.0.0` (final study), `v1.1.0` (series 2) and `v1.4.0` (series 3; its videos
-are in release `v1.4.1`), and have not changed since. `v1.4.5` differs from `v1.4.4` in
-documentation only: this page (the package is now one zip, with the presentation as given and
-the demo clips) and three corrections to the repository's own slides. (Tag `v1.4.2` was created
-in error on the same commit as `v1.4.1` and is not used.)
-
 **Agent:** one `GuiAgent.step()` per screen; it reads the screen and the task, chooses one action,
 and says when it is done. Model: Claude Haiku 5.5 (`claude-haiku-5-5`, effort `high`) through the
 Anthropic API. Benchmark: AndroidWorld at commit `2dfc5ca`, scored only by its own task checks.
 
+## Review it in ten minutes
+
+Nothing in the folder needs to be unzipped again, and the PDFs and videos open with a double
+click.
+
+1. `01_presentation_2026-10-09.pdf`: the talk as given, then two pages of corrections.
+2. `03_demo/`: the demo episode (46 s), and one composite case before and after the fix (21 s each).
+3. `02_report.pdf`: the design, the evaluation, the results and the failure analysis in one
+   document. Appendix A has one row per run, in the course's run-log format, with the file name
+   of the run's video; Appendix B shows the demo episode and every counted failure step by step.
+4. Pick any row of Appendix A and play its video from `04_videos/`. Each video is named after the
+   episode's page, which shows every step and every screen the model saw:
+   `04_videos/v1.4.1-series3/series3-final-MarkorCreateNote-201-baseline.mp4` belongs to
+   `05_source-code/results/series3/episodes/final/MarkorCreateNote-201-baseline.md`.
+5. Optional, with Python 3.11 or newer: the offline check under "Check it yourself" (about two
+   minutes; no API key or emulator).
+
+A live episode cannot be tried quickly: it needs Linux with KVM, the Android emulator,
+AndroidWorld and an Anthropic key (`docs/setup.md`). The recordings of all 66 counted episodes
+stand in for it.
+
 ## The files in this upload
 
-The upload is one zip, `AgenticAI_GroupProject_AndroidWorld_v1.4.5.zip`, with one folder:
+The upload is one zip, `AgenticAI_GroupProject_AndroidWorld_v1.4.6.zip`, with one folder:
 
-| File | What it holds |
+| File or folder | What it holds |
 | --- | --- |
 | `00_START_HERE.pdf` | this page, with the group members' names and student numbers |
 | `01_presentation_2026-10-09.pdf` | the presentation as given on 9 October 2026 (27 slides, unchanged), followed by two pages of corrections found after the talk |
-| `02_source-code-v1.4.5.zip` | the repository at `v1.4.5`: code (`src/`), tests, docs, frozen inputs (`data/`) and all results (`results/`: reports, run logs, raw traces, failure annotations, one page per episode); the repository's own slides are `docs/slides/slides.pdf` |
-| `03_git-repository-v1.4.5.bundle` | the same repository with its full history and the tags `v1.0.0` to `v1.4.5`, to check out the exact code of a published run: `git clone 03_git-repository-v1.4.5.bundle agent && cd agent` |
-| `demo/` | the three clips embedded in slides 12 and 19 of the presentation: the demo episode (`MarkorCreateNote` 203 baseline, 46 s) and the same composite case before and after the fix (21 s each) |
-| `videos/` | screen recordings of all 66 counted episodes (`videos-v1.0.0-final.zip` 18, `videos-v1.1.0-series2.zip` 24, `videos-v1.4.1-series3.zip` 24) and of 10 development episodes (`videos-development.zip`, 6 Claude Haiku 5.5, 4 Qwen; not counted) |
+| `02_report.pdf` | the repository's main documents in one PDF, in the order of the assessment: 1 overview and use case, 2 agent design and implementation, 3 evaluation setup and the requirements checklist, 4 results, 5 failures and findings; Appendix A, the run logs of every series; Appendix B, the demo episode and every counted failure, step by step |
+| `03_demo/` | the three clips embedded in slides 12 and 19 of the presentation, with `MANIFEST.csv` naming the video each comes from |
+| `04_videos/` | screen recordings of all 66 counted episodes (`v1.0.0-final/` 18, `v1.1.0-series2/` 24, `v1.4.1-series3/` 24) and of 10 development episodes (`development/`: 6 Claude Haiku 5.5, 4 Qwen; not counted) |
+| `05_source-code/` | the repository at `v1.4.6`: code (`src/`), tests, docs, frozen inputs (`data/`) and all results (`results/`: reports, run logs, raw traces, failure annotations, one page per episode) |
+| `06_git-repository-v1.4.6.bundle` | the same repository with its full history and the tags `v1.0.0` to `v1.4.6`, to check out the exact code of a published run: `git clone 06_git-repository-v1.4.6.bundle agent && cd agent` |
 | `SHA256SUMS.txt` | the SHA-256 of every file above |
 
-Every screenshot the agent was shown is in the screenshot zips of the `v1.0.0`, `v1.1.0` and
-`v1.4.1` releases (about 160 MB together, too large for this zip); the episode pages in
-`results/` show them as contact sheets.
-
 **About the videos.** The original recordings (1080×2400 VP9 WebM, about 4.5 GB for the counted
-episodes) are too large for Moodle. The video zips hold 720p H.264 copies, on which every screen text
-stays readable. Each zip has a `MANIFEST.csv` that ties every copy to its episode, its original
-file and that file's SHA-256. The originals stay attached to the `v1.0.0`, `v1.1.0` and `v1.4.1`
-releases of the repository.
+episodes) are too large for Moodle. `04_videos/` holds 720p H.264 copies, on which every screen
+text stays readable. Each folder's `MANIFEST.csv` ties every copy to its episode, its original
+file and that file's SHA-256. The originals, and a screenshot zip per episode (about 160 MB
+together), stay attached to the `v1.0.0`, `v1.1.0` and `v1.4.1` releases of the repository; the
+episode pages show the same screenshots as contact sheets.
+
+**Submitted state:** tag `v1.4.6` of the project repository. The published results were
+produced at tags `v1.0.0` (final study), `v1.1.0` (series 2) and `v1.4.0` (series 3; its videos
+are in release `v1.4.1`), and have not changed since. Since `v1.4.4` only documentation and the
+CI configuration changed: this page, three corrections to the repository's own slides, and CI on
+a self-hosted Gitea runner. (Tag `v1.4.2` was created in error on the same commit as `v1.4.1`
+and is not used.)
 
 ## Where each course requirement is met
 
+Paths without a folder number are inside `05_source-code/`.
+
 | Requirement | Where |
 | --- | --- |
-| A working implementation | `src/gui_agent/`; how it fits together: `docs/architecture.md` |
-| Three tasks, one per difficulty row, three runs each | `ContactsAddContact`, `MarkorCreateNote`, `MarkorCreateNoteAndSms` (`docs/evaluation.md`, Tasks); 6 runs per task in each series (3 cases × 2 variants), plus 6 composite confirmation runs in series 2 and in series 3 |
-| A screen recording of every evaluation run | `videos/`: all 66 counted episodes |
-| Demos | `demo/`, and slides 10, 12 and 19 of the presentation |
-| Evaluation results | `docs/results.md`, `results/summary.md`, `results/series2/README.md`, `results/series3/README.md` |
-| The run log, one row per run | `results/run-log.md`; series 2 and 3: `results/series2/…/run-log.md`, `results/series3/…/run-log.md` (final and confirmation) |
-| Trajectory logs | `trace.jsonl` per episode under `results/raw/`, `results/series2/raw/` and `results/series3/raw/`; readable per episode in `results/episodes/`, `results/series2/episodes/` and `results/series3/episodes/`, with each step's video time |
-| At least one failure analysed | `docs/failure-analysis.md` |
-| One improvement with before and after results | `docs/failure-analysis.md` (series 2: the fix, before and after) and `results/series2/README.md` |
+| A working implementation | `src/gui_agent/`; how it fits together: report section 2 (`docs/architecture.md`) |
+| Three tasks, one per difficulty row, three runs each | `ContactsAddContact`, `MarkorCreateNote`, `MarkorCreateNoteAndSms` (report section 3, Tasks); 6 runs per task in each series (3 cases × 2 variants), plus 6 composite confirmation runs in series 2 and in series 3 |
+| A screen recording of every evaluation run | `04_videos/`: all 66 counted episodes |
+| Demos | `03_demo/`, and slides 10, 12 and 19 of the presentation |
+| Evaluation results | report section 4 (`docs/results.md`); per series: `results/summary.md`, `results/series2/README.md`, `results/series3/README.md` |
+| The run log, one row per run | report Appendix A; in the repository `results/run-log.md`, and `results/series2/…/run-log.md` and `results/series3/…/run-log.md` (final and confirmation) |
+| Trajectory logs | report Appendix B (the demo and every counted failure); `trace.jsonl` per episode under `results/raw/`, `results/series2/raw/` and `results/series3/raw/`; readable per episode in `results/episodes/`, `results/series2/episodes/` and `results/series3/episodes/`, with each step's video time |
+| At least one failure analysed | report section 5 (`docs/failure-analysis.md`) |
+| One improvement with before and after results | report section 5 (series 2: the fix, before and after) and `results/series2/README.md` |
 | The presentation | `01_presentation_2026-10-09.pdf`; run of show and Q&A: `docs/presentation.md` |
-| Group members' names and student numbers | this page (Moodle copy) and slide 1 of the presentation |
-| The full checklist, with what is still open | `docs/evaluation.md`, Requirements checklist |
+| Group members' names and student numbers | this page (Moodle copy), slide 1 of the presentation and the report's title page |
+| The full checklist, with what is still open | report section 3, Requirements checklist (`docs/evaluation.md`) |
 
 ## Results
 
@@ -80,8 +101,7 @@ No API key or emulator is needed (Python 3.11 or newer; installing the dependenc
 access once):
 
 ```bash
-unzip 02_source-code-v1.4.5.zip
-cd agentic-ai-group-project-v1.4.5
+cd 05_source-code
 python -m pip install -e .
 python -B -m unittest discover -s tests   # 300 tests; 3 are skipped without the Anthropic SDK
 gui-agent plan --phase final              # lists the 18 final cases; 0 model or emulator calls
@@ -94,7 +114,7 @@ the git bundle) and a live host: Linux x86-64 with KVM, the Android emulator and
 
 ## Limits
 
-- `v1.4.5` has the code of series 3 (`v1.4.0`; same source hash), so it runs the series-3
+- `v1.4.6` has the code of series 3 (`v1.4.0`; same source hash), so it runs the series-3
   manifests. A rerun of v1.0.0 or series 2 checks out `v1.0.0` or `v1.1.0`.
 - Every failed episode has a recorded failure class. Watching every video in full, our own stricter
   rule, is not finished: the passing episodes, including all of series 3, are not reviewed.
