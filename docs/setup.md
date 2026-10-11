@@ -32,8 +32,9 @@ gui-agent --help
 - If PowerShell refuses to run `Activate.ps1`, run
   `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once, or skip activation and call
   `.venv\Scripts\python -m gui_agent ...`.
-- CI runs these commands on Linux, macOS and Windows with Python 3.11 and 3.13; a fresh clone
-  also passes on 3.12 and 3.14. To check the published numbers offline, see
+- CI ran these commands on Linux, macOS and Windows with Python 3.11 and 3.13 for every
+  release up to `v1.4.4`; it now runs them on Linux (see [CONTRIBUTING](../CONTRIBUTING.md)).
+  A fresh clone also passes on 3.12 and 3.14. To check the published numbers offline, see
   [results/README.md](../results/README.md#check-the-numbers-yourself).
 
 ## API keys

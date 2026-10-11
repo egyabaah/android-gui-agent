@@ -1,0 +1,112 @@
+name: CI
+
+# The same checks as .github/workflows/ci.yml, on the homelab Gitea's act_runner instead of
+# GitHub Actions minutes. Gitea reads .gitea/workflows (and then ignores .github/workflows);
+# GitHub ignores this directory. The runner (label agentic-host) runs in host mode on a Linux
+# laptop, so this covers Linux only; macOS and Windows stay in the GitHub workflow.
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  code: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  # Host mode shares the laptop's Docker daemon: a separate project name keeps CI containers
+  # and networks apart from a local `docker compose` session.
+  COMPOSE_PROJECT_NAME: agentic-ci
+
+# Each job fetches the commit with git: actions/checkout needs node, which the host lacks.
+jobs:
+  lint:
+    name: Lint (ruff)
+    runs-on: agentic-host
+    timeout-minutes: 20
+    steps:
+      - name: Fetch the exact commit
+        env:
+          CHECKOUT_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ -d .git ]; then git reset -q --hard; git clean -qffdx; else git init -q .; fi
+          auth=$(printf 'x-access-token:%s' "$CHECKOUT_TOKEN" | base64 -w0)
+          git config --local "http.${GITHUB_SERVER_URL}/.extraheader" "AUTHORIZATION: basic $auth"
+          trap 'git config --local --unset-all "http.${GITHUB_SERVER_URL}/.extraheader" || true' EXIT
+          git fetch -q --no-tags --depth=1 "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" "$GITHUB_SHA"
+          git checkout -q --force FETCH_HEAD
+          git --no-pager log -1 --format='%H %s'
+      - run: uvx ruff@0.16.10 check .
+      - run: uvx ruff@0.16.10 format --check .
+
+  test:
+    name: Test (Linux, Python ${{ matrix.python }})
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.13"]
+    runs-on: agentic-host
+    timeout-minutes: 20
+    steps:
+      - name: Fetch the exact commit
+        env:
+          CHECKOUT_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ -d .git ]; then git reset -q --hard; git clean -qffdx; else git init -q .; fi
+          auth=$(printf 'x-access-token:%s' "$CHECKOUT_TOKEN" | base64 -w0)
+          git config --local "http.${GITHUB_SERVER_URL}/.extraheader" "AUTHORIZATION: basic $auth"
+          trap 'git config --local --unset-all "http.${GITHUB_SERVER_URL}/.extraheader" || true' EXIT
+          git fetch -q --no-tags --depth=1 "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" "$GITHUB_SHA"
+          git checkout -q --force FETCH_HEAD
+          git --no-pager log -1 --format='%H %s'
+      - name: Install with the optional Anthropic SDK (runs its wire tests too)
+        run: |
+          uv venv -q --python "${{ matrix.python }}" .venv
+          uv pip install -q --python .venv/bin/python -e ".[anthropic]"
+          .venv/bin/python --version
+      - name: Unit tests
+        run: .venv/bin/python -B -m unittest discover -s tests -v
+      - name: Plan smoke (project model, no emulator, no model call)
+        run: .venv/bin/gui-agent plan --phase final --plan-output runs/plan.json
+      - name: Doctor smoke (offline and provider checks for the project model)
+        env:
+          # Satisfies the presence check only: doctor sends no request without --probe.
+          ANTHROPIC_API_KEY: placeholder-never-sent
+        run: .venv/bin/gui-agent doctor
+
+  docker:
+    name: Docker (offline image, no network)
+    runs-on: agentic-host
+    timeout-minutes: 20
+    steps:
+      - name: Fetch the exact commit
+        env:
+          CHECKOUT_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ -d .git ]; then git reset -q --hard; git clean -qffdx; else git init -q .; fi
+          auth=$(printf 'x-access-token:%s' "$CHECKOUT_TOKEN" | base64 -w0)
+          git config --local "http.${GITHUB_SERVER_URL}/.extraheader" "AUTHORIZATION: basic $auth"
+          trap 'git config --local --unset-all "http.${GITHUB_SERVER_URL}/.extraheader" || true' EXIT
+          git fetch -q --no-tags --depth=1 "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" "$GITHUB_SHA"
+          git checkout -q --force FETCH_HEAD
+          git --no-pager log -1 --format='%H %s'
+      - name: requirements/docker.txt matches uv.lock
+        run: |
+          # uv pinned: the export format must not change under us.
+          uvx uv@0.11.15 export --frozen --extra anthropic --no-dev --no-emit-project --quiet -o requirements/docker.txt
+          git diff --exit-code requirements/docker.txt
+      - run: docker compose config --quiet   # also validates the probe service without a .env
+      - run: docker compose build
+      - run: docker compose run --rm check
+      - run: docker compose run --rm plan

@@ -3,15 +3,18 @@
 ## Where the code lives and how changes land
 
 - The code is on GitHub (`felixapel/agentic-ai-group-project`, private; remote `origin`).
-- `main` is protected: changes land only by pull request, with all 8 CI checks green
-  (`.github/workflows/ci.yml`: ruff; the tests on Ubuntu, macOS and Windows with Python 3.11
-  and 3.13; the offline Docker image). Pull requests are squash-merged and the branch is
+- `main` is protected: changes land only by pull request, with CI green. CI runs on the
+  homelab Gitea (`.gitea/workflows/ci.yml`, a self-hosted runner): ruff, the tests on Linux
+  with Python 3.11 and 3.13, and the offline Docker image. GitHub Actions
+  (`.github/workflows/ci.yml`: the same checks, plus macOS and Windows) ran every pull request
+  until the account's Actions budget ran out in October 2026; since then a pull request is
+  merged when the Gitea run is green. Pull requests are squash-merged and the branch is
   deleted on merge. A teammate's pull request is merged as their own pull request, so that
   GitHub keeps them as the commit author; a squash of their work under another author lists
   them only as co-author. The one exception, #56, was merged with a merge commit: it adds the
   original commits of #49 and #50, which were integrated through #51 and #53.
-- After a merge the maintainer pushes `main` and the tags to a Gitea mirror (remote `gitea`,
-  a homelab backup that runs no CI).
+- The Gitea mirror (remote `gitea`) is a homelab backup and runs the CI: push a branch there
+  to test it. After a merge the maintainer pushes `main` and the tags to it.
 - The published results belong to tags: `v1.0.0` (final study), `v1.1.0` (series 2) and
   `v1.4.0` (series 3: the code and its manifests, tagged before the first counted attempt; the
   results were added after it). `v1.2.0` to `v1.3.1` change code and docs only and hold no
@@ -29,7 +32,7 @@
      `providers`, `runner`, `supervisor`, `device`, `report`, `doctor`, `cli`, `pages`,
      `docker`, `ci`, `results`.
 3. Open a pull request; fill in the template.
-4. When CI is green, squash-merge.
+4. Push the branch to `gitea` too; when its CI run is green, squash-merge.
 
 Before you push:
 
