@@ -36,7 +36,7 @@ on 8 Oct 2026. "Open" items need people, not code.
 | Requirement (source) | Where it is met | Status |
 | --- | --- | --- |
 | One agent: a class with a single `step()` that reads the screen and the task, chooses an action and says whether it is done (D1 p. 6) | `src/gui_agent/agent.py` (`GuiAgent.step`); the `status` action declares done | done |
-| Any model, its name given when presenting (D1 p. 6) | Claude Haiku 5.5 (`claude-haiku-5-5`, effort `high`), returned ID checked on every request: [model-card.md](model-card.md); slide 6 | done |
+| Any model, its name given when presenting (D1 p. 6) | Claude Haiku 5.5 (`claude-haiku-5-5`, effort `high`), returned ID checked on every request: [model-card.md](model-card.md); slide 7 of the deck as given | done |
 | Three tasks from D1's AndroidWorld list, at least one per difficulty row (D1 pp. 6–7) | `ContactsAddContact` (warm-up), `MarkorCreateNote` (real work), `MarkorCreateNoteAndSms` (multi-app and memory): [tasks](#tasks) | done |
 | Three runs per task (D1 p. 6) | 6 per task in v1.0.0 (3 cases × 2 variants), 6 more per task in series 2 and again in series 3, plus 6 composite confirmation runs in each of series 2 and 3 | done |
 | Screen recording during every evaluation run (D1 p. 6) | all 66 counted episodes (18 in v1.0.0, 24 in series 2, 24 in series 3) have a recording and an official score; videos in the [v1.0.0](https://github.com/felixapel/agentic-ai-group-project/releases/tag/v1.0.0), [v1.1.0](https://github.com/felixapel/agentic-ai-group-project/releases/tag/v1.1.0) and [v1.4.1](https://github.com/felixapel/agentic-ai-group-project/releases/tag/v1.4.1) releases | done |
@@ -48,13 +48,13 @@ on 8 Oct 2026. "Open" items need people, not code.
 | Trajectory logs (syllabus §3; D1 p. 8) | `trace.jsonl` per episode in [results/raw](../results/raw), [series 2](../results/series2/raw) and [series 3](../results/series3/raw); one page per episode in [episodes](../results/episodes/README.md); a readable request-and-reply dump per episode with `scripts/trajectory.py` | done |
 | At least one failure analysed (syllabus §3; D1 p. 8) | [failure-analysis.md](failure-analysis.md): the lost dot and the leftover extension (v1.0.0), done declared before saving (development and series 2), with the trace step and video time | done |
 | One documented improvement with before/after results (syllabus §3) | series 2 on the 18 frozen v1.0.0 cases: composite task 0/6 → 6/6, plus 6/6 on new seeds. Two changes were applied together, so the gain cannot be attributed to either ([failure-analysis.md](failure-analysis.md#series-2-the-fix-before-and-after)) | done |
-| Demo and selected use case (D1 p. 8) | demo GIF in the [README](../README.md); in the talk one recorded episode played in full ([presentation.md](presentation.md#demo-and-clips)) | done; **open:** whether the demo must be live |
+| Demo and selected use case (D1 p. 8) | demo GIF in the [README](../README.md); in the talk one recorded episode played in full ([presentation.md](presentation.md#demo-and-clips)) | done: recorded clips in the talk on 9 Oct 2026 (slides 10, 12 and 19 of the deck as given) |
 | The project is assessed on design, implementation, evaluation quality and critical analysis (syllabus §3) | design: [architecture.md](architecture.md); implementation: `src/gui_agent` and its tests; evaluation: the [Protocol](#protocol) and [results.md](results.md); analysis: [failure-analysis.md](failure-analysis.md) and the limits in [results.md](results.md#limits) | addressed; the graders judge it |
 | Reproducibility, an assessment criterion (syllabus §3) | pinned AndroidWorld commit and environment, frozen manifests with SHA-256, source hash, the [offline number check](../results/README.md#check-the-numbers-yourself), CI | done |
-| Presentation of 10–30 min plus 5–10 min Q&A, covering the use case, design, implementation, results, findings and at least one failure (syllabus §3; D1 p. 8) | [presentation.md](presentation.md), [slides](slides/slides.pdf); slide 1 names all five members | slides done; **open:** rehearsal |
-| Active participation in the discussion after the other groups' talks, part of the presentation grade (syllabus §3) | every member, on the day ([presentation.md](presentation.md#presentation-day-checklist)) | **open:** people, on the day |
+| Presentation of 10–30 min plus 5–10 min Q&A, covering the use case, design, implementation, results, findings and at least one failure (syllabus §3; D1 p. 8) | [presentation.md](presentation.md), [slides](slides/slides.pdf); slide 1 names all five members; the deck as given: `01_presentation_2026-10-09.pdf` in the Moodle upload | done: given on 9 Oct 2026 |
+| Active participation in the discussion after the other groups' talks, part of the presentation grade (syllabus §3) | the discussion after the other groups' talks on 9 Oct 2026 ([presentation.md](presentation.md#presentation-day-checklist)) | the graders judge it |
 | Group of 3–5 (D1 pp. 4 and 6); the syllabus says 2–4 | five members | **open:** see below |
-| Submission (syllabus) | channel, format and deadline are not stated in D1 or the syllabus | **open:** see below |
+| Submission (syllabus) | a Moodle upload of one zip, described in [SUBMISSION.md](../SUBMISSION.md); D1 and the syllabus state no channel, format or deadline | submitted on Moodle as one zip; **open:** the deadline, see below |
 
 ### 2. This project's additional protocol (stricter than the course; not required by it)
 
@@ -94,17 +94,17 @@ Not part of the 9 Oct delivery:
 
 ### Needs a human confirmation
 
+The talk was given on Friday 9 Oct 2026, with recorded clips as the demo, so its date and
+whether the demo had to be live are settled. The rehearsal (issue #7) no longer applies;
+whether it took place is not recorded here.
+
 Not done, and not to be marked done by anyone who cannot confirm it:
 
-- **Presentation date and slot.** The talk is planned for Friday 9 Oct 2026. The syllabus puts
-  the talks on the Friday afternoon of its block week, 21–25 Sept 2026, and is headed "2025
-  Winter Semester". The date, time slot and length are not confirmed in writing.
 - **Group size.** D1 says 3–5, the syllabus says 2–4; the team has five.
-- **Submission** channel, deadline and format.
+- **Submission deadline.** The upload goes to Moodle as one zip
+  ([SUBMISSION.md](../SUBMISSION.md)); the deadline is not recorded here.
 - **Access.** Graders can open the private repository, and the release videos play on another
   member's machine.
-- **Demo expectations.** Live or recorded? D1's Project slide lists "Demo".
-- **Rehearsal** of the talk, with every member able to answer the Q&A questions (issue #7).
 
 The full-video review is not a confirmation but unfinished work; it is listed in part 2.
 

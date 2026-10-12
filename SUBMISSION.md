@@ -33,7 +33,7 @@ stand in for it.
 
 ## The files in this upload
 
-The upload is one zip, `AgenticAI_GroupProject_AndroidWorld_v1.4.6.zip`, with one folder:
+The upload is one zip, `AgenticAI_GroupProject_AndroidWorld_v1.4.7.zip`, with one folder:
 
 | File or folder | What it holds |
 | --- | --- |
@@ -42,8 +42,8 @@ The upload is one zip, `AgenticAI_GroupProject_AndroidWorld_v1.4.6.zip`, with on
 | `02_report.pdf` | the repository's main documents in one PDF, in the order of the assessment: 1 overview and use case, 2 agent design and implementation, 3 evaluation setup and the requirements checklist, 4 results, 5 failures and findings; Appendix A, the run logs of every series; Appendix B, the demo episode and every counted failure, step by step |
 | `03_demo/` | the three clips embedded in slides 12 and 19 of the presentation, with `MANIFEST.csv` naming the video each comes from |
 | `04_videos/` | screen recordings of all 66 counted episodes (`v1.0.0-final/` 18, `v1.1.0-series2/` 24, `v1.4.1-series3/` 24) and of 10 development episodes (`development/`: 6 Claude Haiku 5.5, 4 Qwen; not counted) |
-| `05_source-code/` | the repository at `v1.4.6`: code (`src/`), tests, docs, frozen inputs (`data/`) and all results (`results/`: reports, run logs, raw traces, failure annotations, one page per episode) |
-| `06_git-repository-v1.4.6.bundle` | the same repository with its full history and the tags `v1.0.0` to `v1.4.6`, to check out the exact code of a published run: `git clone 06_git-repository-v1.4.6.bundle agent && cd agent` |
+| `05_source-code/` | the repository at `v1.4.7`: code (`src/`), tests, docs, frozen inputs (`data/`) and all results (`results/`: reports, run logs, raw traces, failure annotations, one page per episode) |
+| `06_git-repository-v1.4.7.bundle` | the same repository with its full history and the tags `v1.0.0` to `v1.4.7`, to check out the exact code of a published run: `git clone 06_git-repository-v1.4.7.bundle agent && cd agent` |
 | `SHA256SUMS.txt` | the SHA-256 of every file above |
 
 **About the videos.** The original recordings (1080×2400 VP9 WebM, about 4.5 GB for the counted
@@ -53,12 +53,13 @@ file and that file's SHA-256. The originals, and a screenshot zip per episode (a
 together), stay attached to the `v1.0.0`, `v1.1.0` and `v1.4.1` releases of the repository; the
 episode pages show the same screenshots as contact sheets.
 
-**Submitted state:** tag `v1.4.6` of the project repository. The published results were
+**Submitted state:** tag `v1.4.7` of the project repository. The published results were
 produced at tags `v1.0.0` (final study), `v1.1.0` (series 2) and `v1.4.0` (series 3; its videos
 are in release `v1.4.1`), and have not changed since. Since `v1.4.4` only documentation and the
-CI configuration changed: this page, three corrections to the repository's own slides, and CI on
-a self-hosted Gitea runner. (Tag `v1.4.2` was created in error on the same commit as `v1.4.1`
-and is not used.)
+CI configuration changed: this page, three corrections to the repository's own slides, CI on a
+self-hosted Gitea runner, and the requirements checklist and the talk page brought up to date
+after the talk. (Tag `v1.4.2` was created in error on the same commit as `v1.4.1` and is not
+used.)
 
 ## Where each course requirement is met
 
@@ -114,7 +115,7 @@ the git bundle) and a live host: Linux x86-64 with KVM, the Android emulator and
 
 ## Limits
 
-- `v1.4.6` has the code of series 3 (`v1.4.0`; same source hash), so it runs the series-3
+- `v1.4.7` has the code of series 3 (`v1.4.0`; same source hash), so it runs the series-3
   manifests. A rerun of v1.0.0 or series 2 checks out `v1.0.0` or `v1.1.0`.
 - Every failed episode has a recorded failure class. Watching every video in full, our own stricter
   rule, is not finished: the passing episodes, including all of series 3, are not reviewed.
