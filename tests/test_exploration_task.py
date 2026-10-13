@@ -562,6 +562,63 @@ class AppSkillTests(unittest.TestCase):
                 re.search(r"\d+\.\d{3,}", note), app
             )  # no coordinates, no 0.001 degree tolerance
 
+    def test_each_skill_is_a_folder_with_a_skill_md(self):
+        from gui_agent.skills import SKILLS, SKILLS_DIR, parse_skill
+
+        folders = sorted(path.parent.name for path in SKILLS_DIR.glob("*/SKILL.md"))
+        self.assertEqual(folders, ["osmand"])
+        fields, notes = parse_skill((SKILLS_DIR / "osmand" / "SKILL.md").read_text(encoding="utf-8"))
+        self.assertEqual((fields["name"], fields["app"]), ("osmand", "OsmAnd"))
+        self.assertTrue(fields["description"])
+        self.assertEqual(SKILLS["OsmAnd"], notes)
+
+    def test_a_malformed_skill_is_refused(self):
+        import tempfile
+
+        from support import TEST_TMP
+
+        from gui_agent.skills import load_skills
+
+        cases = {
+            "no front matter": "- just notes\n",
+            "lacks app": "---\nname: maps\ndescription: d\n---\n- notes\n",
+            "wrong name": "---\nname: other\ndescription: d\napp: Maps\n---\n- notes\n",
+            "no notes": "---\nname: maps\ndescription: d\napp: Maps\n---\n",
+        }
+        for label, text in cases.items():
+            with self.subTest(label), tempfile.TemporaryDirectory(dir=TEST_TMP) as tmp:
+                (Path(tmp) / "maps").mkdir()
+                (Path(tmp) / "maps" / "SKILL.md").write_text(text, encoding="utf-8")
+                with self.assertRaises(ValueError):
+                    load_skills(Path(tmp))
+
+    def test_a_crlf_skill_reads_like_an_lf_one(self):
+        from gui_agent.skills import parse_skill
+
+        lf = "---\nname: maps\ndescription: How: it works - well\napp: Maps\n---\n- notes\n"
+        self.assertEqual(parse_skill(lf.replace("\n", "\r\n")), parse_skill(lf))
+        self.assertEqual(parse_skill(lf)[0]["description"], "How: it works - well")
+
+    def test_the_source_hash_covers_the_skills(self):
+        import tempfile
+        from unittest.mock import patch
+
+        from support import TEST_TMP
+
+        from gui_agent import runner
+
+        with tempfile.TemporaryDirectory(dir=TEST_TMP) as tmp:
+            package = Path(tmp) / "gui_agent"
+            (package / "skills" / "maps").mkdir(parents=True)
+            (package / "agent.py").write_text("x = 1\n")
+            with patch.object(runner, "PACKAGE", package):
+                without = runner.source_hash()
+                (package / "skills" / "maps" / "SKILL.md").write_text("---\nname: maps\n---\nA\n")
+                first = runner.source_hash()
+                (package / "skills" / "maps" / "SKILL.md").write_text("---\nname: maps\n---\nB\n")
+                second = runner.source_hash()
+        self.assertEqual(len({without, first, second}), 3)
+
     @unittest.skipUnless(
         (ROOT / "scripts" / "trajectory.py").exists(), "the Docker image leaves out scripts/"
     )

@@ -23,6 +23,10 @@ gui-agent = "gui_agent.cli:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+# App skills are prompt text in skills/<name>/SKILL.md (gui_agent.skills); a wheel must carry them.
+[tool.setuptools.package-data]
+gui_agent = ["skills/*/SKILL.md"]
+
 [tool.ruff]
 line-length = 110
 target-version = "py311"

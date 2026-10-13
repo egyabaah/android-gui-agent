@@ -312,7 +312,7 @@ that might have gone through is never replayed blindly.
   verifier returns: before the terminal screenshot, the recording stop and the teardown, any of
   which can hang.
 - **Provenance.** Every collection records:
-  - the SHA-256 of `src/gui_agent/**/*.py`;
+  - the SHA-256 of `src/gui_agent/**/*.py` and of the app skills, `src/gui_agent/skills/*/SKILL.md`;
   - the AndroidWorld commit;
   - the exact task parameters, seed and their hash;
   - the frozen manifest digest;

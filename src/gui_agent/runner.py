@@ -74,7 +74,10 @@ def resolve_provider(args):
 
 
 def source_hash():
-    """SHA-256 over the relative path and raw bytes of every .py file in the package.
+    """SHA-256 over the relative path and raw bytes of every .py file and every skills/*/SKILL.md file.
+
+    The skills are prompt text (skills.app_skills), so they are code for this purpose. A tree without
+    SKILL.md files, such as every published tag, hashes exactly as before skills existed.
 
     Frozen into manifests and collections, so any code change refuses a frozen manifest (read_manifest)
     and a worker started from other code: a published series can only be rerun at its tag. It hashes
@@ -82,7 +85,7 @@ def source_hash():
     differently (see .gitattributes).
     """
     h = hashlib.sha256()
-    for path in sorted(PACKAGE.rglob("*.py")):
+    for path in sorted([*PACKAGE.rglob("*.py"), *PACKAGE.glob("skills/*/SKILL.md")]):
         h.update(path.relative_to(PACKAGE.parent).as_posix().encode())
         h.update(path.read_bytes())
     return h.hexdigest()

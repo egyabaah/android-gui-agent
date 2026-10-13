@@ -8,6 +8,7 @@
 !src/
 !src/gui_agent/
 !src/gui_agent/**/*.py
+!src/gui_agent/skills/*/SKILL.md
 !scripts/
 !scripts/episode_pages.py
 !tests/

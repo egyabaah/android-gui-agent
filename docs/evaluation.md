@@ -17,7 +17,7 @@ postcondition checking (`evidence_state`) raise verified task completion over `b
 | evidence register, postcondition | what `evidence_state` adds to every action: the screen elements it relies on, the screen it expects next (the postcondition), and whether the previous expectation came true. It is the model's own claim, not verification. Up to v1.3.1 it did not block `complete`; the code after v1.3.1 gates `complete` on it (see [architecture](architecture.md#policy-variants-policypy)) |
 | collection | the folder `runs/<id>` that one `gui-agent run` writes: inputs, one folder per attempt, the attempt ledger and results |
 | manifest, freeze | `data/*_inputs.json`, written once by `gui-agent freeze`: every case's task parameters, the model and its configuration (budgets included), the AndroidWorld commit and the source hash. Its SHA-256 digest sits beside it in a `.sha256` file. A run whose configuration differs is refused |
-| source hash | SHA-256 over `src/gui_agent/**/*.py`. Any code change gives a new hash, so a frozen manifest can only be rerun at its tag |
+| source hash | SHA-256 over `src/gui_agent/**/*.py` and the app skills `src/gui_agent/skills/*/SKILL.md` (none up to `v1.4.7`, so earlier hashes are unchanged). Any code change gives a new hash, so a frozen manifest can only be rerun at its tag |
 | series | runs made with one frozen code state: v1.0.0 is the final study, v1.1.0 is series 2 (the same 18 cases after two changes made together, plus the confirmation) |
 
 ## Requirements checklist
