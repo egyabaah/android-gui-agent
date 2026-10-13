@@ -84,6 +84,16 @@ class ExplorationTaskTests(unittest.TestCase):
         self.assertIn("record them in progress notes", SYSTEM)
         self.assertIn("fill every field the source gives", SYSTEM)
 
+    def test_the_prompt_says_a_selection_marker_is_not_a_value(self):
+        # AndroidWorld writes "<note>. Reimbursable." in the Markor file; the expected note has no marker.
+        self.assertIn("the marker only selects them", " ".join(SYSTEM.split()))
+
+    def test_pro_expense_may_be_opened_and_ends_the_task(self):
+        self.assertIn("Pro Expense", APP_NAMES)
+        self.assertEqual(APP_PACKAGES["Pro Expense"], "com.arduia.expense")
+        self.assertIn("Pro Expense", SYSTEM)
+        self.assertEqual(goal_final_app(GOAL), "Pro Expense")
+
 
 class OsmAndTaskTests(unittest.TestCase):
     GOAL = (
