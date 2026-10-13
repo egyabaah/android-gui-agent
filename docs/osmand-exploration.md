@@ -1,0 +1,128 @@
+# Exploration: OsmAndTrack (13 October 2026)
+
+Exploration only. Each run is one development seed per variant, so nothing here is a result: no frozen
+manifest, no series, and not comparable with the published series 1–3. It records what the agent and the
+harness did on a much harder task than the three course tasks.
+
+## The task
+
+AndroidWorld's `OsmAndTrack` (complexity 12; our course tasks are 1.2–1.8), pinned at `2dfc5ca`:
+
+> Save a track with waypoints Nendeln, Liechtenstein, Schaan, Liechtenstein, Planken, Liechtenstein,
+> Ruggell, Liechtenstein in the OsmAnd maps app in the same order as listed.
+
+That is seed 101: four towns. A seed draws 2–4 of 12 Liechtenstein towns.
+
+- **Verifier:** some GPX file in OsmAnd's `tracks/` folder must contain, in order, a track point within
+  0.001° of each town's fixed coordinates. That is about 110 m north–south and 76 m east–west. A point
+  dropped roughly on the map is not enough: each must sit on the town itself.
+- **Setup:** `scripts/setup_task_apps.py --exploration-apps` installs OsmAnd 4.6.13 (a 352 MB APK) and
+  the offline Liechtenstein map from AndroidWorld's storage bucket. OsmAnd's first-run screen timed out in
+  AndroidWorld's setup (logged, not fatal). The app installs and runs on the arm64 Mac AVD.
+- **Model and budgets:** Claude Haiku 5.5, effort high, as in the series: 80 steps, 60 UI actions,
+  3 errors.
+
+## Three runs
+
+| Run | Harness | Baseline | Evidence State | Cost |
+|---|---|---|---|---|
+| 1 (`runs/osmand-exploration-1`) | exact-pixel tap check | 0.0, error budget at step 23 (3 taps refused as stale); Nendeln added as point 1 | 0.0, gave up at step 44; typed coordinates "from memory", 2.8 km off | $0.11 |
+| 2 (`runs/osmand-exploration-2`) | coarse picture check for taps | 0.0, error budget at step 19 (3 refused taps) | 0.0, error budget at step 7 (2 refused taps) | $0.03 |
+| 3 (`runs/osmand-exploration-3`) | + settle before observing, status bar ignored | 0.0, UI-action budget at step 60, 0 errors; **2 of 4 waypoints in a planned route** at step 37 | 0.0, gave up at step 27 | $0.13 |
+| 4 (`runs/osmand-exploration-4`) | + the first infeasible refused, a rule to keep partial work, the typing alert; 120 UI actions, 160 steps | **1.0**: a saved track through all four towns, done at step 77 (76 UI actions), 0 errors | 0.0, infeasible refused at step 28, gave up again at step 43 | $0.22 |
+
+The four runs cost about $0.49.
+
+## What the harness got wrong, and the fixes
+
+1. **The no-progress guard could not see a panned map** (issue #29). It hashed the elements only, and a
+   map moves only in pixels. Fix (`80d5488`): a coarse screenshot fingerprint (`visual_key`, 9 × 19 grey
+   cells below the status bar) in the guard and the loop alerts, with a blinking cursor tolerated
+   (`same_view`).
+2. **Taps by coordinates were refused as stale on a live screen.** Run 1: 4 of 8 refused (Baseline 3 of
+   6, Evidence State 1 of 2), each a budgeted error, and Baseline ended on its error budget. The check wanted identical pixels, and OsmAnd's map and
+   fading dialogs never repeat a pixel. Fix (`80d5488`): the same picture overall (`same_view`) and a
+   nearly unchanged 128 px window under the finger.
+3. **They still were (run 2: 5 of 7), for two other reasons.**
+   - The status bar's signal icon flipped between "Phone three bars." and "Phone signal full." on its own.
+   - Twice, the menu opened by the previous tap appeared only after the screen was read, so the model
+     decided on a screen that was already gone.
+
+   Fix (`2b92c8d`): the tap check ignores the status bar, and `observe()` reads the screen up to twice
+   more, 0.5 s apart, until the app's elements repeat. It does so only within 6 s of the 10 s observe phase.
+
+   In run 3, no tap was refused.
+
+## Run 4: the first pass
+
+Baseline opened OsmAnd's directions screen and saved the route with "Save as new track file" (steps 75 and
+76). The route ran:
+- **from** "Public transport stop Nendeln", a bus stop close enough to pass the 0.001° check;
+- **through** Schaan, Planken and Ruggell as intermediate stops, with the country "Liechtenstein" between
+  them;
+- **to** the country "Liechtenstein".
+
+Its last note: "Route saved as track 'Sun 15 Oct 2023' with waypoints Nendeln, Liechtenstein, Schaan,
+Liechtenstein, Planken, Liechtenstein, Ruggell, Liechtenstein in order".
+
+- **It misread the goal's list.** It read "Nendeln, Liechtenstein, Schaan, Liechtenstein, ..." as eight
+  stops and added the country "Liechtenstein" between the towns. The verifier only needs each town's point
+  in order, with anything in between, so it passed. A stricter check would not have.
+- **The larger budget was needed.** It used 76 UI actions, and the course budget of 60 would have ended it
+  mid-route. No tap was refused in 77 steps.
+- **The new rules played a smaller part.**
+  - Baseline saved as soon as the route was complete and never confirmed Exit or Discard.
+  - The typing alert never fired: neither variant typed a value without a source.
+  - Evidence State's first "infeasible" was refused (step 28). Its next notes listed what it had tried
+    (step 30) and then what was untried (steps 32 and 38: zooming out and panning, then "the
+    Liechtenstein country result from the Search tab"), but it gave up again at step 43. After "Select on
+    map" its map was centred on California (step 32). It panned as far as Alaska and Japan, and searched
+    only up to a 50 mi radius; Baseline found Nendeln only after raising it beyond 50 mi.
+
+One pass on one seed is exploration, not a success rate.
+
+## What the agent got wrong
+
+- **Baseline found a working method.**
+  1. Search each town: OsmAnd's map starts far from Liechtenstein, so it needed "Increase search radius"
+     2–3 times per search.
+  2. Open **Plan a route**, centre the map on the town, and tap the add button.
+
+  It had Nendeln and Schaan in the route by step 37. For Planken it then tapped **Navigation** on the
+  town's card (step 41). That opened OsmAnd's directions screen ("From: My Position, To: Planken") in
+  place of the planned route. It circled for about 10 steps (the loop alerts for this loop fired from step
+  46, after earlier ones at steps 29–31, and it quoted them in its notes). At step 54 it tapped **Exit**, which discarded the route; its next note says so. It ran out
+  of UI actions at step 60 without saving a track.
+- **Evidence State gave up twice on a feasible task** (runs 1 and 3, at steps 44 and 27). It tried the
+  Directions screen, increased the search radius two or three times, tried the Address tab, and then
+  answered "infeasible". In run 1 it typed coordinates "from memory" (47.21667, 9.56667 for Nendeln, which
+  is really at 47.1974, 9.5431: 2.8 km off, and about 250 m from Schaanwald). Nothing checks a value when it is typed, only when the agent claims done.
+- **The completion check never came into play:** neither variant ever claimed done.
+
+## Known limits of the verifier
+
+AndroidWorld's `is_successful` reads every entry of `tracks/` as XML. A missing `tracks/` folder, or a
+subfolder chosen in the save dialog, raises an error instead of scoring 0, and the episode would be
+recorded as unverified. It did not happen in these runs.
+
+## Possible next steps
+
+Steps 1–4 below were built (uncommitted) and used in run 4; step 5 is still open. They are ordered by
+evidence and cost.
+
+1. **Refuse the first "infeasible".** Evidence State gave up twice on a feasible task. The harness would
+   return it once, as it does a refused "done": list what you tried and what is still untried (other
+   screens, search options). The second "infeasible" stands. It is general and cheap, and the step and
+   action budgets still bound the episode.
+2. **A rule to keep partial work.** When an app can save partial work (a draft, a route, a track), save it
+   as soon as it has content and again after each addition. Never confirm Exit or Discard while unsaved
+   work is on screen. Baseline lost a 2-point route to "Navigation" and "Exit".
+3. **A warning when a typed value has no source.** It would fire for a value that is in neither the goal,
+   nor any screen so far, nor the progress notes, such as the remembered coordinates of run 1. It warns
+   and does not block, because a partial search word is legitimate. This is the first of the code-side
+   checks to add next to the model's self-assessment (Evidence State).
+4. **A larger UI-action budget for this exploration task only** (for example 120). Baseline was still
+   adding points when it reached 60. Changing the course tasks' budgets would change their protocol.
+5. Not recommended for results: an OsmAnd how-to in the prompt. It would likely help, but it teaches one
+   app instead of testing the agent. It is worth it only as a separately labelled "app knowledge"
+   experiment.
