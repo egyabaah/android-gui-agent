@@ -292,7 +292,7 @@ class RunnerTests(unittest.TestCase):
                 self.initialized = False
 
         class Adapter:
-            def __init__(self, environment, task):
+            def __init__(self, environment, task, **options):
                 pass
 
             def observe(self):

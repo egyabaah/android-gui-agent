@@ -519,7 +519,8 @@ def run_worker(request_path):
             },
         )
         wrapped = MonitoredEnvironment(
-            AndroidWorldEnvironment(env, task),
+            # 0.5 s between the extra reads that wait for a screen to settle (android_env.SETTLE_CHECKS).
+            AndroidWorldEnvironment(env, task, settle_seconds=0.5),
             monitor,
             observe_seconds=config["observe_seconds"],
             execute_seconds=config["execute_seconds"],

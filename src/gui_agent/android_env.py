@@ -7,6 +7,7 @@ so the module loads without them and the offline tests can fake both.
 
 import hashlib
 import io
+import time
 
 from .agent import ActionOutcomeUnknown, Observation, same_view
 
@@ -26,6 +27,38 @@ def tap_window_changed(before, after, x, y):
     old = before[top : y + half, left : x + half].astype("int16")
     new = after[top : y + half, left : x + half].astype("int16")
     return old.shape != new.shape or old.size == 0 or float(abs(old - new).mean()) > TAP_WINDOW_TOLERANCE
+
+
+# The status bar is drawn by Android's System UI: its clock ticks and its signal icon flips between
+# "Phone three bars." and "Phone signal full." on its own, which refused a coordinate tap on 13 Oct 2026.
+SYSTEM_UI = "com.android.systemui:"
+# After AndroidWorld reports a stable tree, look again up to SETTLE_CHECKS times (settle_seconds apart)
+# until the app's elements stop changing, keeping the newest read: a menu opened by the last tap appeared
+# only after the observation twice on 13 Oct 2026, so the model decided on a screen that was already gone.
+# A check only starts while SETTLE_BUDGET_SECONDS of the observation have not passed: AndroidWorld's own
+# wait can take about 7 s, the foreground lookup 2 s more, and the observe phase has 10 s by default.
+SETTLE_CHECKS, SETTLE_BUDGET_SECONDS, SETTLE_READ_SECONDS = 2, 6.0, 1.0
+
+
+def element_ids(ui_elements):
+    """One Android view ID (or None) per element: AndroidWorld fills resource_name from the tree."""
+    return [getattr(e, "resource_name", None) or getattr(e, "resource_id", None) for e in ui_elements]
+
+
+def app_elements(elements, ids, height):
+    """The elements without the status bar's, which change on their own.
+
+    A status-bar element is a System UI view, or, when it has no view ID (a notification icon), one whose box
+    lies inside the top STATUS_BAR_SHARE of a screen `height` px tall.
+    """
+    ids = ids or [None] * len(elements)
+    strip = height * STATUS_BAR_SHARE
+
+    def status_bar(element, view):
+        bounds = element.get("bounds")
+        return str(view or "").startswith(SYSTEM_UI) or (bool(bounds) and bounds[3] <= strip)
+
+    return [element for element, view in zip(elements, ids, strict=False) if not status_bar(element, view)]
 
 
 def visual_key(image):
@@ -80,9 +113,10 @@ class AndroidWorldEnvironment:
     never sees it.
     """
 
-    def __init__(self, env, task):
-        self.env, self.task = env, task
+    def __init__(self, env, task, *, settle_seconds=0.0):
+        self.env, self.task, self.settle_seconds = env, task, settle_seconds
         self.last_elements = None
+        self.last_element_ids = None
         self.last_dimensions = None
         self.last_pixels_sha256 = None
         self.last_visual_key = None
@@ -99,9 +133,20 @@ class AndroidWorldEnvironment:
 
         # wait_to_stabilize=True is slow (AndroidWorld polls until the UI tree stops changing, 6 s at most),
         # but it returns one state, so the screenshot and the element tree come from the same moment.
+        started = time.monotonic()
         state = self.env.get_state(wait_to_stabilize=True)
+        for _ in range(SETTLE_CHECKS if self.settle_seconds > 0 else 0):
+            if time.monotonic() - started + self.settle_seconds + SETTLE_READ_SECONDS > SETTLE_BUDGET_SECONDS:
+                break
+            time.sleep(self.settle_seconds)
+            again = self.env.get_state(wait_to_stabilize=False)
+            settled = self._app_view(again) == self._app_view(state)
+            state = again  # the newest read: a dialog still fading in is further along in it
+            if settled:
+                break
         elements = serialize_elements(state.ui_elements)
         self.last_elements = elements
+        self.last_element_ids = element_ids(state.ui_elements)
         image = Image.fromarray(state.pixels).convert("RGB")
         self.last_dimensions = (image.width, image.height)
         self.last_pixels_sha256 = self._pixels_sha256(state.pixels)
@@ -111,12 +156,8 @@ class AndroidWorldEnvironment:
         self.last_pixels = state.pixels.copy() if self.last_visual_key is not None else None
         stream = io.BytesIO()
         image.save(stream, format="PNG")
-        # View IDs for the completion gate's stale-evidence check, kept beside the elements so the model's
-        # input does not change. AndroidWorld fills resource_name from the accessibility tree; resource_id
-        # only when it parses XML.
-        element_ids = [
-            getattr(e, "resource_name", None) or getattr(e, "resource_id", None) for e in state.ui_elements
-        ]
+        # View IDs (element_ids) for the completion gate's stale-evidence check, kept beside the elements so
+        # the model's input does not change.
         return Observation(
             elements,
             image.width,
@@ -124,10 +165,16 @@ class AndroidWorldEnvironment:
             "AndroidWorld live test emulator",
             stream.getvalue(),
             "png",
-            element_ids=element_ids,
+            element_ids=self.last_element_ids,
             foreground_package=self._foreground_package(),
             visual_key=self.last_visual_key,
         )
+
+    @staticmethod
+    def _app_view(state):
+        """A state's elements without the status bar, for comparing two reads of one screen."""
+        height = int(state.pixels.shape[0])
+        return app_elements(serialize_elements(state.ui_elements), element_ids(state.ui_elements), height)
 
     def _foreground_package(self):
         """The package of the app in front, for the completion gate; None if adb cannot tell."""
@@ -185,7 +232,12 @@ class AndroidWorldEnvironment:
                     )
                 else:
                     same_picture = self._pixels_sha256(state.pixels) == self.last_pixels_sha256
-                if current != self.last_elements or not same_picture:
+                # The status bar's elements are left out: its clock and signal icon change on their own.
+                height = self.last_dimensions[1]
+                same_elements = app_elements(current, element_ids(state.ui_elements), height) == app_elements(
+                    self.last_elements, self.last_element_ids, height
+                )
+                if not same_elements or not same_picture:
                     raise ValueError("Coordinate target is stale; observe again before clicking.")
         kwargs = dict(action)
         if kwargs["action_type"] == "input_text":

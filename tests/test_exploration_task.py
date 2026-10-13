@@ -251,6 +251,122 @@ class CoordinateTapTests(unittest.TestCase):
             self.assertEqual(len(native.actions), 1)
 
 
+class SettleAndStatusBarTests(unittest.TestCase):
+    """The status bar never makes a tap stale, and observe() waits for a screen that is still changing."""
+
+    @staticmethod
+    def ui(text="", description=None, view=None, top=300):
+        """A stand-in for AndroidWorld's UIElement, as serialize_elements reads it."""
+        import types
+
+        return types.SimpleNamespace(
+            bbox_pixels=types.SimpleNamespace(x_min=0, y_min=top, x_max=200, y_max=top + 100),
+            text=text, content_description=description, hint_text=None, class_name="android.widget.TextView",
+            is_editable=False, is_clickable=True, is_enabled=True, is_focused=False, resource_id=None,
+            resource_name=view,
+        )  # fmt: skip
+
+    @staticmethod
+    def state(elements, name="screen"):
+        import types
+
+        class Pixels:
+            shape = (2400, 1080, 3)
+
+            def tobytes(self):
+                return name.encode()
+
+        return types.SimpleNamespace(ui_elements=elements, pixels=Pixels())
+
+    def adapter(self, states, settle=0.01):
+        from gui_agent.android_env import AndroidWorldEnvironment
+
+        class Native:
+            def __init__(self):
+                self.states, self.actions, self.reads = list(states), [], 0
+
+            def get_state(self, **kwargs):
+                self.reads += 1
+                return self.states.pop(0) if len(self.states) > 1 else self.states[0]
+
+            def execute_action(self, action):
+                self.actions.append(action)
+
+        native = Native()
+        adapter = AndroidWorldEnvironment(native, None, settle_seconds=settle)
+        adapter._foreground_package = lambda: None
+        return adapter, native
+
+    @staticmethod
+    def fakes():
+        import types
+        from unittest.mock import patch
+
+        image = types.SimpleNamespace(width=1080, height=2400, save=lambda stream, format: None)
+        image.convert = lambda mode: image
+        pil, pil_image = types.ModuleType("PIL"), types.ModuleType("PIL.Image")
+        pil_image.fromarray = lambda pixels: image
+        pil.Image = pil_image
+        json_action = types.ModuleType("json_action")
+        json_action.JSONAction = lambda **kwargs: kwargs
+        return patch.dict(
+            sys.modules, {"PIL": pil, "PIL.Image": pil_image, "android_world.env.json_action": json_action}
+        )
+
+    def test_the_status_bar_does_not_make_a_tap_stale_the_app_does(self):
+        signal = self.ui(description="Phone three bars.", view="com.android.systemui:id/mobile_signal", top=0)
+        screen = self.state([self.ui(description="Map", view="net.osmand:id/map"), signal])
+        adapter, native = self.adapter([screen])
+        with self.fakes():
+            adapter.observe()
+            signal.content_description = "Phone signal full."  # a System UI view changes on its own
+            screen.ui_elements.append(
+                self.ui(description="Android System notification", top=10)
+            )  # no view ID
+            adapter.execute({"action_type": "click", "x": 50, "y": 900})
+            self.assertEqual(len(native.actions), 1)
+            adapter.observe()
+            screen.ui_elements[0].text = "Nendeln"  # the app changed
+            with self.assertRaisesRegex(ValueError, "stale"):
+                adapter.execute({"action_type": "click", "x": 50, "y": 900})
+
+    def test_observe_waits_for_a_menu_still_opening_and_keeps_the_newest_read(self):
+        import hashlib
+
+        menu = [self.ui("Plan a route", view="net.osmand:id/menu")]
+        reads = [
+            self.state([self.ui(description="Map")], "map"),
+            self.state(menu, "menu-1"),
+            self.state(menu, "menu-2"),
+        ]
+        adapter, native = self.adapter(reads)
+        with self.fakes():
+            observation = adapter.observe()
+        self.assertEqual([e["text"] for e in observation.elements], ["Plan a route"])
+        self.assertEqual(adapter.last_pixels_sha256, hashlib.sha256(b"menu-2").hexdigest())
+        self.assertEqual(native.reads, 3)
+
+    def test_a_screen_that_keeps_changing_ends_after_the_last_check(self):
+        reads = [self.state([self.ui(f"frame {n}")], f"frame-{n}") for n in range(5)]
+        adapter, native = self.adapter(reads)
+        with self.fakes():
+            observation = adapter.observe()
+        self.assertEqual(native.reads, 3)  # the stable read and SETTLE_CHECKS more
+        self.assertEqual(observation.elements[0]["text"], "frame 2")
+
+    def test_no_check_starts_once_the_observation_has_used_its_budget(self):
+        from unittest.mock import patch
+
+        reads = [self.state([self.ui(f"frame {n}")], f"frame-{n}") for n in range(3)]
+        adapter, native = self.adapter(reads)
+        import itertools
+
+        clock = itertools.chain([0.0], itertools.repeat(5.5))  # AndroidWorld's own wait took 5.5 of 6 s
+        with self.fakes(), patch("gui_agent.android_env.time.monotonic", lambda: next(clock)):
+            adapter.observe()
+        self.assertEqual(native.reads, 1)
+
+
 class SameViewTests(unittest.TestCase):
     def test_a_few_cells_one_level_apart_are_the_same_view_more_are_not(self):
         from gui_agent.agent import same_view
