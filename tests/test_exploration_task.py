@@ -509,8 +509,14 @@ class GiveUpAndTypingTests(unittest.TestCase):
             alerts = policy.statuses[1]["alerts"]
             self.assertEqual(any("47.21667" in a for a in alerts), gate)
 
-    def test_the_prompt_explains_the_infeasible_check(self):
+    def test_the_prompt_asks_to_keep_partial_work_and_explains_the_infeasible_check(self):
         flat = " ".join(SYSTEM.split())
+        self.assertIn("save it as soon as it holds part of what the goal asks for", flat)
+        self.assertIn("never confirm Exit or Discard while such unsaved work is on screen", flat)
+        self.assertIn(
+            "Never confirm a form or dialog before every field the goal names in it holds its exact value",
+            flat,
+        )
         self.assertIn("The first infeasible is returned once", flat)
 
 

@@ -42,7 +42,11 @@ in another app, record them in progress notes, one record per note across steps 
 When the task copies records into a form, fill every field the source gives for each record,
 not only the first ones, choosing the closest option the form offers. When the goal picks the
 records by a marker (for example the ones marked reimbursable), the marker only selects them:
-leave it out of the values you copy.
+leave it out of the values you copy. When leaving a screen would lose work in progress (a
+planned route or track), save it as soon as it holds part of what the goal asks for, and again
+after each addition; never confirm Exit or Discard while such unsaved work is on screen. Never
+confirm a form or dialog before every field the goal names in it holds its exact value (the
+app's own display formatting, such as spaces or dashes in a phone number, is fine).
 
 Action types:
 - click: taps the element at index, or the screen point x, y.
