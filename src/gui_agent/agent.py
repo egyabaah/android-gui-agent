@@ -503,6 +503,52 @@ def _read_elsewhere(trace, value, cited_step):
     return read
 
 
+INFEASIBLE_REFUSAL = (
+    "infeasible is not accepted yet: the task may still be possible. In your progress note, list what you "
+    "tried and what is still untried (other screens and menus, search options, scrolling, the other apps the "
+    "goal names). If nothing is left, answer infeasible again."
+)
+
+
+def unsourced_typing_alerts(goal, trace):
+    """An alert when the last step typed a value found in neither the goal, nor a screen, nor a progress note.
+
+    The screens that count are those up to the step that first typed this text (each observation is taken
+    before its action runs), and the progress notes of the steps before it, so a value cannot vouch for
+    itself once typed, nor through a note that only announces it. Matching ignores case and
+    accepts a part of a longer text ("Nendeln" in the goal's "Nendeln, Liechtenstein"). Seen live on
+    13 Oct 2026: evidence_state typed coordinates "from memory", 2.8 km from the town the goal named. An
+    alert, not a refusal: a search word the agent tries is legitimate typing.
+    """
+    if not trace:
+        return []
+    last, action = trace[-1], trace[-1].get("action") or {}
+    text = str(action.get("text") or "").strip()
+    if action.get("action_type") != "input_text" or last.get("status") != "executed" or not text:
+        return []
+    folded = text.casefold()
+    first = min(
+        r["step"]
+        for r in trace
+        if (r.get("action") or {}).get("action_type") == "input_text"
+        and str((r.get("action") or {}).get("text") or "").strip().casefold() == folded
+    )
+    sources = [goal]
+    for record in trace:
+        note = (record.get("model") or {}).get("progress_note")
+        if isinstance(note, str) and record.get("step") < first:
+            sources.append(note)
+        if record.get("step") <= first:
+            for element in (record.get("observation") or {}).get("elements") or []:
+                sources.extend(str(element.get(key) or "") for key in ELEMENT_TEXT_FIELDS)
+    if any(folded in source.casefold() for source in sources):
+        return []
+    return [
+        f"At step {last['step']} you typed {text!r}, which is in neither the goal, nor a screen you saw before, "
+        "nor an earlier progress note. Take values from the goal or a screen, never from memory."
+    ]
+
+
 class ActionOutcomeUnknown(RuntimeError):
     """The UI transport may have submitted an action; never replay it blindly."""
 
@@ -599,6 +645,9 @@ class GuiAgent:
     `completion_gate` (evidence_state runs), a `complete` claim must first pass completion_gate_problems;
     a refused claim becomes that step's result and the episode goes on, at most
     `max_completion_refusals` times, after which the next claim stands and is marked "overridden".
+    The first `max_infeasible_refusals` answers of `infeasible` are returned the same way, with
+    INFEASIBLE_REFUSAL as the reason (runner passes 1: evidence_state gave up twice on a feasible
+    OsmAndTrack, 13 Oct 2026); the step and action budgets still end an episode that only gives up.
     """
 
     def __init__(
@@ -615,11 +664,14 @@ class GuiAgent:
         max_no_progress=3,
         completion_gate=False,
         max_completion_refusals=2,
+        max_infeasible_refusals=0,
     ):
         limits = (max_steps, max_errors, max_no_progress, max_completion_refusals)
         optional_limits = (max_model_requests, max_ui_actions)
         if type(completion_gate) is not bool:
             raise ValueError("completion_gate must be a boolean.")
+        if type(max_infeasible_refusals) is not int or max_infeasible_refusals < 0:
+            raise ValueError("max_infeasible_refusals must be a non-negative integer.")
         if any(type(value) is not int or value < 1 for value in limits) or any(
             value is not None and (type(value) is not int or value < 1) for value in optional_limits
         ):
@@ -643,6 +695,7 @@ class GuiAgent:
         self.model_calls, self.ui_actions, self.errors = 0, 0, 0
         self.completion_gate, self.max_completion_refusals = completion_gate, max_completion_refusals
         self.completion_refusals = 0
+        self.max_infeasible_refusals, self.infeasible_refusals = max_infeasible_refusals, 0
 
     def step(self, goal):
         """One step: observe, decide, validate, execute. Returns a StepResult; `done` ends the episode.
@@ -698,6 +751,8 @@ class GuiAgent:
             context = transcript_history(self.trace[:-1])
             record["transcript_first_step"] = context[0]["step"] if context else None
             status = {"current_step": step, **harness_status(self.trace[:-1], current=record)}
+            if self.completion_gate:  # evidence_state: a code check next to the model's own assessment
+                status["alerts"] = status["alerts"] + unsourced_typing_alerts(goal, self.trace[:-1])
             record["harness_status"] = status
             # step_in_progress.json is rewritten at each stage ("deciding", "action_validated") and when the
             # step ends. trace.jsonl only gets finished steps, so after a crash or a watchdog kill the last
@@ -755,6 +810,17 @@ class GuiAgent:
                 record.update(status="stopped", result={"stop_reason": "episode_time_budget"})
                 return StepResult(True, {"stop_reason": "episode_time_budget", "claimed_complete": False})
             if kind == "status":
+                if (
+                    action["goal_status"] == "infeasible"
+                    and self.infeasible_refusals < self.max_infeasible_refusals
+                ):
+                    # Not an error: like a refused `complete`, the reason reaches the model as this step's result.
+                    self.infeasible_refusals += 1
+                    record.update(
+                        status="infeasible_refused",
+                        result={"infeasible_refused": True, "reasons": [INFEASIBLE_REFUSAL]},
+                    )
+                    return StepResult(False, {"stop_reason": "continue"})
                 gate = None
                 if self.completion_gate and action["goal_status"] == "complete":
                     evidence = (record.get("model") or {}).get("evidence_state") or {}
@@ -907,5 +973,6 @@ def evaluate_episode(agent, goal):
         # claims it refused before; both describe the agent, never the verifier's score.
         "completion_gate": response.data.get("completion_gate") if response.done else None,
         "completion_refusals": agent.completion_refusals,
+        "infeasible_refusals": agent.infeasible_refusals,
         "wall_seconds": time.perf_counter() - started,
     }

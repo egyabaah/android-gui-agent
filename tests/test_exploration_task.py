@@ -377,6 +377,143 @@ class SettleAndStatusBarTests(unittest.TestCase):
         self.assertEqual(native.reads, 1)
 
 
+class GiveUpAndTypingTests(unittest.TestCase):
+    """The first infeasible is returned once; evidence_state is warned about a typed value with no source."""
+
+    @staticmethod
+    def agent(answers, tmp, **options):
+        from gui_agent.agent import GuiAgent, Observation
+
+        class Screen:
+            def __init__(self):
+                self.n = 0
+
+            def observe(self):
+                self.n += 1
+                return Observation([{"text": f"screen {self.n}", "editable": True, "enabled": True}])
+
+            def execute(self, action):
+                return {"submitted_to_environment": True}
+
+            def verify(self):
+                return 0.0
+
+        class Answers:
+            def __init__(self):
+                self.statuses = []
+
+            def decide(self, goal, observation, history, status=None):
+                self.statuses.append(status)
+                return answers.pop(0), {"request_count": 1}
+
+        policy = Answers()
+        return GuiAgent(Screen(), policy, tmp, max_steps=10, **options), policy
+
+    def test_the_first_infeasible_is_returned_with_a_request_the_second_stands(self):
+        import tempfile
+
+        from support import TEST_TMP
+
+        from gui_agent.agent import INFEASIBLE_REFUSAL, evaluate_episode
+
+        give_up = {"action_type": "status", "goal_status": "infeasible"}
+        with tempfile.TemporaryDirectory(dir=TEST_TMP) as tmp:
+            agent, _ = self.agent([give_up, give_up], tmp, max_infeasible_refusals=1)
+            result = evaluate_episode(agent, "Save a track in the OsmAnd maps app.")
+            trace = agent.trace
+        self.assertEqual(trace[0]["status"], "infeasible_refused")
+        self.assertEqual(trace[0]["result"]["reasons"], [INFEASIBLE_REFUSAL])
+        self.assertEqual(result["stop_reason"], "infeasible")
+        self.assertEqual(result["infeasible_refusals"], 1)
+        self.assertEqual(result["errors"], 0)
+
+    def test_giving_up_again_at_the_step_budget_ends_on_the_budget(self):
+        import tempfile
+
+        from support import TEST_TMP
+
+        from gui_agent.agent import evaluate_episode
+
+        give_up = {"action_type": "status", "goal_status": "infeasible"}
+        with tempfile.TemporaryDirectory(dir=TEST_TMP) as tmp:
+            agent, _ = self.agent([give_up], tmp, max_infeasible_refusals=1)
+            agent.max_steps = 1
+            result = evaluate_episode(agent, "goal")
+        self.assertEqual((result["stop_reason"], result["infeasible_refusals"]), ("step_budget", 1))
+
+    def test_without_the_check_infeasible_ends_at_once(self):
+        import tempfile
+
+        from support import TEST_TMP
+
+        from gui_agent.agent import evaluate_episode
+
+        with tempfile.TemporaryDirectory(dir=TEST_TMP) as tmp:
+            agent, _ = self.agent([{"action_type": "status", "goal_status": "infeasible"}], tmp)
+            result = evaluate_episode(agent, "goal")
+        self.assertEqual(
+            (result["stop_reason"], result["steps"], result["infeasible_refusals"]), ("infeasible", 1, 0)
+        )
+
+    @staticmethod
+    def typed(step, text, screen=(), note=None):
+        return {"step": step, "status": "executed", "observation": {"elements": [{"text": t} for t in screen]},
+                "action": {"action_type": "input_text", "index": 0, "text": text},
+                "model": {"progress_note": note}}  # fmt: skip
+
+    def test_a_value_from_memory_raises_an_alert_one_from_the_goal_or_a_screen_does_not(self):
+        from gui_agent.agent import unsourced_typing_alerts
+
+        goal = "Save a track with waypoints Nendeln, Liechtenstein, Schaan, Liechtenstein in the OsmAnd maps app."
+        (alert,) = unsourced_typing_alerts(goal, [self.typed(5, "47.21667", screen=["Search"])])
+        self.assertIn("'47.21667'", alert)
+        self.assertEqual(unsourced_typing_alerts(goal, [self.typed(5, "nendeln")]), [])  # case and part
+        read = [
+            self.typed(4, "Schaan", screen=["Planken 47.1858882, 9.5452201"]),
+            self.typed(5, "47.1858882"),
+        ]
+        self.assertEqual(unsourced_typing_alerts(goal, read), [])
+        planned = [self.typed(4, "Search", note="Next: search the capital Vaduz"), self.typed(5, "Vaduz")]
+        self.assertEqual(unsourced_typing_alerts(goal, planned), [])  # a note from an earlier step
+
+    def test_a_note_on_the_typing_step_itself_does_not_silence_the_alert(self):
+        from gui_agent.agent import unsourced_typing_alerts
+
+        trace = [self.typed(5, "47.21667", note="Typing Nendeln's coordinates 47.21667, 9.56667")]
+        self.assertEqual(len(unsourced_typing_alerts("Save a track.", trace)), 1)
+
+    def test_a_typing_step_that_failed_raises_no_alert(self):
+        from gui_agent.agent import unsourced_typing_alerts
+
+        failed = self.typed(5, "47.21667")
+        failed["status"] = "error"
+        self.assertEqual(unsourced_typing_alerts("Save a track.", [failed]), [])
+
+    def test_a_typed_value_cannot_vouch_for_itself_later(self):
+        from gui_agent.agent import unsourced_typing_alerts
+
+        trace = [self.typed(3, "Vaduz", screen=["Search"]), self.typed(4, "Vaduz", screen=["Vaduz"])]
+        self.assertEqual(len(unsourced_typing_alerts("Save a track.", trace)), 1)
+
+    def test_only_evidence_state_gets_the_typing_alert(self):
+        import tempfile
+
+        from support import TEST_TMP
+
+        answers = [{"action_type": "input_text", "index": 0, "text": "47.21667"}, {"action_type": "wait"}]
+        for gate in (False, True):
+            with tempfile.TemporaryDirectory(dir=TEST_TMP) as tmp:
+                agent, policy = self.agent(list(answers), tmp, completion_gate=gate)
+                agent.step("Save a track.")
+                agent.step("Save a track.")
+            alerts = policy.statuses[1]["alerts"]
+            self.assertEqual(any("47.21667" in a for a in alerts), gate)
+
+    def test_the_prompt_explains_the_infeasible_check(self):
+        flat = " ".join(SYSTEM.split())
+        self.assertIn("The first infeasible is returned once", flat)
+
+
 class SameViewTests(unittest.TestCase):
     def test_a_few_cells_one_level_apart_are_the_same_view_more_are_not(self):
         from gui_agent.agent import same_view

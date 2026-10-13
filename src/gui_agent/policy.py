@@ -29,8 +29,9 @@ split across fields, such as a file name and its extension, each field must hold
 part, e.g. ".txt" with its leading dot.
 Return exactly one action object matching the supplied schema. Nullable fields not
 used by that action must be null. Do not fabricate a successful tool result.
-harness_status.alerts names loops the harness has detected; when one appears, stop repeating
-and change your approach. harness_status is kept by the harness for the whole episode, while a long conversation may omit
+harness_status.alerts names loops the harness has detected, and values you typed that no
+screen or goal gave; when one appears, stop repeating and change your approach.
+harness_status is kept by the harness for the whole episode, while a long conversation may omit
 its oldest steps. Its progress list holds your earlier progress notes with their step numbers:
 check it before repeating an action whose effect cannot be undone, such as sending a message.
 Set progress_note to one short new fact that the current observation confirms about the
@@ -54,7 +55,7 @@ Action types:
 - keyboard_enter: presses Enter.
 - wait: pauses for one second, e.g. while a screen loads.
 - complete: finishes the episode; only when the requested outcome has been shown, on the current screen or on an earlier screen of this episode that nothing since contradicts.
-- infeasible: finishes the episode; only when a required step is impossible in the observed interface."""
+- infeasible: finishes the episode; only when a required step is impossible in the observed interface. The first infeasible is returned once: list what you tried and what is untried, then decide again."""
 
 EVIDENCE_INSTRUCTION = """Maintain a short internal plan tied to visible evidence.
 For the next action, identify the current screen evidence that supports it and the

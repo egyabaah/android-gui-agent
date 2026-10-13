@@ -540,6 +540,8 @@ def run_worker(request_path):
             max_episode_seconds=row["agent_time_budget_seconds"],
             # The gate reads the evidence register, which only evidence_state writes.
             completion_gate=row["variant"] == "evidence_state",
+            # The first `infeasible` is returned once with a request to list what is still untried.
+            max_infeasible_refusals=1,
         )
         row["status"] = "running"
         atomic_json(run_dir / "result.json", row)
