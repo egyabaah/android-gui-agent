@@ -181,8 +181,71 @@ class GateProblemTests(unittest.TestCase):
         self.assertIn("completion_checklist is empty", self.check([])[0])
 
     def test_refuses_a_value_that_is_not_in_the_goal(self):
-        checklist = [item("File name", "b98q_clever_catmd", 1, 0)]
-        self.assertIn("does not appear in the goal", self.check(checklist)[0])
+        # The wrong name appears only after the agent typed: it cannot vouch for itself.
+        self.trace[0]["observation"]["elements"][0]["text"] = "my_note"
+        self.trace[0]["action"] = {"action_type": "input_text", "index": 0, "text": "b98q_clever_cat"}
+        self.trace[1]["observation"]["elements"][0]["text"] = "b98q_clever_catmd"
+        checklist = [item("File name", "b98q_clever_catmd", 2, 0)]
+        self.assertIn("is not in the goal", self.check(checklist)[0])
+
+    def test_refuses_a_value_that_no_screen_and_not_the_goal_shows(self):
+        self.trace[1]["observation"]["elements"].append({"text": "Wrong"})
+        problems = self.check([item("Text", "Wrong", 2, 1)])
+        self.assertTrue(any("'Wrong' is not in the goal" in problem for problem in problems), problems)
+
+    def test_accepts_a_value_read_on_a_screen_before_typing_started(self):
+        # ExpenseAddMultipleFromMarkor: the amounts come from the Markor note, not from the goal.
+        # AndroidWorld's goal: it names Pro Expense last, the app the task ends in.
+        goal = (
+            "Go through the transactions in my_expenses.txt in Markor. "
+            "Log the reimbursable transactions in the pro expense."
+        )
+        checklist = [item("Source", "my_expenses.txt", 1, 0), item("Name", "Pest Control", 3, 0),
+                     item("Amount", "155.29", 3, 1)]  # fmt: skip
+        # The goal names the file it reads, so the gate wants it listed too (a documented limit).
+        self.assertEqual(completion_gate_problems(goal, checklist, self.expense_trace(), []), [])
+
+    @staticmethod
+    def expense_trace(expense_list=""):
+        markor, expense = "net.gsantner.markor", "com.arduia.expense"
+        return [
+            {"step": 1, "foreground_package": markor,
+             "observation": {"elements": [{"text": "my_expenses.txt"},
+                                          {"text": "Pest Control|$155.29|Housing|Monthly recurring"}]},
+             "action": {"action_type": "open_app", "app_name": "Pro Expense"}},
+            {"step": 2, "foreground_package": expense, "observation": {"elements": [{"text": expense_list}]},
+             "action": {"action_type": "input_text", "index": 0, "text": "Pest Control"}},
+            {"step": 3, "foreground_package": expense,
+             "observation": {"elements": [{"text": "Pest Control"}, {"text": "155.29 USD"}]}},
+        ]  # fmt: skip
+
+    def test_a_row_the_form_app_already_listed_cannot_vouch_for_itself(self):
+        # Pro Expense starts with the same 100 noise rows as the Markor note.
+        trace = self.expense_trace(expense_list="Pest Control 155.29 USD")
+        (problem,) = completion_gate_problems(
+            "Log the transactions.", [item("Name", "Pest Control", 3, 0)], trace, []
+        )
+        self.assertIn("already showed it", problem)
+
+    def test_without_typing_no_screen_vouches_for_a_value(self):
+        trace = self.expense_trace()
+        for record in trace:
+            record.pop("action", None)
+        (problem,) = completion_gate_problems(
+            "Log the transactions.", [item("Name", "Pest Control", 3, 0)], trace, []
+        )
+        self.assertIn("is not in the goal", problem)
+
+    def test_refuses_a_value_first_read_after_typing_started(self):
+        goal = "Log the transactions."
+        trace = [
+            {"step": 1, "foreground_package": "com.arduia.expense", "observation": {"elements": [{"text": "Name"}]},
+             "action": {"action_type": "input_text", "index": 0, "text": "Rent"}},
+            {"step": 2, "foreground_package": "net.gsantner.markor", "observation": {"elements": [{"text": "Rent"}]}},
+            {"step": 3, "foreground_package": "com.arduia.expense", "observation": {"elements": [{"text": "Rent"}]}},
+        ]  # fmt: skip
+        (problem,) = completion_gate_problems(goal, [item("Name", "Rent", 3, 0)], trace, [])
+        self.assertIn("is not in the goal", problem)
 
     def test_refuses_unknown_steps_and_elements(self):
         checklist = [item("A", None, 9, 0), item("B", None, 2, 5)]

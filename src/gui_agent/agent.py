@@ -384,8 +384,11 @@ def completion_gate_problems(goal, checklist, trace, open_issues):
 
     Checked in code, never by the model: no issue may be open, the checklist may not be empty, and each
     item must cite an element of an observation in this episode's trace (by step and index). An item
-    with a `required_value` must quote that value verbatim from the goal, and the cited element must show
-    it (element_shows: verbatim, or for a phone number its digits in one number run), so
+    with a `required_value` must quote that value verbatim from the goal, or have been read in another app
+    before the agent typed anything and not already shown in the cited step's app then (_read_elsewhere: a
+    task that copies records from a note into a form; a mistyped value such as "b98q_clever_catmd" appears
+    only after typing, a row the form app already listed cannot vouch for itself), and the cited element
+    must show it (element_shows: verbatim, or for a phone number its digits in one number run), so
     "b98q_clever_catmd" on screen cannot stand in for "b98q_clever_cat.md". The goal is
     the text the agent is given anyway; task parameters and verifier state are never read.
     Every file name and +phone number in the goal (goal_values) must also be part of some item's
@@ -424,8 +427,11 @@ def completion_gate_problems(goal, checklist, trace, open_issues):
             continue
         if value is None:
             continue
-        if value not in goal:
-            problems.append(f"{item['requirement']}: required_value {value!r} does not appear in the goal.")
+        if value not in goal and not _read_elsewhere(trace, value, step):
+            problems.append(
+                f"{item['requirement']}: required_value {value!r} is not in the goal, and was not read in "
+                "another app before you started typing (or that app already showed it)."
+            )
         elif not element_shows(elements[index], value):
             shown = " | ".join(str(elements[index].get(key) or "") for key in ELEMENT_TEXT_FIELDS)
             problems.append(
@@ -461,6 +467,40 @@ def completion_gate_problems(goal, checklist, trace, open_issues):
             "complete there; cite screens already seen instead of navigating back for evidence."
         )
     return problems
+
+
+def _read_elsewhere(trace, value, cited_step):
+    """Whether `value` was read in another app than the cited step's, before the agent typed anything.
+
+    Only screens up to the first input_text count (a step's observation is taken before its action runs),
+    so a value the agent produced (a file name typed in two parts, saved as "b98q_clever_catmd") cannot
+    vouch for itself; with no typing at all nothing counts. The value must also not be shown in the cited
+    step's app before typing: ExpenseAddMultipleFromMarkor loads its 100 noise rows into Pro Expense as well
+    as into the Markor note, so only a row read in Markor and new in Pro Expense passes. Screens of an
+    unknown app (foreground lookup failed) count for neither. element_shows matches whole tokens, so
+    "155.29" is read from "Pest Control|$155.29|Housing". Known limits: a value the form app offers
+    before typing (a category chip such as "Housing") is refused, so null is the way to list it, as is a
+    target name that a longer noise name on screen contains ("Charity" in "Charity Donations"); typing
+    first in a search field before reading the source makes every non-goal value fail. A noise row that
+    the form app shows only after typing started (scrolled into view later), or that was on a screen
+    whose app lookup failed, can still vouch for itself; the gate cannot check which rows were selected.
+    """
+    typed = [r.get("step") for r in trace if (r.get("action") or {}).get("action_type") == "input_text"]
+    cited_app = next((r.get("foreground_package") for r in trace if r.get("step") == cited_step), None)
+    if not typed or cited_app is None:
+        return False
+    read = False
+    for record in trace:
+        if record.get("step") > min(typed):
+            break
+        elements = (record.get("observation") or {}).get("elements") or []
+        app = record.get("foreground_package")
+        if app is None or not any(element_shows(element, value) for element in elements):
+            continue
+        if app == cited_app:
+            return False
+        read = True
+    return read
 
 
 class ActionOutcomeUnknown(RuntimeError):
