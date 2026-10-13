@@ -1,5 +1,6 @@
 """The opt-in exploration tasks ExpenseAddMultipleFromMarkor and OsmAndTrack: selectable by name, never by default."""
 
+import importlib.util
 import sys
 import unittest
 from pathlib import Path
@@ -105,6 +106,165 @@ class OsmAndTaskTests(unittest.TestCase):
         self.assertEqual(APP_PACKAGES["OsmAnd"], "net.osmand")
         self.assertIn("OsmAnd", SYSTEM)
         self.assertEqual(goal_final_app(self.GOAL), "OsmAnd")
+
+
+class VisualProgressTests(unittest.TestCase):
+    """Issue #29: a change that shows only in pixels (a panned map) is progress; a blinking cursor is not."""
+
+    def test_the_same_elements_with_another_picture_are_progress(self):
+        import tempfile
+
+        from support import TEST_TMP
+
+        from gui_agent.agent import GuiAgent, Observation
+
+        class Map:
+            def __init__(self):
+                self.position = 0
+
+            def observe(self):
+                # Each pan changes every cell by at least 3 levels (0, 3, 6, 1, 4, 7).
+                return Observation([{"text": "Map"}], visual_key=str(3 * self.position % 8) * 171)
+
+            def execute(self, action):
+                self.position += 1  # each swipe pans the map: same elements, other pixels
+                return {"submitted_to_environment": True}
+
+        class Swipes:
+            def decide(self, goal, observation, history, status=None):
+                return {"action_type": "scroll", "direction": "left"}, {"request_count": 1}
+
+        with tempfile.TemporaryDirectory(dir=TEST_TMP) as tmp:
+            agent = GuiAgent(Map(), Swipes(), tmp, max_steps=5)
+            results = [agent.step("goal") for _ in range(5)]
+        self.assertNotIn("no_progress", [r.data.get("stop_reason") for r in results])
+
+        # The same picture (one cell off by one level, a blinking cursor) is still no progress.
+        class Still(Map):
+            def observe(self):
+                cells = list("3" * 171)
+                cells[40] = "4" if self.position % 2 else "3"
+                return Observation([{"text": "Map"}], visual_key="".join(cells))
+
+        with tempfile.TemporaryDirectory(dir=TEST_TMP) as tmp:
+            agent = GuiAgent(Still(), Swipes(), tmp, max_steps=5)
+            results = [agent.step("goal") for _ in range(3)]
+        self.assertEqual(results[-1].data.get("stop_reason"), "no_progress")
+
+    def test_the_loop_alert_tells_two_map_views_apart(self):
+        from gui_agent.agent import harness_status
+
+        def record(step, key):
+            return {"step": step, "action": {"action_type": "wait"}, "observation": {"elements": [{"text": "Map"}]},
+                    "visual_key": key, "model": {}}  # fmt: skip
+
+        # The elements never change; only the picture alternates between two map views.
+        view_a, view_b, view_c = "0" * 171, "4" * 171, "7" * 171
+        trace = [record(n, view_a if n % 2 else view_b) for n in range(1, 5)]
+        self.assertEqual(harness_status(trace, record(5, view_c))["alerts"], [])
+        alerts = harness_status(trace, record(5, view_a))["alerts"]
+        self.assertTrue(any("same as at steps 1, 3" in a for a in alerts), alerts)
+
+    @unittest.skipUnless(importlib.util.find_spec("PIL"), "needs Pillow")
+    def test_the_key_ignores_the_status_bar_and_a_cursor_but_not_a_new_view(self):
+        from PIL import Image, ImageDraw
+
+        from gui_agent.agent import same_view
+        from gui_agent.android_env import visual_key
+
+        def screen(clock="12:00", cursor=False, panned=False):
+            # Grey 96 sits on a level boundary: a cursor there moves its cell across it.
+            image = Image.new("RGB", (1080, 2400), (96, 96, 96))
+            draw = ImageDraw.Draw(image)
+            draw.text((40, 40), clock, fill="black")  # inside the status bar
+            draw.rectangle((0, 600, 1080, 1400), fill="green" if panned else "blue")
+            if cursor:
+                draw.rectangle((300, 1600, 305, 1660), fill="black")
+            return image
+
+        base = visual_key(screen())
+        self.assertEqual(visual_key(screen(clock="12:01")), base)
+        self.assertNotEqual(visual_key(screen(cursor=True)), base)  # the cursor does cross a level here
+        self.assertTrue(same_view(visual_key(screen(cursor=True)), base))
+        self.assertFalse(same_view(visual_key(screen(panned=True)), base))
+
+
+class CoordinateTapTests(unittest.TestCase):
+    """A coordinate tap on a live screen (an animated map) is sent when the picture is the same view."""
+
+    @unittest.skipUnless(
+        importlib.util.find_spec("PIL") and importlib.util.find_spec("numpy"), "needs Pillow and numpy"
+    )
+    def test_a_small_animation_is_not_stale_a_new_view_is(self):
+        import types
+        from unittest.mock import patch
+
+        import numpy
+
+        from gui_agent.android_env import AndroidWorldEnvironment
+
+        class Native:
+            def __init__(self):
+                self.pixels, self.actions = numpy.full((2400, 1080, 3), 96, numpy.uint8), []
+
+            def get_state(self, **kwargs):
+                return types.SimpleNamespace(ui_elements=getattr(self, "elements", []), pixels=self.pixels)
+
+            def execute_action(self, action):
+                self.actions.append(action)
+
+        native = Native()
+        adapter = AndroidWorldEnvironment(native, None)
+        adapter._foreground_package = lambda: None
+        json_action = types.ModuleType("json_action")
+        json_action.JSONAction = lambda **kwargs: kwargs
+        with patch.dict(sys.modules, {"android_world.env.json_action": json_action}):
+            adapter.observe()
+            native.pixels = native.pixels.copy()
+            native.pixels[1600:1660, 300:306] = 0  # a blinking cursor: other pixels, same view
+            adapter.execute({"action_type": "click", "x": 500, "y": 900})
+            self.assertEqual(len(native.actions), 1)
+            adapter.observe()
+            native.pixels = native.pixels.copy()
+            native.pixels[600:1400, :] = 200  # the map moved
+            with self.assertRaisesRegex(ValueError, "stale"):
+                adapter.execute({"action_type": "click", "x": 500, "y": 900})
+            self.assertEqual(len(native.actions), 1)
+            # A small drawn target drifts 30 px under the finger: the whole picture is the same view,
+            # but the window under the tap is not.
+            native.pixels = numpy.full((2400, 1080, 3), 96, numpy.uint8)
+            native.pixels[880:920, 480:520] = 0
+            adapter.observe()
+            native.pixels = numpy.full((2400, 1080, 3), 96, numpy.uint8)
+            native.pixels[880:920, 510:550] = 0
+            with self.assertRaisesRegex(ValueError, "stale"):
+                adapter.execute({"action_type": "click", "x": 500, "y": 900})
+            # The same picture with other elements is stale too.
+            native.pixels = numpy.full((2400, 1080, 3), 96, numpy.uint8)
+            adapter.observe()
+            native.elements = [types.SimpleNamespace()]  # an element appeared since the observation
+            with patch(
+                "gui_agent.android_env.serialize_elements", lambda elements: [{"text": "new"}] * len(elements)
+            ):
+                with self.assertRaisesRegex(ValueError, "stale"):
+                    adapter.execute({"action_type": "click", "x": 500, "y": 900})
+            self.assertEqual(len(native.actions), 1)
+
+
+class SameViewTests(unittest.TestCase):
+    def test_a_few_cells_one_level_apart_are_the_same_view_more_are_not(self):
+        from gui_agent.agent import same_view
+
+        base = "3" * 171
+        two = "44" + base[2:]
+        three = "444" + base[3:]
+        jump = "5" + base[1:]
+        self.assertTrue(same_view(base, two))
+        self.assertFalse(same_view(base, three))  # a small pan over plain ground
+        self.assertFalse(same_view(base, jump))  # one cell two levels off
+        self.assertFalse(same_view(base, base[:-1]))
+        self.assertFalse(same_view(base, "x" * 171))
+        self.assertTrue(same_view(None, base))  # no key: elements alone decide, as before issue #29
 
 
 class ScrollTargetTests(unittest.TestCase):

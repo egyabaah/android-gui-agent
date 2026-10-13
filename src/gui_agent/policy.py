@@ -39,7 +39,9 @@ Earlier screens are shortened in the conversation, but progress notes are kept f
 episode (up to 300 characters each). Before leaving a screen that shows values you will need
 in another app, record them in progress notes, one record per note across steps if needed.
 When the task copies records into a form, fill every field the source gives for each record,
-not only the first ones, choosing the closest option the form offers.
+not only the first ones, choosing the closest option the form offers. When the goal picks the
+records by a marker (for example the ones marked reimbursable), the marker only selects them:
+leave it out of the values you copy.
 
 Action types:
 - click: taps the element at index, or the screen point x, y.

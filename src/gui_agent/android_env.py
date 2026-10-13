@@ -8,7 +8,40 @@ so the module loads without them and the offline tests can fake both.
 import hashlib
 import io
 
-from .agent import ActionOutcomeUnknown, Observation
+from .agent import ActionOutcomeUnknown, Observation, same_view
+
+# visual_key: the screenshot below the status bar (whose clock ticks) shrunk to 9 x 19 cells of about
+# 120 px, each cell's mean grey in 8 levels, one hex digit per cell. agent.same_view tolerates a few cells
+# one level apart (a blinking cursor near a level boundary); a panned map or a new screen changes many.
+STATUS_BAR_SHARE, VISUAL_GRID, VISUAL_LEVEL_SHIFT = 0.06, (9, 19), 5
+# A coordinate tap also needs the 128 x 128 px under the finger nearly unchanged (mean difference at most
+# 8 of 255 per channel): a blinking cursor there moves it by about 2, a map drifting 20 px under it by more.
+TAP_WINDOW, TAP_WINDOW_TOLERANCE = 128, 8
+
+
+def tap_window_changed(before, after, x, y):
+    """Whether the pixels around (x, y) differ between two screenshots (numpy arrays, height x width x 3)."""
+    half = TAP_WINDOW // 2
+    top, left = max(0, y - half), max(0, x - half)
+    old = before[top : y + half, left : x + half].astype("int16")
+    new = after[top : y + half, left : x + half].astype("int16")
+    return old.shape != new.shape or old.size == 0 or float(abs(old - new).mean()) > TAP_WINDOW_TOLERANCE
+
+
+def visual_key(image):
+    """A coarse fingerprint of a PIL screenshot for the no-progress guard and the loop alerts (issue #29).
+
+    One hex digit per cell, compared with agent.same_view. None when it cannot be computed; the guard and
+    the alerts then compare the elements alone, as before.
+    """
+    from PIL import Image
+
+    try:
+        top = int(image.height * STATUS_BAR_SHARE)
+        cells = image.convert("L").crop((0, top, image.width, image.height)).resize(VISUAL_GRID, Image.BOX)
+        return "".join(format(value >> VISUAL_LEVEL_SHIFT, "x") for value in cells.getdata())
+    except (AttributeError, TypeError, ValueError, OSError):
+        return None
 
 
 def serialize_elements(elements):
@@ -42,8 +75,8 @@ def serialize_elements(elements):
 class AndroidWorldEnvironment:
     """One episode's AndroidWorld env and task behind the observe / execute / verify calls the agent uses.
 
-    It keeps a snapshot of the last observation (elements, screen size, pixel hash) so that execute() can
-    refuse an action chosen on a screen that has since changed. Only verify() touches `task`; the policy
+    It keeps a snapshot of the last observation (elements, screen size, pixel hash, visual_key) so that
+    execute() can refuse an action chosen on a screen that has since changed. Only verify() touches `task`; the policy
     never sees it.
     """
 
@@ -52,6 +85,8 @@ class AndroidWorldEnvironment:
         self.last_elements = None
         self.last_dimensions = None
         self.last_pixels_sha256 = None
+        self.last_visual_key = None
+        self.last_pixels = None
 
     @staticmethod
     def _pixels_sha256(pixels):
@@ -70,6 +105,10 @@ class AndroidWorldEnvironment:
         image = Image.fromarray(state.pixels).convert("RGB")
         self.last_dimensions = (image.width, image.height)
         self.last_pixels_sha256 = self._pixels_sha256(state.pixels)
+        self.last_visual_key = visual_key(image)
+        # A copy, so the tap-window check never compares a reused buffer with itself; only kept when there is
+        # a visual key, the only case in which execute() reads it.
+        self.last_pixels = state.pixels.copy() if self.last_visual_key is not None else None
         stream = io.BytesIO()
         image.save(stream, format="PNG")
         # View IDs for the completion gate's stale-evidence check, kept beside the elements so the model's
@@ -87,6 +126,7 @@ class AndroidWorldEnvironment:
             "png",
             element_ids=element_ids,
             foreground_package=self._foreground_package(),
+            visual_key=self.last_visual_key,
         )
 
     def _foreground_package(self):
@@ -129,13 +169,24 @@ class AndroidWorldEnvironment:
                     "The screen changed since this observation, so the action was not sent; "
                     "decide again from the new observation."
                 )
-            # A coordinate names no element, so the whole screen must be unchanged, pixels included.
-            # A ticking clock or blinking cursor therefore also counts as a change; that rejection
-            # costs one error slot, which is accepted because a tap on a moved target costs more.
-            if by_coordinates and (
-                current != self.last_elements or self._pixels_sha256(state.pixels) != self.last_pixels_sha256
-            ):
-                raise ValueError("Coordinate target is stale; observe again before clicking.")
+            # A coordinate names no element, so the whole screen must be unchanged: the same elements and
+            # the same picture. The picture is compared coarsely (same_view on visual_key: below the status
+            # bar, a blinking cursor tolerated), and the window under the finger nearly exactly, so a map
+            # still drifting under the tap is refused: OsmAnd's live map and fading dialogs never repeat a
+            # pixel, and an exact match refused 4 of 8 coordinate taps there (13 Oct 2026), each an error.
+            # Without a visual key (a fake image in the offline tests) the pixels must match exactly.
+            if by_coordinates:
+                from PIL import Image
+
+                now = visual_key(Image.fromarray(state.pixels).convert("RGB"))
+                if self.last_visual_key is not None and now is not None:
+                    same_picture = same_view(self.last_visual_key, now) and not tap_window_changed(
+                        self.last_pixels, state.pixels, int(action["x"]), int(action["y"])
+                    )
+                else:
+                    same_picture = self._pixels_sha256(state.pixels) == self.last_pixels_sha256
+                if current != self.last_elements or not same_picture:
+                    raise ValueError("Coordinate target is stale; observe again before clicking.")
         kwargs = dict(action)
         if kwargs["action_type"] == "input_text":
             # The prompt promises that input_text replaces the field's content, so clear it first.

@@ -25,7 +25,9 @@ class Observation:
     index. `image_bytes` is not part of as_dict(): it is saved with the trace and, when images are on,
     sent to the model. `element_ids` (one Android view ID or None per element) and `foreground_package`
     (the app in front) are not part of as_dict() either: the trace keeps them for the completion gate,
-    and the model never sees them, so its input is the same as up to v1.3.1.
+    and the model never sees them, so its input is the same as up to v1.3.1. `visual_key` (android_env.
+    visual_key: the screenshot below the status bar as coarse grey cells) lets the no-progress guard and the
+    loop alerts see a change that shows only in pixels, such as a panned map (issue #29; same_view).
     """
 
     elements: list[dict]
@@ -36,6 +38,7 @@ class Observation:
     image_format: str = "png"
     element_ids: list | None = None
     foreground_package: str | None = None
+    visual_key: str | None = None
 
     def as_dict(self):
         return {"elements": self.elements, "width": self.width, "height": self.height, "screen": self.screen}
@@ -229,8 +232,34 @@ LOOP_APP_SWITCHES = 6
 LOOP_SCREEN_REPEATS = 3
 
 
+# Two screenshots show the same view when at most this many of their visual_key cells differ, each by
+# one level: a blinking cursor near a level boundary moves one cell, sometimes two, across it (about 1
+# screen in 8). More would hide a small map pan over plain ground, which changes only a few cells.
+VISUAL_CELL_TOLERANCE = 2
+
+
+def same_view(first, second):
+    """Whether two visual keys (android_env.visual_key) show the same view; True when either is missing.
+
+    Without a key the guard and the alerts compare the elements alone, as before issue #29.
+    """
+    if first is None or second is None:
+        return True
+    if len(first) != len(second):
+        return False
+    try:
+        differences = [abs(int(a, 16) - int(b, 16)) for a, b in zip(first, second, strict=True) if a != b]
+    except ValueError:  # not a visual_key: count it as a change, never stop an episode on it
+        return False
+    return len(differences) <= VISUAL_CELL_TOLERANCE and all(d <= 1 for d in differences)
+
+
 def _screen_key(record):
-    """A record's screen for loop detection: its elements without the status bar, whose clock ticks."""
+    """A record's screen for loop detection: its elements without the status bar, whose clock ticks.
+
+    loop_alerts compares the screenshots too (same_view), so a map panned to a new place is a new screen
+    although its elements did not change.
+    """
     elements = (record.get("observation") or {}).get("elements") or []
     ids = record.get("element_ids") or [None] * len(elements)
     kept = [
@@ -263,7 +292,10 @@ def loop_alerts(trace, current=None):
         )
     if current is not None and current.get("observation"):
         screen = _screen_key(current)
-        steps = [r["step"] for r in recent if _screen_key(r) == screen]
+        view = current.get("visual_key")
+        steps = [
+            r["step"] for r in recent if _screen_key(r) == screen and same_view(r.get("visual_key"), view)
+        ]
         if len(steps) + 1 >= LOOP_SCREEN_REPEATS:
             alerts.append(
                 f"This screen is the same as at steps {', '.join(map(str, steps))}: you are going in a circle. "
@@ -612,6 +644,8 @@ class GuiAgent:
                 record["element_ids"] = observation.element_ids
             if observation.foreground_package is not None:
                 record["foreground_package"] = observation.foreground_package
+            if observation.visual_key is not None:
+                record["visual_key"] = observation.visual_key
             record["observation_id"] = observation_id(observation)
             record["observation_text"] = observation_text(observation)
             if observation.image_bytes:
@@ -653,17 +687,21 @@ class GuiAgent:
             atomic_json(self.output_dir / "step_in_progress.json", record)
             # No-progress check. State and action are hashed before the action runs, so a repeat that the
             # environment then refuses (a stale target, say) still counts, and the max_no_progress-th
-            # identical pair stops the episode before that action is sent. The screenshot is not part of the
-            # state (tracked as issue #29): a change that shows only in pixels looks like no change.
+            # identical pair stops the episode before that action is sent. The screenshots must also show
+            # the same view (same_view on visual_key), so a change that shows only in pixels (a panned map)
+            # is progress (issue #29), while the status bar and a blinking cursor are not.
             # A status action never reaches the device, and a refused `complete` may be repeated on purpose,
             # so only UI actions count.
             if action["action_type"] != "status":
                 signature = json.dumps({"state": observation.as_dict(), "action": action}, sort_keys=True)
-                self.previous_signatures.append(hashlib.sha256(signature.encode()).hexdigest())
+                digest = hashlib.sha256(signature.encode()).hexdigest()
+                self.previous_signatures.append((digest, observation.visual_key))
+            recent = self.previous_signatures[-self.max_no_progress :]
             if (
                 action["action_type"] != "status"
-                and len(self.previous_signatures) >= self.max_no_progress
-                and len(set(self.previous_signatures[-self.max_no_progress :])) == 1
+                and len(recent) >= self.max_no_progress
+                and len({digest for digest, _ in recent}) == 1
+                and all(same_view(view, recent[-1][1]) for _, view in recent)
             ):
                 record.update(status="stopped", result={"stop_reason": "no_progress"})
                 return StepResult(True, {"stop_reason": "no_progress", "claimed_complete": False})
