@@ -188,6 +188,11 @@ install, onboarding, default SMS app, and a per-app snapshot that every task res
 denies the Contacts notification prompt for good. AndroidWorld's setup taps "Don't allow" with
 an ASCII apostrophe, but API 33 shows "Don’t allow", so the prompt would otherwise reappear.
 
+The opt-in exploration tasks (`ExpenseAddMultipleFromMarkor`, `OsmAndTrack`; never in a published
+series) need two more apps. Add `--exploration-apps` to also set up Pro Expense and OsmAnd with its
+offline Liechtenstein map; AndroidWorld downloads the OsmAnd APK, about 350 MB, from its storage
+bucket.
+
 ### 4. Check, probe, first run
 
 ```bash

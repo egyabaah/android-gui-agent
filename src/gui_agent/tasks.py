@@ -1,4 +1,5 @@
-"""The project's three AndroidWorld tasks (one per course difficulty row) and the paired run plan.
+"""The project's three AndroidWorld tasks (one per course difficulty row), the opt-in exploration tasks
+and the paired run plan.
 
 cli.py builds the plan with make_plan (plan, freeze, run); runner.py checks the installed AndroidWorld
 against TASK_SPECS with resolve_tasks; report.py and doctor.py reuse the constants.
@@ -31,7 +32,12 @@ TASKS = tuple(spec.name for spec in TASK_SPECS)
 # Exploration only, never in the default plan or a published series: selectable by name with --tasks.
 # ExpenseAddMultipleFromMarkor was the group's first choice for the multi-app row: find the 2
 # reimbursable rows among 102 in a Markor note and log them in Pro Expense.
-EXPLORATION_TASK_SPECS = (TaskSpec("ExpenseAddMultipleFromMarkor", "multi_app", ("pro expense", "markor")),)
+# OsmAndTrack (complexity 12): save a track through 2-4 Liechtenstein towns, in order, in the OsmAnd maps
+# app; the verifier wants a track point within 0.001 degrees of each town, so the points must sit on them.
+EXPLORATION_TASK_SPECS = (
+    TaskSpec("ExpenseAddMultipleFromMarkor", "multi_app", ("pro expense", "markor")),
+    TaskSpec("OsmAndTrack", "real_work", ("osmand",)),
+)
 ALL_TASKS = TASKS + tuple(spec.name for spec in EXPLORATION_TASK_SPECS)
 VARIANTS = ("baseline", "evidence_state")
 

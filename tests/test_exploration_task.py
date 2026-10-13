@@ -1,4 +1,4 @@
-"""The opt-in exploration task ExpenseAddMultipleFromMarkor: selectable by name, never by default."""
+"""The opt-in exploration tasks ExpenseAddMultipleFromMarkor and OsmAndTrack: selectable by name, never by default."""
 
 import sys
 import unittest
@@ -83,11 +83,28 @@ class ExplorationTaskTests(unittest.TestCase):
         self.assertIn("record them in progress notes", SYSTEM)
         self.assertIn("fill every field the source gives", SYSTEM)
 
-    def test_pro_expense_may_be_opened_and_ends_the_task(self):
-        self.assertIn("Pro Expense", APP_NAMES)
-        self.assertEqual(APP_PACKAGES["Pro Expense"], "com.arduia.expense")
-        self.assertIn("Pro Expense", SYSTEM)
-        self.assertEqual(goal_final_app(GOAL), "Pro Expense")
+
+class OsmAndTaskTests(unittest.TestCase):
+    GOAL = (
+        "Save a track with waypoints Balzers, Liechtenstein, Schaan, Liechtenstein in the OsmAnd maps app "
+        "in the same order as listed."
+    )
+
+    def test_the_track_task_runs_when_named(self):
+        rows = make_plan(tasks="OsmAndTrack", trials="1", phase="development")
+        self.assertEqual({row["task"] for row in rows}, {"OsmAndTrack"})
+
+    def test_its_app_matches_the_installed_task(self):
+        class Installed:
+            app_names = ("osmand",)
+
+        self.assertEqual(resolve_tasks({"OsmAndTrack": Installed}, "OsmAndTrack"), {"OsmAndTrack": Installed})
+
+    def test_osmand_may_be_opened_and_ends_the_task(self):
+        self.assertIn("OsmAnd", APP_NAMES)
+        self.assertEqual(APP_PACKAGES["OsmAnd"], "net.osmand")
+        self.assertIn("OsmAnd", SYSTEM)
+        self.assertEqual(goal_final_app(self.GOAL), "OsmAnd")
 
 
 class ScrollTargetTests(unittest.TestCase):
