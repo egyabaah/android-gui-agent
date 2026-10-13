@@ -31,7 +31,10 @@ That is seed 101: four towns. A seed draws 2–4 of 12 Liechtenstein towns.
 | 3 (`runs/osmand-exploration-3`) | + settle before observing, status bar ignored | 0.0, UI-action budget at step 60, 0 errors; **2 of 4 waypoints in a planned route** at step 37 | 0.0, gave up at step 27 | $0.13 |
 | 4 (`runs/osmand-exploration-4`) | + the first infeasible refused, a rule to keep partial work, the typing alert; 120 UI actions, 160 steps | **1.0**: a saved track through all four towns, done at step 77 (76 UI actions), 0 errors | 0.0, infeasible refused at step 28, gave up again at step 43 | $0.22 |
 
-The four runs cost about $0.49.
+| 5 (`runs/osmand-exploration-5-skill`) | + an OsmAnd app skill, same budgets as run 4 | **1.0** at step 37 (36 UI actions) | **1.0** at step 36 (35 UI actions), completion check passed on the first claim | $0.11 |
+
+The five runs cost about $0.60. Run 5 used an app skill, so it measures the agent with app knowledge we
+wrote and is not comparable with runs 1–4.
 
 ## What the harness got wrong, and the fixes
 
@@ -81,6 +84,32 @@ Liechtenstein, Planken, Liechtenstein, Ruggell, Liechtenstein in order".
 
 One pass on one seed is exploration, not a success rate.
 
+## Run 5: with an OsmAnd app skill
+
+An app skill is a folder `src/gui_agent/skills/<name>/SKILL.md` (front matter `name`, `description`, `app`,
+then notes). The notes reach the system prompt when the goal names that app. Only OsmAnd has one, so the three course tasks' prompts are unchanged (tested). The notes
+describe app behaviour only, distilled from Baseline's run-4 pass:
+- search only lists places near the map, so increase the search radius, possibly past 50 mi;
+- results mix places labelled Village or Town with streets and stops;
+- build the route in Directions (start, destination, Add for the places in between);
+- save it with Details, then "Save as new track file", then Save;
+- Navigation and Exit lose a route;
+- how to close the two dialogs.
+
+They hold no task values: a test forbids the towns, the country and coordinate-like numbers.
+
+Both variants followed the notes and passed:
+1. They increased the search radius until the villages appeared.
+2. They picked the Village and Town entries (Nendeln and Ruggell are villages, Schaan a town).
+3. They built From Nendeln, via Schaan and Planken, to Ruggell, with no extra stops.
+4. They saved via Details.
+
+Each took about half the steps of Baseline's run-4 pass and stayed within the course budget of 60 UI
+actions. Evidence State's checklist passed the completion check on its first claim.
+
+This shows that explaining how the app works was enough for this seed. It does not show that the agent
+learns the app by itself, and with the skill the two variants do equally well.
+
 ## What the agent got wrong
 
 - **Baseline found a working method.**
@@ -107,7 +136,7 @@ recorded as unverified. It did not happen in these runs.
 
 ## Possible next steps
 
-Steps 1–4 below were built (uncommitted) and used in run 4; step 5 is still open. They are ordered by
+Steps 1–4 below were built and used in run 4; step 5 (an app skill) was built and used in run 5. They are ordered by
 evidence and cost.
 
 1. **Refuse the first "infeasible".** Evidence State gave up twice on a feasible task. The harness would
