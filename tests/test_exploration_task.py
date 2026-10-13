@@ -520,6 +520,68 @@ class GiveUpAndTypingTests(unittest.TestCase):
         self.assertIn("The first infeasible is returned once", flat)
 
 
+class AppSkillTests(unittest.TestCase):
+    """App skills reach the prompt only when the goal names the app, and hold no task values."""
+
+    OSMAND_GOAL = (
+        "Save a track with waypoints Nendeln, Liechtenstein, Schaan, Liechtenstein in the OsmAnd maps app "
+        "in the same order as listed."
+    )
+
+    def test_the_osmand_goal_gets_the_osmand_notes_in_both_variants(self):
+        from gui_agent.policy import system_prompt
+
+        for variant in ("baseline", "evidence_state"):
+            prompt = system_prompt(variant, self.OSMAND_GOAL)
+            self.assertIn("App notes (how these apps work, not what this task needs):\nOsmAnd:", prompt)
+            self.assertIn("INCREASE SEARCH RADIUS", prompt)
+
+    def test_the_course_prompts_are_unchanged(self):
+        from gui_agent.policy import EVIDENCE_INSTRUCTION, system_prompt
+
+        for goal in (
+            "Create a new contact for Emilia Wang. Their number is +18570839347.",
+            "Create a new note in Markor named kind_tiger_arUR.txt with the following text: Hi.",
+            GOAL,
+        ):
+            self.assertEqual(system_prompt("baseline", goal), SYSTEM)
+            self.assertEqual(system_prompt("evidence_state", goal), SYSTEM + "\n" + EVIDENCE_INSTRUCTION)
+
+    def test_a_skill_holds_no_task_values(self):
+        # The policy never gets task parameters: none of the 12 towns OsmAndTrack draws from (AndroidWorld's
+        # osmand.py) may appear in a skill.
+        import re
+
+        from gui_agent.skills import SKILLS
+
+        towns = ("Balzers", "Bendern", "Malbun", "Nendeln", "Oberplanken", "Planken", "Rotenboden", "Ruggell",
+                 "Schaan", "Schaanwald", "Schönberg", "Triesen", "Liechtenstein")  # fmt: skip
+        for app, note in SKILLS.items():
+            self.assertFalse([town for town in towns if town in note], app)
+            self.assertIsNone(
+                re.search(r"\d+\.\d{3,}", note), app
+            )  # no coordinates, no 0.001 degree tolerance
+
+    @unittest.skipUnless(
+        (ROOT / "scripts" / "trajectory.py").exists(), "the Docker image leaves out scripts/"
+    )
+    def test_the_trajectory_dump_rebuilds_the_prompt_with_the_skill(self):
+        from unittest.mock import patch
+
+        from gui_agent.policy import system_prompt
+
+        with patch.object(sys, "path", [str(ROOT / "scripts"), *sys.path]):
+            import trajectory
+
+        status = {"current_step": 1, "progress": [], "open_issues": [], "alerts": []}
+        trace = [{"step": 1, "observation": {"elements": []}, "observation_id": "o1", "harness_status": status,
+                  "model": {"request_count": 1, "answer_text": "{}"}}]  # fmt: skip
+        for variant in ("baseline", "evidence_state"):
+            (messages,) = trajectory.rebuild_requests(trace, self.OSMAND_GOAL, variant, images=False).values()
+            self.assertEqual(messages[0]["content"], system_prompt(variant, self.OSMAND_GOAL))
+            self.assertIn("App notes", messages[0]["content"])
+
+
 class SameViewTests(unittest.TestCase):
     def test_a_few_cells_one_level_apart_are_the_same_view_more_are_not(self):
         from gui_agent.agent import same_view

@@ -13,6 +13,7 @@ import re
 from .agent import ACTION_CONTRACTS, APP_NAMES, observation_id, validate_action
 from .providers import ProviderResponseError, build_backend
 from .providers.presets import PRESETS
+from .skills import app_skills
 
 VARIANTS = {"baseline", "evidence_state"}
 
@@ -422,7 +423,7 @@ class ModelPolicy:
             "previous_evidence": self.previous_evidence,
             "harness_status": harness,
         }
-        system = SYSTEM + ("\n" + EVIDENCE_INSTRUCTION if self.variant == "evidence_state" else "")
+        system = system_prompt(self.variant, goal)
         messages = transcript_messages(system, goal, history, json.dumps(context, ensure_ascii=False))
         image = None
         if self.images and observation.image_bytes:
@@ -484,6 +485,13 @@ class ModelPolicy:
             # still carries this step's expected_postcondition for an action that never ran.
             self.previous_evidence = evidence
         return action, metadata
+
+
+def system_prompt(variant, goal):
+    """The system prompt for `variant`: SYSTEM, evidence_state's instruction, and the skills of the apps the
+    goal names (skills.app_skills; none for the three course tasks). It is the same for every step of an
+    episode, so it stays the cached prefix."""
+    return SYSTEM + ("\n" + EVIDENCE_INSTRUCTION if variant == "evidence_state" else "") + app_skills(goal)
 
 
 def transcript_messages(system, goal, history, current):
