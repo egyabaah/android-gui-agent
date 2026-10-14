@@ -23,7 +23,7 @@ from gui_agent.agent import (
     observation_id,
     validate_action,
 )
-from gui_agent.android_env import AndroidWorldEnvironment
+from gui_agent.android_env import AndroidWorldEnvironment, device_typed
 from gui_agent.policy import ModelPolicy
 from gui_agent.providers import ProviderResponseError
 
@@ -545,6 +545,57 @@ class AdapterTests(unittest.TestCase):
             adapter.observe()
             adapter.execute({"action_type": "click", "index": 0})
             self.assertEqual(len(native.actions), 2)
+
+    def test_typed_text_loses_its_accents_and_the_result_says_so(self):
+        self.assertEqual(device_typed("Schönberg"), "Schonberg")
+        self.assertEqual(device_typed("Café №5 ✓"), "Cafe No5 ")
+        self.assertEqual(device_typed("plain ASCII"), "plain ASCII")
+
+        class Native:
+            def __init__(self):
+                self.actions = []
+                self.pixels = types.SimpleNamespace(shape=(100, 100, 3), tobytes=lambda: b"same")
+                field = element("")
+                field.is_editable = True
+                self.elements = [field]
+
+            def get_state(self, **kwargs):
+                return types.SimpleNamespace(ui_elements=self.elements, pixels=self.pixels)
+
+            def execute_action(self, action):
+                self.actions.append(action)
+
+        native = Native()
+        adapter = AndroidWorldEnvironment(native, None)
+        modules = {
+            "android_world": types.ModuleType("android_world"),
+            "android_world.env": types.ModuleType("android_world.env"),
+            "android_world.env.json_action": types.ModuleType("json_action"),
+        }
+        modules["android_world.env.json_action"].JSONAction = lambda **kwargs: kwargs
+
+        class Image:
+            width, height = 100, 100
+
+            def convert(self, mode):
+                return self
+
+            def save(self, stream, format):
+                stream.write(b"image")
+
+        pil, pil_image = types.ModuleType("PIL"), types.ModuleType("PIL.Image")
+        pil_image.fromarray = lambda pixels: Image()
+        pil.Image = pil_image
+        modules.update({"PIL": pil, "PIL.Image": pil_image})
+        with patch.dict(sys.modules, modules):
+            adapter.observe()
+            result = adapter.execute({"action_type": "input_text", "index": 0, "text": "Schönberg"})
+            self.assertEqual(result["typed_as"], "Schonberg")
+            # The harness sends the goal's text unchanged; only the device loses the accent.
+            self.assertEqual(native.actions[-1]["text"], "Schönberg")
+            adapter.observe()
+            result = adapter.execute({"action_type": "input_text", "index": 0, "text": "Schaanwald"})
+            self.assertNotIn("typed_as", result)
 
 
 if __name__ == "__main__":

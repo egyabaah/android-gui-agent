@@ -8,6 +8,7 @@ so the module loads without them and the offline tests can fake both.
 import hashlib
 import io
 import time
+import unicodedata
 
 from .agent import ActionOutcomeUnknown, Observation, same_view
 
@@ -103,6 +104,15 @@ def serialize_elements(elements):
             }
         )
     return rows
+
+
+def device_typed(text):
+    """What the device types for `text`: AndroidWorld's type_text sends `adb shell input text`, which takes
+    ASCII only, so it decomposes the text (NFKD) and drops every non-ASCII part: "Schönberg" arrives as
+    "Schonberg", and a character with no ASCII base letter is dropped. Upstream escapes shell characters
+    before this step, so the rare character that decomposes into one (a fullwidth semicolon or
+    parenthesis, a no-break space) reaches the device shell unescaped and types something else."""
+    return unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii")
 
 
 class AndroidWorldEnvironment:
@@ -256,7 +266,11 @@ class AndroidWorldEnvironment:
             raise ActionOutcomeUnknown(
                 "Android action submission outcome is unknown; observe before any retry."
             ) from exc
-        return {"submitted_to_environment": True, "goal_verified": False}
+        result = {"submitted_to_environment": True, "goal_verified": False}
+        if kwargs["action_type"] == "input_text" and device_typed(kwargs["text"]) != kwargs["text"]:
+            # Said by the harness, so the model need not guess why the field shows other letters.
+            result["typed_as"] = device_typed(kwargs["text"])
+        return result
 
     def verify(self):
         """The official AndroidWorld score for this task: 1.0 on success, lower for partial credit.

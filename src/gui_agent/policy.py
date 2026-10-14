@@ -46,6 +46,7 @@ leave it out of the values you copy.
 Action types:
 - click: taps the element at index, or the screen point x, y.
 - input_text: taps the editable element at index, replaces its content with text, then presses Enter; there is no need to click the field first.
+  The device types ASCII only: an accented letter arrives without its accent (ö as o) and other non-ASCII characters are dropped, and the step's result then gives typed_as. App searches usually ignore accents, so do not retype other spellings.
 - open_app: opens app_name.
 - scroll: swipes in direction; down reveals content further down. With index, it swipes inside that element (a list or a row of options); without, the whole screen.
 - navigate_back: presses Back.
