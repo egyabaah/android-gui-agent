@@ -5,9 +5,9 @@ app: OsmAnd
 ---
 - Search only lists places near the map's centre, and the map may start far away. When a search
   finds nothing, tap INCREASE SEARCH RADIUS again and again; it can take 4 or 5 taps, past 50 mi.
-- Search results mix places, labelled with a type such as Village or Town, with streets,
-  buildings and public transport stops of the same name. Scroll the results to find the place
-  itself by its type.
+- Search results mix places with streets, buildings and public transport stops of the same name;
+  each result is labelled with its type. Scroll the results to find the place with the name you
+  need, not a street or stop that shares it.
 - To make a route through several places in order: on the map tap Route (Directions). The start
   shows My Position: tap it and search the first place. Tap Set destination and search the last
   one, then add each place in between with Add (an intermediate destination), in order. A search
