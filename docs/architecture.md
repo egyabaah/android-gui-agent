@@ -249,7 +249,9 @@ field still fails: it shows `md`, and its hint `.md` is placeholder text, which 
 evidence. Evidence must also be current: if a later screen shows the same editable field (same
 Android view ID, unique on both screens) with other content, the citation is refused, so a
 dialog screen from before the extension was overwritten cannot vouch for it. The view IDs are
-kept in the trace (`element_ids`), never in what the model sees. Other requirements are still the model's choice.
+kept in the trace (`element_ids`). The model sees only the short name of any element that shows
+no text and no description (`resource_id`, such as `new_conversation_confirm`), so an icon
+button has a name. Other requirements are still the model's choice.
 
 `complete` should also be claimed from the app the goal names last (`goal_final_app`): Simple
 SMS Messenger for the composite task, Markor for `MarkorCreateNote`. In the Mac replication one

@@ -81,12 +81,29 @@ def visual_key(image):
         return None
 
 
+def unlabeled_name(element):
+    """The short view-ID name ("new_conversation_confirm") of any element that shows no text and no
+    description (an icon button, an empty field, a container), else None.
+
+    An icon button such as Simple SMS Messenger's check mark or Pro Expense's add button has nothing
+    else to name it, and a small model then makes up an index. The name comes from the app's own
+    accessibility tree (AndroidWorld's resource_name, "package:id/name"); the package part and the IDs of
+    labeled elements stay out of what the model sees, and the full IDs stay in the trace (element_ids).
+    """
+    if element.text or element.content_description:
+        return None
+    _, separator, name = (getattr(element, "resource_name", None) or "").partition(":id/")
+    return name if separator and name else None
+
+
 def serialize_elements(elements):
     """AndroidWorld's UI elements as plain dicts; `index` is the position in the list.
 
     AndroidWorld resolves a JSONAction index against the same order, so (while the screen is unchanged,
     which execute() checks) the index the model picks is the element it was shown. Missing text fields
     become "" and `bounds` is [x_min, y_min, x_max, y_max] in pixels, or None when the element has no box.
+    `resource_id` is the short view-ID name of an element with no text and no description
+    (unlabeled_name), else None.
     """
     rows = []
     for i, e in enumerate(elements):
@@ -102,7 +119,7 @@ def serialize_elements(elements):
                 "clickable": bool(e.is_clickable),
                 "enabled": e.is_enabled,
                 "focused": e.is_focused,
-                "resource_id": e.resource_id,
+                "resource_id": unlabeled_name(e),
                 "bounds": [bbox.x_min, bbox.y_min, bbox.x_max, bbox.y_max] if bbox else None,
             }
         )
@@ -169,8 +186,8 @@ class AndroidWorldEnvironment:
         self.last_pixels = state.pixels.copy() if self.last_visual_key is not None else None
         stream = io.BytesIO()
         image.save(stream, format="PNG")
-        # View IDs (element_ids) for the completion gate's stale-evidence check, kept beside the elements so
-        # the model's input does not change.
+        # Full view IDs (element_ids) for the completion gate's stale-evidence check, kept beside the
+        # elements, which carry only the short name of an unlabeled element.
         return Observation(
             elements,
             image.width,

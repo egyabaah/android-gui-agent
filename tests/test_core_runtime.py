@@ -24,7 +24,7 @@ from gui_agent.agent import (
     observation_id,
     validate_action,
 )
-from gui_agent.android_env import AndroidWorldEnvironment, device_typed
+from gui_agent.android_env import AndroidWorldEnvironment, device_typed, serialize_elements
 from gui_agent.policy import InvalidAnswer, ModelPolicy
 from gui_agent.providers import ProviderResponseError
 
@@ -486,7 +486,25 @@ def element(text):
 
 
 class AdapterTests(unittest.TestCase):
-    def test_field_ids_are_recorded_beside_the_observation_not_shown_to_the_model(self):
+    def test_an_unlabeled_element_shows_its_short_view_id_name(self):
+        # Simple SMS Messenger's check mark: no text, no description, only a view ID.
+        icon = element("")
+        icon.resource_name = "com.simplemobiletools.smsmessenger:id/new_conversation_confirm"
+        labeled = element("Save")
+        labeled.resource_name = "net.gsantner.markor:id/save"
+        described = element("")
+        described.content_description, described.resource_name = "Add", "com.arduia.expense:id/fb_main_add"
+        bare = element("")
+        bare.resource_name = None
+        odd = element("")
+        odd.resource_name = "no-id-separator"
+        rows = serialize_elements([icon, labeled, described, bare, odd])
+        self.assertEqual(
+            [row["resource_id"] for row in rows], ["new_conversation_confirm", None, None, None, None]
+        )
+        self.assertNotIn("com.simplemobiletools.smsmessenger:id/", json.dumps(rows))
+
+    def test_full_view_ids_are_recorded_beside_the_observation_not_shown_to_the_model(self):
         class Image:
             width, height = 100, 100
 

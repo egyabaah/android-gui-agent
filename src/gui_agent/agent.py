@@ -25,7 +25,8 @@ class Observation:
     index. `image_bytes` is not part of as_dict(): it is saved with the trace and, when images are on,
     sent to the model. `element_ids` (one Android view ID or None per element) and `foreground_package`
     (the app in front) are not part of as_dict() either: the trace keeps them for the completion gate,
-    and the model never sees them, so its input is the same as up to v1.3.1. `visual_key` (android_env.
+    and the model never sees the full IDs (it sees only the short name of an element with no text and no
+    description, as that element's `resource_id`). `visual_key` (android_env.
     visual_key: the screenshot below the status bar as coarse grey cells) lets the no-progress guard and the
     loop alerts see a change that shows only in pixels, such as a panned map (issue #29; same_view).
     """
