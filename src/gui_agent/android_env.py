@@ -16,18 +16,21 @@ from .agent import ActionOutcomeUnknown, Observation, same_view
 # 120 px, each cell's mean grey in 8 levels, one hex digit per cell. agent.same_view tolerates a few cells
 # one level apart (a blinking cursor near a level boundary); a panned map or a new screen changes many.
 STATUS_BAR_SHARE, VISUAL_GRID, VISUAL_LEVEL_SHIFT = 0.06, (9, 19), 5
-# A coordinate tap also needs the 128 x 128 px under the finger nearly unchanged (mean difference at most
-# 8 of 255 per channel): a blinking cursor there moves it by about 2, a map drifting 20 px under it by more.
-TAP_WINDOW, TAP_WINDOW_TOLERANCE = 128, 8
+# Coordinate taps check both a broad patch and the small target under the finger. Averaging a small
+# moved target over 128 x 128 px can hide it, even while the old tap point has become background.
+TAP_WINDOW, TAP_CENTER_WINDOW, TAP_WINDOW_TOLERANCE = 128, 16, 8
 
 
 def tap_window_changed(before, after, x, y):
     """Whether the pixels around (x, y) differ between two screenshots (numpy arrays, height x width x 3)."""
-    half = TAP_WINDOW // 2
-    top, left = max(0, y - half), max(0, x - half)
-    old = before[top : y + half, left : x + half].astype("int16")
-    new = after[top : y + half, left : x + half].astype("int16")
-    return old.shape != new.shape or old.size == 0 or float(abs(old - new).mean()) > TAP_WINDOW_TOLERANCE
+    for size in (TAP_WINDOW, TAP_CENTER_WINDOW):
+        half = size // 2
+        top, left = max(0, y - half), max(0, x - half)
+        old = before[top : y + half, left : x + half].astype("int16")
+        new = after[top : y + half, left : x + half].astype("int16")
+        if old.shape != new.shape or old.size == 0 or float(abs(old - new).mean()) > TAP_WINDOW_TOLERANCE:
+            return True
+    return False
 
 
 # The status bar is drawn by Android's System UI: its clock ticks and its signal icon flips between

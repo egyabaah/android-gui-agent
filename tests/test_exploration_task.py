@@ -260,6 +260,71 @@ class CoordinateTapTests(unittest.TestCase):
                     adapter.execute({"action_type": "click", "x": 500, "y": 900})
             self.assertEqual(len(native.actions), 1)
 
+    @unittest.skipUnless(
+        importlib.util.find_spec("PIL") and importlib.util.find_spec("numpy"), "needs Pillow and numpy"
+    )
+    def test_small_moved_target_is_refused_before_submission_with_local_positive_controls(self):
+        import types
+        from unittest.mock import Mock, patch
+
+        import numpy as np
+        from PIL import Image
+
+        from gui_agent.agent import same_view
+        from gui_agent.android_env import AndroidWorldEnvironment, visual_key
+
+        for case in (
+            "moved",
+            "unchanged",
+            "distant_cursor",
+            "status_bar",
+            "edge_moved",
+            "edge_unchanged",
+            "dimensions",
+            "missing_key_moved",
+            "missing_key_unchanged",
+        ):
+            x, y = (2, 2) if case.startswith("edge") else (500, 900)
+            before = np.full((2400, 1080, 3), 96, np.uint8)
+            top, left = max(0, y - 10), max(0, x - 10)
+            before[top : top + 20, left : left + 20] = 0
+            after = before.copy()
+            reject = case in {"moved", "edge_moved", "dimensions", "missing_key_moved"}
+            if case.endswith("moved") and not case.endswith("unchanged"):
+                after[top : top + 20, left : left + 20] = 96
+                after[top : top + 20, left + 30 : left + 50] = 0
+            elif case == "distant_cursor":
+                after[1600:1660, 300:306] = 0
+            elif case == "status_bar":
+                after[20:40, 900:920] = 255
+            elif case == "dimensions":
+                after = after[:-1]
+            native = types.SimpleNamespace(
+                get_state=Mock(return_value=types.SimpleNamespace(ui_elements=[], pixels=before)),
+                execute_action=Mock(),
+            )
+            adapter = AndroidWorldEnvironment(native, None)
+            adapter._foreground_package = lambda: None
+            module = types.ModuleType("android_world.env.json_action")
+            module.JSONAction = lambda **kwargs: kwargs
+            with self.subTest(case=case), patch.dict(sys.modules, {"android_world.env.json_action": module}):
+                adapter.observe()
+                native.get_state.return_value = types.SimpleNamespace(ui_elements=[], pixels=after)
+                if case.startswith("missing_key"):
+                    adapter.last_visual_key = None
+                if case == "moved":
+                    self.assertTrue(
+                        same_view(visual_key(Image.fromarray(before)), visual_key(Image.fromarray(after)))
+                    )
+                    self.assertEqual(after[y, x].tolist(), [96, 96, 96])  # tap center is background
+                if reject:
+                    with self.assertRaisesRegex(ValueError, "stale|changed"):
+                        adapter.execute({"action_type": "click", "x": x, "y": y})
+                    native.execute_action.assert_not_called()
+                else:
+                    adapter.execute({"action_type": "click", "x": x, "y": y})
+                    native.execute_action.assert_called_once()
+
 
 class SettleAndStatusBarTests(unittest.TestCase):
     """The status bar never makes a tap stale, and observe() waits for a screen that is still changing."""
