@@ -4,7 +4,7 @@
 All 17 original commits in PRs [#62–#66](https://github.com/felixapel/agentic-ai-group-project/pull/66)
 are preserved, followed by separately credited reviewer fixes. The reviewed code/package commit
 `45ceb672` passed [Gitea CI run 6452](http://192.168.0.122:3010/felix/agentic-ai-group-project/actions/runs/6452):
-363 tests without skips on both Linux 3.11 and 3.13. Development validation is in progress;
+363 tests without skips on both Linux 3.11 and 3.13. Development engineering checks are complete;
 see the current [evidence and limits](docs/emmanuel-submission-validation.md). Later commits retain the same
 runtime hash; that CI run validates its named commit, not a later branch HEAD. Start with
 [the guide](docs/emmanuel-testing.md) and [verification/limits](docs/emmanuel-submission-validation.md).
@@ -14,7 +14,7 @@ The evaluated `v1.4.7` upload and talk remain unchanged. The CI badge below trac
 workflow; use the commit-specific evidence above when reviewing this branch.
 
 **Separate extension and Series 4 preparation.** The approved route keeps `main` unchanged:
-finish development checks, merge Emmanuel's actual five PRs into the new
+merge Emmanuel's actual five PRs into the new
 `test/emmanuel-submission` branch, then merge a separate PR for Felix's follow-up work.
 The local `fix/emmanuel-extension-review` worktree adds an offline provenance comparison and
 reusable package checks. These have no new CI result yet. The selected Series 4 design has
@@ -23,10 +23,13 @@ budget. No formal episode has started and no final manifest or RC2 ZIP exists. S
 [protocol and gates](docs/series4-protocol.md) and [package-tool instructions](scripts/submission/README.md).
 
 Local preparation through `04969d3` adds audited comparison and package guards: 407 tests with
-zero skips on Python 3.11/3.13, independently reviewed. Eight of ten development episodes are
-recorded: seven official scores of 1.0 and one Expense score of 0.0 at its UI-action budget.
+zero skips on Python 3.11/3.13, independently reviewed. All ten development episodes are
+recorded: seven official scores of 1.0, an Expense score of 0.0 at its UI-action budget and
+both OsmAnd variants scoring 0.0 at their error budgets. D10 includes two invalid policy responses.
 Engineering reviews pass; human playback remains pending. These are separate from the
 published review snapshot and its 363-test CI, and do not establish submission readiness.
+Emmanuel's five original PR heads also have separate green Gitea runs, with optional test skips
+disclosed in the validation note; corrected follow-up CI is still pending.
 
 Human playback is deferred to teammate review and remains a submission-readiness gate.
 

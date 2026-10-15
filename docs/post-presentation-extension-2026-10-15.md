@@ -3,8 +3,9 @@
 **UNVALIDATED CANDIDATE — live validation remains incomplete.** This supplement describes
 work after the 9 October talk. Local engineering/package verification and Gitea CI pass for
 `45ceb672204eb35e476abb8b4f36302fe9b51c7b`, the existing local `v1.5.0-rc.1` snapshot.
-Eight of ten planned development smokes are recorded and engineering-reviewed: seven official
-scores of 1.0 and one Expense score of 0.0 at its UI-action budget. Human playback
+All ten planned development smokes are recorded and engineering-reviewed: seven official
+scores of 1.0, Expense evidence-state at 0.0 on its UI-action budget and both OsmAnd variants at
+0.0 on their error budgets. Human playback
 remains pending. Local follow-up preparation is separate from the published review snapshot;
 the cited CI does not validate a later branch HEAD. No new success-rate or
 grading claim is made.
@@ -41,7 +42,7 @@ His earlier transcript memory, progress tracking and caching were already part o
 evaluated project. The subsequent three corrections, regressions, CI test dependencies,
 documentation and candidate packaging were Codex-assisted work under Felix Apel's local
 Git identity. They have separate commits and independent read-only agent reviews. Codex also
-executed eight development episodes under Felix's individual approvals; neither episode
+executed ten development episodes under Felix's individual approvals; neither episode
 execution nor agent review is human sign-off. The project retains its AI-assistance
 disclosure: code and documentation were developed with Claude Code/Codex under team direction.
 
@@ -108,7 +109,13 @@ D07 Expense `evidence_state` scored 0.0 after 60 requests and 60 UI actions exha
 budget; the agent did not claim completion. Repeated app switching left the second entry unfinished.
 The failed attempt is retained; no runner, recorder or verifier defect was found. D08 Expense
 baseline passed with 24 requests and 23 UI actions. This known-seed pair cannot isolate a cause.
-All eight recordings decode, cleanup completes and independent provenance reviews pass. All full human
+D09 OsmAnd baseline scored 0.0 after three indexed targets changed and taps were refused before
+submission, exhausting its error budget. No uncertain submission or verifier defect was found;
+the trace does not establish why the UI changed. The unfinished workflow and guard limitation
+are retained. D10 OsmAnd evidence-state also scored 0.0 after one stale-index refusal and two
+invalid policy responses, all before submission. Its issue-resolution rejection matches the
+trace's empty open-issue state; independent review found no demonstrated validator regression.
+All ten recordings decode, cleanup completes and independent provenance reviews pass. All full human
 playback remains pending; Felix deferred it to teammate review after the work. Raw evidence and
 generated pages are local-only, outside the preserved ZIP and the GitHub clone. The
 [validation record](emmanuel-submission-validation.md) gives IDs/hashes, decoder diagnostics and
@@ -122,8 +129,8 @@ They cannot establish a reliable workflow or an independently checked causal ski
 
 ## Remaining gates and limitations
 
-Ten development/regression episodes were prepared: five tasks, seed 101, both variants. Eight
-have run; two OsmAnd episodes still need completion and review under individual approvals.
+Ten development/regression episodes ran: five tasks, seed 101, both variants. All ten have
+engineering review, with seven official passes and three retained failures. No retry is planned.
 Each uses only `AgenticTum_Disposable`, declared request/time/spending limits, a recording and
 the official verifier. The first approved setup stopped on onboarding warnings; separately
 approved narrower recovery then installed/onboarded Expense and OsmAnd with verified downloads

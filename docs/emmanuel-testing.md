@@ -141,16 +141,20 @@ regenerations pass. Docker alone intentionally skips four image-dependent tests.
 [Gitea CI 6452](http://192.168.0.122:3010/felix/agentic-ai-group-project/actions/runs/6452)
 also passes 363 tests with zero skips on Linux 3.11/3.13 for the packaged commit above, using
 SDK 1.14.0. That link needs homelab network access. Recorded development
-checks now cover eight development episodes: official score 1.0 for Contacts, Markor note and
+checks now cover all ten development episodes: official score 1.0 for Contacts, Markor note and
 composite in both variants and Expense baseline, and score 0.0 for Expense `evidence_state`
-after its 60-action budget.
-The failed attempt is retained and passes engineering review. Request/UI counts, recording hashes and
+after its 60-action budget. OsmAnd baseline scored 0.0 after three indexed taps were refused
+before submission, exhausting its error budget; no uncertain action or verifier error occurred.
+D10 OsmAnd evidence-state also scored 0.0 at its error budget: one stale-index refusal and two
+invalid policy responses, all before submission. Both failed attempts are retained and pass
+engineering review with those limitations. Request/UI counts, recording hashes and
 DTS diagnostics are in the [validation note](emmanuel-submission-validation.md). Full human
 playback remains pending. Local follow-up tooling adds 44 tests (407 total, zero skips on both
 host interpreters), independent review and a restricted Docker check; no newer exact-head CI
 is claimed. These development cases do not establish reliable success rates for either variant
-or validate OsmAnd. Expense's evidence-state smoke exposes an unfinished workflow despite its
-baseline partner's pass; both OsmAnd smokes still need completion and review.
+or establish reliable OsmAnd performance. Expense's evidence-state smoke exposes an unfinished
+workflow despite its baseline partner's pass; OsmAnd baseline exposes a stale-target guard
+limitation; its evidence-state partner also exposes invalid policy responses. No further smoke or retry is planned.
 
 Original preview logs and probes remain under `runs/emmanuel-preview-checks/`; implementation
 and combined-check evidence is under `.superpowers/sdd/emmanuel-submission/` (Git ignored).
@@ -159,10 +163,10 @@ packaged snapshot predates the subsequent CI/live evidence; later documentation 
 
 Before integration or submission:
 
-1. Complete the remaining development cases only after reviewing each exact one-episode
-   command, task/variant, seed/parameters, model, budgets,
-   output directory and disposable AVD before each authorized live run, per [AGENTS.md](../AGENTS.md).
-   App/map setup is separate authorized work. Keep every started attempt and official score.
+1. Preserve the completed ten development cases and their engineering reviews. Any additional
+   live episode requires its own reviewed command, task/variant, seed/parameters, model,
+   budgets, output directory and disposable AVD approval, per [AGENTS.md](../AGENTS.md).
+   Keep every started attempt and official score; no retry is planned.
 2. Complete full recording playback by final submission review, as Felix requested; keep human
    review distinct from the engineering review required before the formal study.
    CI 6452 validates `45ceb672`; a later proposed branch HEAD needs its own exact-commit CI before

@@ -1,8 +1,8 @@
 # Post-presentation candidate validation — 15 October 2026
 
-**UNVALIDATED CANDIDATE — development and submission gates remain open.** Eight of ten
+**UNVALIDATED CANDIDATE — formal study and submission gates remain open.** All ten
 seed-101 development episodes are recorded and independently reviewed for provenance: seven
-official scores of 1.0 and one Expense score of 0.0. Full human playback is deferred to
+official scores of 1.0 and scores of 0.0 for Expense evidence-state and both OsmAnd variants. Full human playback is deferred to
 teammate review and remains pending.
 No formal Series 4 episode has started and no RC2 ZIP or final freeze exists.
 
@@ -120,15 +120,41 @@ uses 1.11.0 and was not upgraded. Root retrieved all four job logs; the parsed r
 `.superpowers/sdd/emmanuel-submission/G-ci-evidence.json`. GitHub branch publication did not
 dispatch another workflow. This result does not establish CI for subsequent documentation commits.
 
-## Recorded development checks — eight of ten
+## Completed CI — Emmanuel's five original PR heads
 
-Each episode had its own approval accepting a manual $1 ceiling, not a hard dollar cap.
-D01 used the clean `45ceb672` package checkpoint; D02–D08 used clean
+Felix separately authorized five non-force Gitea feature/docs branch pushes and their CI.
+They ran serially, with no competing repository run before each push or overlapping new run
+in the retained post-run metadata. Each run completed successfully with all four expected
+jobs successful: Ruff, Linux Python 3.11.15, Linux Python 3.13.13 and Docker offline.
+
+| Original PR | Exact head | Gitea run | Tests / skips in each of the three test jobs |
+| --- | --- | --- | --- |
+| #62 | `7c961ced4f6812c27c35fb635cd89cbfd98cb391` | [6455](http://192.168.0.122:3010/felix/agentic-ai-group-project/actions/runs/6455) | 320 / 0 |
+| #63 | `c7e1d5065f8be8085a342b5201356c56f92696d9` | [6457](http://192.168.0.122:3010/felix/agentic-ai-group-project/actions/runs/6457) | 330 / 2 |
+| #64 | `45cac826f0acc6e5d50f5af34d4a80564bd7914d` | [6458](http://192.168.0.122:3010/felix/agentic-ai-group-project/actions/runs/6458) | 346 / 2 |
+| #65 | `13aa2f308a150e80b58f0bba16629908547aa4bb` | [6459](http://192.168.0.122:3010/felix/agentic-ai-group-project/actions/runs/6459) | 354 / 2 |
+| #66 | `975563498e84c49e8aa18dc1a87532d247d29450` | [6460](http://192.168.0.122:3010/felix/agentic-ai-group-project/actions/runs/6460) | 354 / 2 |
+
+The two skips on #63–#66 are the optional Pillow/NumPy animation test and Pillow visual-progress
+test. Their original commits were preserved; the corrected candidate installs the image test
+dependencies and executes those cases locally. The Python-job doctors report SDK 1.14.0 and
+an unavailable prepared AndroidWorld environment; successful CI does not certify that live host.
+Raw job logs and their hashes are local under `series4-preparation/PRNN-ci-evidence.json` in the
+ignored ledger directory. These homelab links require network access. This is exact-head CI for
+the five originals, not the corrected 407-test candidate, a merged extension or a final package.
+No GitHub PR retarget, merge or repository-setting change was made by these five pushes.
+
+## Recorded development checks — ten of ten
+
+Each episode had its own approval accepting a manual dollar ceiling, not a hard cap.
+D01 used the clean `45ceb672` package checkpoint; D02–D10 used clean
 `e5ab156a11bff8e67bc9881ed98b3f6ce2fb4a28`. All used the runtime hash above,
 Anthropic `claude-haiku-5-5` / high effort, live Python 3.11.15 / SDK 1.11.0 and only
 `AgenticTum_Disposable` (`emulator-5554`) with `--emulator-only --allow-task-data-reset`.
-Limits: 80 steps / 80 requests / 60 UI actions, 8192 output tokens/request, 900 s policy /
-1500 s attempt. The existing disposable AVD was reused; no lock was removed.
+Standard limits: 80 steps / 80 requests / 60 UI actions, 900 s policy / 1500 s attempt.
+OsmAnd uses 160 / 160 / 120, 2400 s policy / 3000 s attempt, with an individually accepted
+manual $2 ceiling rather than $1. Both use 8192 output tokens/request; neither dollar ceiling
+is a hard cap. The existing disposable AVD was reused; no lock was removed.
 
 | Episode | Task / variant (seed 101) | Official score | Agent completion claim | Steps / requests / UI | Engineering review | Human playback |
 | --- | --- | ---: | --- | --- | --- | --- |
@@ -140,6 +166,8 @@ Limits: 80 steps / 80 requests / 60 UI actions, 8192 output tokens/request, 900 
 | D06 | Markor note + SMS / evidence_state | 1.0 | true | 13 / 13 / 12 | Pass | Pending |
 | D07 | Expense / evidence_state | 0.0 | false | 60 / 60 / 60 | Pass | Pending |
 | D08 | Expense / baseline | 1.0 | true | 24 / 24 / 23 | Pass | Pending |
+| D09 | OsmAnd / baseline | 0.0 | false | 29 / 29 / 26 | Pass; guard limitation | Pending |
+| D10 | OsmAnd / evidence_state | 0.0 | false | 21 / 21 / 18 | Pass; guard and policy-response limits | Pending |
 
 | Episode | Collection | Attempt |
 | --- | --- | --- |
@@ -151,6 +179,8 @@ Limits: 80 steps / 80 requests / 60 UI actions, 8192 output tokens/request, 900 
 | D06 | `506fb3932c304d89abb09606fa995a0c` | `fed844222f184b5b8ec42120fe8658e0` |
 | D07 | `b3e50479953d4a149624f918d7ba69b9` | `eaaa278e36ea4e98910fa20f99b6d7ef` |
 | D08 | `acc9dbc41208401b85b5c2be0c56db41` | `64c0b05cfd0b4c8e9eae1efcb10c712b` |
+| D09 | `01910246f8c54ade8c293bf8bdf4981a` | `2c88ab2f5519483ba9fe0780e3069ba2` |
+| D10 | `4d9114ed6f1640b2b97e08cc5c429f60` | `9e4b3474389c453dbc1e292b0b18ae71` |
 
 All raw collections are local under `runs/emmanuel-development-smoke-2026-10-15/`, in their
 numbered episode folders. No retry, uncertain submission, verifier error or quarantine was
@@ -168,6 +198,20 @@ of the completion gate. Passing engineering review does not change its official 
 D08's baseline partner completed both entries with official score 1.0 and an agent completion
 claim. A single known-seed pair cannot establish a variant advantage or isolate a cause.
 
+D09 stopped after stale indexed targets were refused before submission at steps 2, 26 and 29,
+exhausting its three-error budget. The remaining 26 actions were submitted. Source/trace review
+confirms no uncertain action, submission or verifier defect; the trace does not establish why
+the UI changed. The route workflow remained unfinished. This guard limitation and the official
+failure are retained, with no retry or change to the guard or error budget.
+
+D10 stopped at the same three-error budget: a stale indexed target at step 2, a targeted action
+without visible evidence indices at step 4 and an attempt to resolve an issue that was no longer
+open at step 21. All three errors preceded submission; 18 other actions were submitted. Trace
+review confirms the open-issue count was already zero before the final response, consistent with
+its rejection. No uncertain submission, verifier defect or deterministic validator regression was
+demonstrated. The route remained unfinished. Its parameter hash matches D09's; the different
+route strategies are model behavior. Both failed OsmAnd attempts remain evidence, with no retry.
+
 | Episode | Raw recording seconds / bytes | SHA-256 | Full decode |
 | --- | --- | --- | --- |
 | D01 | 50.597 / 36,399,596 | `4173bca75cfd0dd724250ec3ccf23a6cb34b9a3db9d0a8d6d7de973c978f637c` | Exit 0, 17 DTS diagnostics |
@@ -178,12 +222,14 @@ claim. A single known-seed pair cannot establish a variant advantage or isolate 
 | D06 | 139.618 / 92,567,868 | `a30593a38e4bdcde8a62f0894c3f63c5f8091455b811c2c4eaf0d15dbb945f02` | Exit 0, 52 DTS diagnostics |
 | D07 | 632.702 / 707,989,901 | `29324cc428b7baecc90cf56be9a9ce7a9d3d17bb1c56c356b64d721fa4018b4b` | Exit 0, 254 DTS diagnostics |
 | D08 | 177.066 / 173,585,337 | `eade4631876fb51b88fa5cea33058d0295c2eeb0bbe92016653a1f968f06a9c0` | Exit 0, 71 DTS diagnostics |
+| D09 | 227.857 / 360,145,250 | `52f80405e1bfc6b5034463bb8a3b5ef318e4e070f8c9e10098511e99c7847f54` | Exit 0, 97 DTS diagnostics |
+| D10 | 175.555 / 175,252,582 | `09609d288798f7407e395036726b0f8642ed03dcd9dce284511969add665926d` | Exit 0, 74 DTS diagnostics |
 
 Decode diagnostics are nonmonotonic timestamps reported by the null muxer. Agent screenshot/
 trace inspection and independent provenance review are separate from full human playback.
 Raw `visual_review` remains pending, `full_episode_visually_verified` null and
 `deliverables_complete` false. Felix deferred playback to teammate review after the work;
-record the named human and any discrepancy before submission readiness. Eight known development
+record the named human and any discrepancy before submission readiness. Ten known development
 cases cannot estimate a reliable success rate and will never count toward formal Series 4.
 
 ## App setup and recovery
@@ -226,12 +272,11 @@ branch's updated documentation and subsequent CI/live evidence do not silently r
 
 ## Open gates and limits
 
-- Two development episodes remain to complete and review: D09 OsmAnd `baseline` and D10
-  `evidence_state`, both seed 101. Both have individual approvals accepting manual $2 ceilings
-  (not hard caps). D09 is running after D08's engineering review; D10 waits for D09's review. App setup
+- All ten individually approved development episodes and engineering reviews are complete;
+  full human playback remains open. No further smoke or retry is planned. App setup
   and independent onboarding checks passed after the separately approved recovery above.
-- The prepared matrix is five tasks × seed 101 × both variants, ten episodes requiring separate
-  approval. Retain every started attempt, recording, trace, official verifier score,
+- The completed matrix is five tasks × seed 101 × both variants. Retain every started attempt,
+  recording, trace, official verifier score,
   configuration, claim and independent review separately. These smokes will not establish a
   reliable success rate or become a formal study after outcomes are known.
 - New exact-commit CI is needed before describing a later branch HEAD as CI-green. Run6452
@@ -246,12 +291,15 @@ branch's updated documentation and subsequent CI/live evidence do not silently r
   and a successful decode are not human sign-off.
 - The old package verifier's 100 MiB cap is retained; the actual Moodle upload limit is still
   unconfirmed. The verified ZIP is below 100 MiB but above decimal 100 MB. Its remaining space
-  cannot hold even D01's 36.4 MB raw recording; all eight new raw videos remain separate. Preserve historical evidence while deciding a
+  cannot hold even D01's 36.4 MB raw recording; all ten new raw videos remain separate. Preserve historical evidence while deciding a
   supported delivery method. No exact submission cutoff was supplied.
 - The approved route uses a separate extension, actual PRs #62–#66 and our separate follow-up
   PR, followed by the planned 36-episode formal study. Concrete remote actions/settings changes,
   exact-head CI, immutable freeze/evidence/final tags and release access checks remain pending.
   GitHub's squash-only setting must be reconciled with preservation of the original 17 commits.
+  Each original PR now has its own exact-head green Gitea CI above, with original optional
+  skips disclosed. Corrected candidate, manifest-bearing PR, actual extension and final-head
+  CI remain separate gates.
   Read-only ruleset/protection lookups returned HTTP 403 because those features are unavailable
   on the private repository's current plan. Applicable inherited rules and required checks or
   reviews could not be established from that API evidence; this does not prove their absence.

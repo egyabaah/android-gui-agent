@@ -1,8 +1,8 @@
 # Series 4 preparation and decision gates
 
-**PLANNED, NOT FROZEN OR EXECUTED.** Eight of ten development episodes are recorded and
+**PLANNED, NOT FROZEN OR EXECUTED.** All ten development episodes are recorded and
 engineering-reviewed. The approved app-setup recovery passed independent engineering review;
-later development episodes still need execution and review under individual approvals. Full
+no further development run or retry is planned. Full
 human playback is deferred to teammate review after the work, at Felix's request. No Series 4
 outcome is available. This protocol records the selected design; it does not authorize paid requests.
 
@@ -20,6 +20,11 @@ Before each merge, pin the extension tip; afterward verify both parents, the exp
 and unchanged main. The PR head guard does not atomically guard the base. Stop on concurrent
 base changes and preserve them for review. Recheck applicable reviews/checks after retargeting;
 Gitea evidence does not override GitHub's merge requirements.
+Following [CONTRIBUTING.md](../CONTRIBUTING.md), verify green Gitea CI for each original PR's
+exact head before its merge. The five separately approved pushes now have successful runs
+6455, 6457, 6458, 6459 and 6460, with original optional test skips disclosed in the
+[validation note](emmanuel-submission-validation.md#completed-ci--emmanuels-five-original-pr-heads).
+Recheck those exact heads before integration; these runs do not validate our corrected follow-up.
 
 Our preparation uses `fix/emmanuel-extension-review` and a separate PR into the extension
 branch after the five originals, also using a merge commit to retain the atomic fix commits.
@@ -33,8 +38,10 @@ preserved; a non-default branch does not guarantee GitHub contribution-calendar 
 
 ## Prerequisites
 
-- Finish the ten development seed-101 episodes, preserving all started attempts. Seven recorded
+- Development engineering checks are complete for ten seed-101 episodes, preserving all started attempts. Seven recorded
   episodes have official score 1.0; D07 Expense has score 0.0 at its UI-action budget.
+  D09 OsmAnd has score 0.0 after three stale-index refusals exhausted its error budget.
+  D10 OsmAnd has score 0.0 after one stale-index refusal and two invalid policy responses.
   Their full human playback is pending. Current
   identities and evidence are in the [validation note](emmanuel-submission-validation.md).
 - Complete trace/recording and independent engineering review of the development episodes
