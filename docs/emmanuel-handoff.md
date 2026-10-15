@@ -22,7 +22,8 @@ is still open. Work on
   OK, four skips. No Linux CI has run for these commits yet.
 - Ten development episodes on seed 101 (D01–D10): seven scored 1.0. D07 (Expense,
   `evidence_state`) ran out of UI actions. D09 and D10 (OsmAnd, both variants) ran out of error
-  slots. Details are in the [validation note](emmanuel-submission-validation.md). Human video
+  slots. [What worked and what failed, feature by feature](emmanuel-extension-results.md);
+  full records in the [validation note](emmanuel-submission-validation.md). Human video
   playback is still pending.
 
 ## Attaching your PRs to this branch (without touching `main`)

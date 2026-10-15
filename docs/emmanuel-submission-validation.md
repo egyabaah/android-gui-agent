@@ -169,6 +169,9 @@ No GitHub PR retarget, merge or repository-setting change was made by these five
 
 ## Recorded development checks — ten of ten
 
+A plain-language summary of these runs, feature by feature, is in
+[emmanuel-extension-results.md](emmanuel-extension-results.md).
+
 Each episode had its own approval accepting a manual dollar ceiling, not a hard cap.
 D01 used the clean `45ceb672` package checkpoint; D02–D10 used clean
 `e5ab156a11bff8e67bc9881ed98b3f6ce2fb4a28`. All used the runtime hash above,

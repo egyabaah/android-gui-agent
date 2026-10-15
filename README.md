@@ -9,6 +9,8 @@ Its commit `8049059` passed [Gitea CI run 6461](http://192.168.0.122:3010/felix/
 in Docker. A CI run validates its named commit only; a later branch HEAD needs its own run. The
 older packaged commit `45ceb672` (`v1.5.0-rc.1`) passed run 6452 with 363 tests. Development
 engineering checks are complete; see the current [evidence and limits](docs/emmanuel-submission-validation.md).
+**What worked and what failed** in the ten trial runs (7 passes, 3 failures, all on the new
+tasks) is summarised in [emmanuel-extension-results.md](docs/emmanuel-extension-results.md).
 Start with [the handoff to Emmanuel](docs/emmanuel-handoff.md) and
 [the guide](docs/emmanuel-testing.md). Historical results below measure their original
 tags, not this candidate. [SUBMISSION.md](SUBMISSION.md) indexes the verified local `v1.5.0-rc.1`
