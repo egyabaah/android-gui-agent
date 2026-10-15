@@ -20,6 +20,8 @@ private evidence release do not exist yet; they require development checks, indi
 approvals, exact-head CI, evidence verification and a fresh package build. Full human playback
 is deferred to teammate review and remains an open readiness gate. The
 [reusable package tools](scripts/submission/README.md) are preparation, not proof of a new ZIP.
+Eight development episodes are recorded: seven official scores of 1.0 and one Expense score of
+0.0 at its UI-action budget. Engineering review passes; human playback remains pending.
 
 The remainder of this index describes the preserved RC1 snapshot. Do not interpret its archive
 verification or historical results as current-candidate submission readiness.
@@ -163,10 +165,10 @@ the git bundle) and a live host: Linux x86-64 with KVM, the Android emulator and
 
 - The candidate changes runtime/prompt/skill behavior and refuses historical manifests. A
   Series-3 rerun checks out `v1.4.0` or `v1.4.7`; v1.0.0 and series 2 use their own tags.
-- Contacts baseline/101 has one recorded official score 1.0, seven steps/requests and confirmed
-  teardown. Nine development episodes remain unexecuted and individually unapproved. Recording
-  decode has 17 timestamp diagnostics; full playback review remains pending. One case does not
-  establish reliability. The new collection/video is not included in this preserved ZIP.
+- This preserved index's first-live checkpoint was Contacts baseline/101: score 1.0,
+  seven steps/requests, confirmed teardown and 17 recording timestamp diagnostics. The current
+  eight-episode status is in the [validation note](docs/emmanuel-submission-validation.md).
+  Full human playback remains pending. New collections/videos are outside this preserved ZIP.
 - Gitea CI 6452 validates `45ceb672`. Later documentation commits require new exact-commit CI
   before being called CI-green. Offline plans/tests are not verifier results.
 - OsmAnd exploration is author-reported with unavailable supporting logs, outside verified

@@ -141,13 +141,16 @@ regenerations pass. Docker alone intentionally skips four image-dependent tests.
 [Gitea CI 6452](http://192.168.0.122:3010/felix/agentic-ai-group-project/actions/runs/6452)
 also passes 363 tests with zero skips on Linux 3.11/3.13 for the packaged commit above, using
 SDK 1.14.0. That link needs homelab network access. Recorded development
-checks now cover six development episodes, all official score 1.0: Contacts both variants,
-Markor note both variants and composite both variants. Request/UI counts, recording hashes and
+checks now cover eight development episodes: official score 1.0 for Contacts, Markor note and
+composite in both variants and Expense baseline, and score 0.0 for Expense `evidence_state`
+after its 60-action budget.
+The failed attempt is retained and passes engineering review. Request/UI counts, recording hashes and
 DTS diagnostics are in the [validation note](emmanuel-submission-validation.md). Full human
 playback remains pending. Local follow-up tooling adds 44 tests (407 total, zero skips on both
 host interpreters), independent review and a restricted Docker check; no newer exact-head CI
 is claimed. These development cases do not establish reliable success rates for either variant
-or validate the two new tasks.
+or validate OsmAnd. Expense's evidence-state smoke exposes an unfinished workflow despite its
+baseline partner's pass; both OsmAnd smokes still need completion and review.
 
 Original preview logs and probes remain under `runs/emmanuel-preview-checks/`; implementation
 and combined-check evidence is under `.superpowers/sdd/emmanuel-submission/` (Git ignored).

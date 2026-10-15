@@ -3,7 +3,8 @@
 **UNVALIDATED CANDIDATE — live validation remains incomplete.** This supplement describes
 work after the 9 October talk. Local engineering/package verification and Gitea CI pass for
 `45ceb672204eb35e476abb8b4f36302fe9b51c7b`, the existing local `v1.5.0-rc.1` snapshot.
-Six of ten planned development smokes are recorded and engineering-reviewed; human playback
+Eight of ten planned development smokes are recorded and engineering-reviewed: seven official
+scores of 1.0 and one Expense score of 0.0 at its UI-action budget. Human playback
 remains pending. Local follow-up preparation is separate from the published review snapshot;
 the cited CI does not validate a later branch HEAD. No new success-rate or
 grading claim is made.
@@ -40,7 +41,7 @@ His earlier transcript memory, progress tracking and caching were already part o
 evaluated project. The subsequent three corrections, regressions, CI test dependencies,
 documentation and candidate packaging were Codex-assisted work under Felix Apel's local
 Git identity. They have separate commits and independent read-only agent reviews. Codex also
-executed six development episodes under Felix's individual approvals; neither episode
+executed eight development episodes under Felix's individual approvals; neither episode
 execution nor agent review is human sign-off. The project retains its AI-assistance
 disclosure: code and documentation were developed with Claude Code/Codex under team direction.
 
@@ -103,7 +104,11 @@ preserved 363-test RC1 archive/CI evidence above; full RC2 packaging and final-h
 Six approved development episodes have official score 1.0: Contacts both variants, Markor note
 both variants, and Markor note plus SMS both variants, all seed 101. Agent completion claims are
 recorded separately. Their requests/UI counts are 7/6, 7/6, 7/6, 8/7, 13/12 and 13/12 respectively.
-Recordings decode, cleanup completes and independent provenance reviews pass. All full human
+D07 Expense `evidence_state` scored 0.0 after 60 requests and 60 UI actions exhausted its
+budget; the agent did not claim completion. Repeated app switching left the second entry unfinished.
+The failed attempt is retained; no runner, recorder or verifier defect was found. D08 Expense
+baseline passed with 24 requests and 23 UI actions. This known-seed pair cannot isolate a cause.
+All eight recordings decode, cleanup completes and independent provenance reviews pass. All full human
 playback remains pending; Felix deferred it to teammate review after the work. Raw evidence and
 generated pages are local-only, outside the preserved ZIP and the GitHub clone. The
 [validation record](emmanuel-submission-validation.md) gives IDs/hashes, decoder diagnostics and
@@ -117,8 +122,8 @@ They cannot establish a reliable workflow or an independently checked causal ski
 
 ## Remaining gates and limitations
 
-Ten development/regression episodes were prepared: five tasks, seed 101, both variants. Six
-have run; four later episodes still need execution and review under individual approvals.
+Ten development/regression episodes were prepared: five tasks, seed 101, both variants. Eight
+have run; two OsmAnd episodes still need completion and review under individual approvals.
 Each uses only `AgenticTum_Disposable`, declared request/time/spending limits, a recording and
 the official verifier. The first approved setup stopped on onboarding warnings; separately
 approved narrower recovery then installed/onboarded Expense and OsmAnd with verified downloads

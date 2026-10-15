@@ -1,6 +1,6 @@
 # Series 4 preparation and decision gates
 
-**PLANNED, NOT FROZEN OR EXECUTED.** Six of ten development episodes are recorded and
+**PLANNED, NOT FROZEN OR EXECUTED.** Eight of ten development episodes are recorded and
 engineering-reviewed. The approved app-setup recovery passed independent engineering review;
 later development episodes still need execution and review under individual approvals. Full
 human playback is deferred to teammate review after the work, at Felix's request. No Series 4
@@ -33,8 +33,9 @@ preserved; a non-default branch does not guarantee GitHub contribution-calendar 
 
 ## Prerequisites
 
-- Finish the ten development seed-101 episodes, preserving all started attempts. The recorded
-  six episodes have official score 1.0, but their full human playback is pending. Current
+- Finish the ten development seed-101 episodes, preserving all started attempts. Seven recorded
+  episodes have official score 1.0; D07 Expense has score 0.0 at its UI-action budget.
+  Their full human playback is pending. Current
   identities and evidence are in the [validation note](emmanuel-submission-validation.md).
 - Complete trace/recording and independent engineering review of the development episodes
   before the study. Felix has deferred full human playback to his teammate after the work;

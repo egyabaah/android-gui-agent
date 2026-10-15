@@ -23,8 +23,9 @@ budget. No formal episode has started and no final manifest or RC2 ZIP exists. S
 [protocol and gates](docs/series4-protocol.md) and [package-tool instructions](scripts/submission/README.md).
 
 Local preparation through `04969d3` adds audited comparison and package guards: 407 tests with
-zero skips on Python 3.11/3.13, independently reviewed. Six of ten development episodes are
-recorded with official score 1.0; human playback remains pending. These are separate from the
+zero skips on Python 3.11/3.13, independently reviewed. Eight of ten development episodes are
+recorded: seven official scores of 1.0 and one Expense score of 0.0 at its UI-action budget.
+Engineering reviews pass; human playback remains pending. These are separate from the
 published review snapshot and its 363-test CI, and do not establish submission readiness.
 
 Human playback is deferred to teammate review and remains a submission-readiness gate.
