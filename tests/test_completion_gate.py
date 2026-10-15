@@ -247,6 +247,107 @@ class GateProblemTests(unittest.TestCase):
         (problem,) = completion_gate_problems(goal, [item("Name", "Rent", 3, 0)], trace, [])
         self.assertIn("is not in the goal", problem)
 
+    @staticmethod
+    def refused_then_copied_trace():
+        typing = {"action_type": "input_text", "index": 0, "text": "Rent"}
+        return [
+            {"step": 1, "status": "error", "foreground_package": "com.arduia.expense",
+             "observation": {"elements": [{"text": "Name"}]}, "action": typing,
+             "result": {"error": "Stale screen", "error_type": "ValueError"}},
+            {"step": 2, "status": "executed", "foreground_package": "net.gsantner.markor",
+             "observation": {"elements": [{"text": "Rent"}]}},
+            {"step": 3, "status": "executed", "foreground_package": "com.arduia.expense",
+             "observation": {"elements": [{"text": "Name"}]}, "action": typing,
+             "result": {"submitted_to_environment": True}},
+            {"step": 4, "foreground_package": "com.arduia.expense",
+             "observation": {"elements": [{"text": "Rent"}]}},
+        ]  # fmt: skip
+
+    def test_refused_typing_does_not_invalidate_a_later_source_read(self):
+        for explicit in (False, True):
+            trace = self.refused_then_copied_trace()
+            if explicit:
+                trace[0]["result"]["submitted_to_environment"] = False
+            with self.subTest(explicit=explicit):
+                self.assertEqual(
+                    completion_gate_problems(
+                        "Copy from Markor to Pro Expense.", [item("Name", "Rent", 4, 0)], trace, []
+                    ),
+                    [],
+                )
+
+    def test_submitted_uncertain_and_legacy_typing_still_cut_off_source_evidence(self):
+        for status, result in (
+            ("error", {"submitted_to_environment": True}),
+            ("outcome_unknown", {"action_outcome_unknown": True}),
+            ("error", {"submitted_to_environment": None}),
+            ("executed", {}),
+            (None, {}),  # old records do not require a submission or status field
+        ):
+            trace = self.refused_then_copied_trace()
+            trace[0].update(status=status, result=result)
+            with self.subTest(status=status, result=result):
+                problems = completion_gate_problems(
+                    "Copy from Markor to Pro Expense.", [item("Name", "Rent", 4, 0)], trace, []
+                )
+                self.assertTrue(any("is not in the goal" in p for p in problems), problems)
+
+    def test_actual_refusal_read_type_complete_sequence_passes_without_a_typing_alert(self):
+        class ChangingScreens:
+            def __init__(self):
+                self.reads, self.submitted, self.calls = 0, [], 0
+
+            def observe(self):
+                app = "net.gsantner.markor" if self.reads == 1 else "com.arduia.expense"
+                text = "Rent" if self.reads in (1, 3) else "Name"
+                self.reads += 1
+                return Observation(
+                    [{"text": text, "editable": True, "enabled": True, "bounds": [0, 0, 100, 100]}],
+                    foreground_package=app,
+                )
+
+            def execute(self, chosen):
+                self.calls += 1
+                if self.calls == 1:
+                    raise ValueError("Stale screen; action was not submitted.")
+                self.submitted.append(chosen)
+                return {"submitted_to_environment": True}
+
+        replies = [
+            lambda c: {
+                "action_type": "input_text",
+                "index": 0,
+                "text": "Rent",
+                "evidence_state": evidence(c),
+            },
+            lambda c: {
+                "action_type": "open_app",
+                "app_name": "Pro Expense",
+                "evidence_state": evidence(c, previous="unknown"),
+            },
+            lambda c: {
+                "action_type": "input_text",
+                "index": 0,
+                "text": "Rent",
+                "evidence_state": evidence(c, previous="unknown"),
+            },
+            lambda c: {
+                "action_type": "complete",
+                "evidence_state": evidence(c, previous="unknown", checklist=[item("Name", "Rent", 4, 0)]),
+            },
+        ]
+        backend, env = ScriptedBackend(replies), ChangingScreens()
+        with tempfile.TemporaryDirectory(dir=TEST_TMP) as tmp:
+            agent = GuiAgent(
+                env, ModelPolicy(backend, images=False, variant="evidence_state"), tmp, completion_gate=True
+            )
+            for _ in range(4):
+                result = agent.step("Copy from Markor to Pro Expense.")
+        self.assertEqual([r["status"] for r in agent.trace], ["error", "executed", "executed", "finished"])
+        self.assertEqual([a["action_type"] for a in env.submitted], ["open_app", "input_text"])
+        self.assertEqual(backend.contexts[-1]["harness_status"]["alerts"], [])
+        self.assertEqual(result.data["completion_gate"], "passed")
+
     def test_refuses_unknown_steps_and_elements(self):
         checklist = [item("A", None, 9, 0), item("B", None, 2, 5)]
         problems = self.check(checklist)

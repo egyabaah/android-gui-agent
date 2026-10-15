@@ -469,10 +469,29 @@ def completion_gate_problems(goal, checklist, trace, open_issues):
     return problems
 
 
+def _typing_may_have_run(record):
+    """Use the trace's result, not just the proposed action, to establish a typing cutoff.
+
+    GuiAgent records a pre-submission refusal as error, a possible submission as outcome_unknown,
+    and the adapter confirms submission in result.submitted_to_environment. Legacy executed records
+    (including those without status/result) still count. An explicit uncertain result counts too;
+    this is provenance accounting, never permission to replay an action.
+    """
+    if (record.get("action") or {}).get("action_type") != "input_text":
+        return False
+    result = record.get("result") or {}
+    if record.get("status") == "outcome_unknown" or result.get("action_outcome_unknown"):
+        return True
+    if "submitted_to_environment" in result:
+        return result["submitted_to_environment"] is not False
+    return record.get("status") not in {"error", "stopped"}
+
+
 def _read_elsewhere(trace, value, cited_step):
     """Whether `value` was read in another app than the cited step's, before the agent typed anything.
 
-    Only screens up to the first input_text count (a step's observation is taken before its action runs),
+    Only screens up to the first submitted or possibly submitted input_text count (a step's observation
+    is taken before its action runs); confirmed pre-submission refusals are excluded,
     so a value the agent produced (a file name typed in two parts, saved as "b98q_clever_catmd") cannot
     vouch for itself; with no typing at all nothing counts. The value must also not be shown in the cited
     step's app before typing: ExpenseAddMultipleFromMarkor loads its 100 noise rows into Pro Expense as well
@@ -485,7 +504,7 @@ def _read_elsewhere(trace, value, cited_step):
     the form app shows only after typing started (scrolled into view later), or that was on a screen
     whose app lookup failed, can still vouch for itself; the gate cannot check which rows were selected.
     """
-    typed = [r.get("step") for r in trace if (r.get("action") or {}).get("action_type") == "input_text"]
+    typed = [r.get("step") for r in trace if _typing_may_have_run(r)]
     cited_app = next((r.get("foreground_package") for r in trace if r.get("step") == cited_step), None)
     if not typed or cited_app is None:
         return False
@@ -524,13 +543,13 @@ def unsourced_typing_alerts(goal, trace):
         return []
     last, action = trace[-1], trace[-1].get("action") or {}
     text = str(action.get("text") or "").strip()
-    if action.get("action_type") != "input_text" or last.get("status") != "executed" or not text:
+    if not _typing_may_have_run(last) or last.get("status") != "executed" or not text:
         return []
     folded = text.casefold()
     first = min(
         r["step"]
         for r in trace
-        if (r.get("action") or {}).get("action_type") == "input_text"
+        if _typing_may_have_run(r)
         and str((r.get("action") or {}).get("text") or "").strip().casefold() == folded
     )
     sources = [goal]

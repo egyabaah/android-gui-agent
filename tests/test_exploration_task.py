@@ -489,6 +489,25 @@ class GiveUpAndTypingTests(unittest.TestCase):
         failed["status"] = "error"
         self.assertEqual(unsourced_typing_alerts("Save a track.", [failed]), [])
 
+    def test_refused_typing_does_not_cut_off_a_later_value_read(self):
+        from gui_agent.agent import unsourced_typing_alerts
+
+        for status, result, expected_alerts in (
+            ("error", {}, 0),
+            ("executed", {"submitted_to_environment": False}, 0),
+            ("error", {"submitted_to_environment": True}, 1),
+            ("error", {"submitted_to_environment": None}, 1),
+            ("outcome_unknown", {"action_outcome_unknown": True}, 1),
+            ("executed", {}, 1),
+            (None, {}, 1),
+        ):
+            refused = self.typed(1, "Rent")
+            refused.update(status=status, result=result)
+            read = {"step": 2, "observation": {"elements": [{"text": "Rent"}]}}
+            with self.subTest(status=status, result=result):
+                alerts = unsourced_typing_alerts("Copy the records.", [refused, read, self.typed(3, "Rent")])
+                self.assertEqual(len(alerts), expected_alerts)
+
     def test_a_typed_value_cannot_vouch_for_itself_later(self):
         from gui_agent.agent import unsourced_typing_alerts
 
