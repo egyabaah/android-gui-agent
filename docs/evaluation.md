@@ -1,5 +1,18 @@
 # Evaluation
 
+The frozen protocol and course checklist below describe the historical three-task study
+(66 counted episodes across Series 1–3). The post-presentation candidate `v1.5.0-rc.1`
+changes shared prompts, interaction checks and provenance rules and adds two opt-in tasks.
+Its offline checks are in [candidate validation](emmanuel-submission-validation.md); no new
+recorded live validation or exact-candidate CI is available yet. Historical checklist items
+marked done do not close those candidate gates. All historical data/manifests stay unchanged.
+
+The planned development smoke matrix is five tasks × seed 101 × both variants = ten episodes,
+subject to approval before each run. It is debugging evidence, never an unseen success-rate
+study. A separately authorized formal comparison would need the original 24 Series-3 episodes
+(including confirmation) plus 12 new-task episodes: 36 total. A 30-row five-task plan omits
+the six original confirmation episodes. No new experimental series has started.
+
 **Research question.** With the same model and the same observed inputs, does evidence-linked
 postcondition checking (`evidence_state`) raise verified task completion over `baseline`?
 

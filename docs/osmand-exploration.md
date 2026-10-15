@@ -1,8 +1,16 @@
 # Exploration: OsmAndTrack (13–14 October 2026)
 
-Exploration only. Runs 1–5 are one development seed per variant, runs 6–7 three seeds, so nothing
-here is a result: no frozen manifest, no series, and not comparable with the published series 1–3. It
-records what the agent and the harness did on a much harder task than the three course tasks.
+**Author-reported exploration; supporting raw evidence unavailable here.** Emmanuel Gyabaah
+wrote this account in PR #66 from his development work on 13–14 October. The cited
+`runs/osmand-*` collections, recordings and verifier logs were absent from the inspected
+checkout. Every numerical score, step count, cost, time and episode narrative below is his
+reported observation, not independently verified evidence for the delivered candidate.
+They are excluded from the verified 66-episode tables and the candidate's live-validation gates.
+
+Runs 1–5 use one development seed per variant, runs 6–7 three seeds. These are exploratory
+observations, with no frozen study manifest, different code/budgets across runs and no direct
+comparison with published Series 1–3. Preserve failed and aborted attempts when the supporting
+logs become available; do not infer reliability or a causal effect from these small comparisons.
 
 Code versions are named by the source hash each run recorded (`code_sha256`, first 8 digits) and by
 commit title, since commit hashes change when the branch is regrouped into pull requests.
@@ -94,7 +102,9 @@ One pass on one seed is exploration, not a success rate.
 
 An app skill is a folder `src/gui_agent/skills/<name>/SKILL.md` (front matter `name`, `description`,
 `app`, then notes). The notes reach the system prompt when the goal names that app. Only OsmAnd has one,
-so the three course tasks' prompts are unchanged (tested). The notes describe app behaviour only,
+so adding this skill alone leaves the three course goals' prompts unchanged (tested). The full
+extension also changes shared instructions for those goals; see [architecture](architecture.md).
+The notes describe app behaviour only,
 distilled from Baseline's run-4 pass:
 - search only lists places near the map, so increase the search radius, possibly past 50 mi;
 - results mix places labelled Village or Town with streets and stops (reworded after run 6, see
@@ -115,8 +125,9 @@ Both variants followed the notes and passed:
 Each took about half the steps of Baseline's run-4 pass and stayed within the course budget of 60 UI
 actions. Evidence State's checklist passed the completion check on its first claim.
 
-This shows that explaining how the app works was enough for this seed. It does not show that the agent
-learns the app by itself, and with the skill the two variants do equally well.
+The reported run is consistent with app instructions helping on this seed. Without its raw
+evidence it cannot be independently checked, and one development seed cannot establish
+reliability, a general skill effect or that the agent learns the app by itself.
 
 ## Runs 6 and 7: three seeds, with and without the skill
 
@@ -152,9 +163,11 @@ budget of 120, and all passes with the skill (29–39 steps, 26–38 UI actions;
 below) took fewer than its 60 `optimal_steps`. That count is not a lower bound for this agent: our
 `input_text` taps the field, types and presses Enter in one action.
 
-- **The skill helps.** In run 7, Baseline went from 1/3 to 3/3 and Evidence State from 0/3 to 1/3, at
+- **Reported improvement on three known development seeds.** In run 7, Baseline went from 1/3 to 3/3 and Evidence State from 0/3 to 1/3, at
   under half the cost and time (counting scored episodes; Evidence State's aborted attempt with the skill
   adds $0.10 and 10 minutes).
+  This is an author-reported small comparison with unavailable logs, not an independently
+  established causal improvement or an unseen evaluation.
 - **Three seeds are noisy.** Between runs 6 and 7, Evidence State with the skill fell from 2/3 to 1/3 and
   Baseline without it from 2/3 to 1/3. The code also changed between them (the accent fix below, and
   without the skill run 6 used older code), so these are not pure noise either; one episode either way
