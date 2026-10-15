@@ -4,14 +4,30 @@
 All 17 original commits in PRs [#62–#66](https://github.com/felixapel/agentic-ai-group-project/pull/66)
 are preserved, followed by separately credited reviewer fixes. The reviewed code/package commit
 `45ceb672` passed [Gitea CI run 6452](http://192.168.0.122:3010/felix/agentic-ai-group-project/actions/runs/6452):
-363 tests without skips on both Linux 3.11 and 3.13. One of ten planned development episodes
-is recorded; live validation remains incomplete. Later documentation commits retain the same
+363 tests without skips on both Linux 3.11 and 3.13. Development validation is in progress;
+see the current [evidence and limits](docs/emmanuel-submission-validation.md). Later commits retain the same
 runtime hash; that CI run validates its named commit, not a later branch HEAD. Start with
 [the guide](docs/emmanuel-testing.md) and [verification/limits](docs/emmanuel-submission-validation.md).
 Historical results below measure their original tags, not this candidate. [SUBMISSION.md](SUBMISSION.md)
 indexes the verified local `v1.5.0-rc.1` ZIP, pinned to `45ceb672`; new CI/live evidence is separate.
 The evaluated `v1.4.7` upload and talk remain unchanged. The CI badge below tracks the repository
 workflow; use the commit-specific evidence above when reviewing this branch.
+
+**Separate extension and Series 4 preparation.** The approved route keeps `main` unchanged:
+finish development checks, merge Emmanuel's actual five PRs into the new
+`test/emmanuel-submission` branch, then merge a separate PR for Felix's follow-up work.
+The local `fix/emmanuel-extension-review` worktree adds an offline provenance comparison and
+reusable package checks. These have no new CI result yet. The selected Series 4 design has
+36 candidate episodes: 24 historical matched cases and 12 new-task cases, with a longer OsmAnd
+budget. No formal episode has started and no final manifest or RC2 ZIP exists. See the
+[protocol and gates](docs/series4-protocol.md) and [package-tool instructions](scripts/submission/README.md).
+
+Local preparation through `04969d3` adds audited comparison and package guards: 407 tests with
+zero skips on Python 3.11/3.13, independently reviewed. Six of ten development episodes are
+recorded with official score 1.0; human playback remains pending. These are separate from the
+published review snapshot and its 363-test CI, and do not establish submission readiness.
+
+Human playback is deferred to teammate review and remains a submission-readiness gate.
 
 [![CI](https://github.com/felixapel/agentic-ai-group-project/actions/workflows/ci.yml/badge.svg)](https://github.com/felixapel/agentic-ai-group-project/actions/workflows/ci.yml)
 
@@ -138,7 +154,8 @@ Details: [results](docs/results.md), [failure analysis](docs/failure-analysis.md
 
 | You want | Go to |
 | --- | --- |
-| Review Emmanuel's extension and the separate fixes | [Teammate guide](docs/emmanuel-testing.md) · [verification, one live outcome and remaining gates](docs/emmanuel-submission-validation.md) |
+| Review Emmanuel's extension and the separate fixes | [Teammate guide](docs/emmanuel-testing.md) · [verification and remaining gates](docs/emmanuel-submission-validation.md) |
+| Planned separate extension branch and 36-episode comparison | [Series 4 protocol](docs/series4-protocol.md) · [offline package tools](scripts/submission/README.md) |
 | The results and what they mean | [docs/results.md](docs/results.md) |
 | Every episode: goal, video, every screen, every step | v1.0.0: [results/episodes](results/episodes/README.md) · series 2: [results/series2/episodes](results/series2/episodes/README.md) · series 3: [results/series3/episodes](results/series3/episodes/README.md) |
 | Videos and full-size screenshots | the [v1.0.0](https://github.com/felixapel/agentic-ai-group-project/releases/tag/v1.0.0), [v1.1.0](https://github.com/felixapel/agentic-ai-group-project/releases/tag/v1.1.0) (series 2) and [v1.4.1](https://github.com/felixapel/agentic-ai-group-project/releases/tag/v1.4.1) (series 3) releases, `SHA256SUMS` included |

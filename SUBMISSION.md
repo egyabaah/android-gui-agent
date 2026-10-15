@@ -6,16 +6,27 @@ TUM Agentic AI block course, group project, presented on 9 October 2026.
 includes Emmanuel Gyabaah's 17 original commits from PRs #62–#66 and three separately
 credited reviewer fixes. The exact packaged commit `45ceb672` passes local engineering/package
 checks and [Gitea CI 6452](http://192.168.0.122:3010/felix/agentic-ai-group-project/actions/runs/6452).
-One of ten planned development smokes is recorded; live validation remains incomplete. The
+Development smokes are in progress; live validation remains incomplete. The
 [GitHub review branch](https://github.com/felixapel/agentic-ai-group-project/tree/test/emmanuel-improvements)
 includes later documentation, for which no newer exact-commit CI is claimed. The ZIP has not
 been uploaded. The evaluated `v1.4.7` submission and the talk as given are preserved.
 
-## Review branch and preserved ZIP
+## Next candidate and preserved ZIP
+
+The approved [Series 4 protocol](docs/series4-protocol.md) uses a separate
+`test/emmanuel-submission` branch. Emmanuel's actual PRs merge there, followed by a separate
+follow-up PR, then a frozen 36-episode study. Main stays unchanged. The new RC2 tag/ZIP and
+private evidence release do not exist yet; they require development checks, individual live
+approvals, exact-head CI, evidence verification and a fresh package build. Full human playback
+is deferred to teammate review and remains an open readiness gate. The
+[reusable package tools](scripts/submission/README.md) are preparation, not proof of a new ZIP.
+
+The remainder of this index describes the preserved RC1 snapshot. Do not interpret its archive
+verification or historical results as current-candidate submission readiness.
 
 For teammate setup and offline commands, start with the [review guide](docs/emmanuel-testing.md).
-The [validation note](docs/emmanuel-submission-validation.md) records current CI, the single
-live outcome, evidence availability and open gates. These Markdown updates are newer than the
+The [validation note](docs/emmanuel-submission-validation.md) records current CI, development
+outcomes, evidence availability and open gates. These Markdown updates are newer than the
 preserved ZIP; its PDFs/source/bundle still describe their pre-live/pre-CI snapshot.
 
 | Artifact | Identity and availability |

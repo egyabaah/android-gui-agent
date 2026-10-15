@@ -3,8 +3,9 @@
 **UNVALIDATED CANDIDATE — live validation remains incomplete.** This supplement describes
 work after the 9 October talk. Local engineering/package verification and Gitea CI pass for
 `45ceb672204eb35e476abb8b4f36302fe9b51c7b`, the existing local `v1.5.0-rc.1` snapshot.
-One of ten planned development smokes is recorded. This GitHub branch carries newer
-documentation; the cited CI does not validate a later branch HEAD. No new success-rate or
+Six of ten planned development smokes are recorded and engineering-reviewed; human playback
+remains pending. Local follow-up preparation is separate from the published review snapshot;
+the cited CI does not validate a later branch HEAD. No new success-rate or
 grading claim is made.
 
 ## Relationship to the presented study
@@ -39,7 +40,7 @@ His earlier transcript memory, progress tracking and caching were already part o
 evaluated project. The subsequent three corrections, regressions, CI test dependencies,
 documentation and candidate packaging were Codex-assisted work under Felix Apel's local
 Git identity. They have separate commits and independent read-only agent reviews. Codex also
-executed the one Contacts development smoke under Felix's specific approval; neither that
+executed six development episodes under Felix's individual approvals; neither episode
 execution nor agent review is human sign-off. The project retains its AI-assistance
 disclosure: code and documentation were developed with Claude Code/Codex under team direction.
 
@@ -93,14 +94,21 @@ review branch contains later documentation with the same runtime hash.
   including 363 extracted-source tests with zero skips and 76 canonical historical recordings.
   The unchanged ZIP hash and size are recorded in [SUBMISSION.md](../SUBMISSION.md).
 
-The first approved smoke, Contacts baseline/seed 101, receives an official score 1.0 and the
-agent claims completion after seven steps/requests and six UI submissions. Recording collection
-and teardown agree; no retry or uncertain submission occurred. The 50.597 s raw recording decodes
-with 17 nonmonotonic-DTS diagnostics. Screenshot/trace and independent agent review agree;
-full playback/human review remain pending. Raw evidence and generated pages remain local-only,
-outside the preserved ZIP and the GitHub clone. See [candidate validation](emmanuel-submission-validation.md)
-for collection/attempt IDs, recording hash, configuration and availability. This one case does
-not validate all tasks or estimate a reliable success rate.
+Local Series 4 preparation adds the independently reviewed raw-evidence comparison (`653157d`)
+and packaging guards (`04969d3`) without runtime changes. Both full host suites now pass
+407 tests, zero skips; the restricted Docker image passes 407 with four documented image-library
+skips. Historical report bytes remain unchanged. These tooling checks are separate from the
+preserved 363-test RC1 archive/CI evidence above; full RC2 packaging and final-head CI have not run.
+
+Six approved development episodes have official score 1.0: Contacts both variants, Markor note
+both variants, and Markor note plus SMS both variants, all seed 101. Agent completion claims are
+recorded separately. Their requests/UI counts are 7/6, 7/6, 7/6, 8/7, 13/12 and 13/12 respectively.
+Recordings decode, cleanup completes and independent provenance reviews pass. All full human
+playback remains pending; Felix deferred it to teammate review after the work. Raw evidence and
+generated pages are local-only, outside the preserved ZIP and the GitHub clone. The
+[validation record](emmanuel-submission-validation.md) gives IDs/hashes, decoder diagnostics and
+availability. These development cases do not estimate reliable success rates or count as formal
+Series 4 evidence.
 
 The OsmAnd account reports development outcomes on a few known seeds. Its cited raw run
 collections and recordings are unavailable here. All numerical observations are therefore
@@ -109,14 +117,22 @@ They cannot establish a reliable workflow or an independently checked causal ski
 
 ## Remaining gates and limitations
 
-Ten development/regression episodes were prepared: five tasks, seed 101, both variants. One
-has run, nine remain unexecuted and individually unapproved. Each needs specific approval,
-the named `AgenticTum_Disposable` AVD, declared request/time/spending limits, a recording and
-the official verifier. Expense/OsmAnd installed-app/map readiness remains unverified; no
-exploration-app setup was performed for this validation.
-Every started attempt must be retained, including failures/aborts. These smokes will not become
-a formal study retrospectively. A separate full comparison would require 36 episodes, including
-the original six confirmation episodes, and separate authorization.
+Ten development/regression episodes were prepared: five tasks, seed 101, both variants. Six
+have run; four later episodes remain individually unapproved and app setup is pending. Each
+needs specific approval, only `AgenticTum_Disposable`, declared request/time/spending limits,
+a recording and the official verifier. Root read-only inventory confirms Expense/OsmAnd and
+the map are absent. The first approved setup was stopped on onboarding warnings before
+new-app downloads; narrower recovery and readiness verification are pending. See the
+[validation note](emmanuel-submission-validation.md#stopped-app-setup--recovery-pending).
+Every started attempt remains evidence, including failures/aborts. Development smokes never
+become a formal study retrospectively.
+
+The approved [Series 4 protocol](series4-protocol.md) plans 36 candidate-only episodes against
+the historical 24 Series 3 cases, plus 12 new-task cases. Main stays unchanged. Emmanuel's actual
+PRs #62–#66 merge into `test/emmanuel-submission`, followed by a separate follow-up PR; runtime
+and three manifests freeze before any formal attempt. These remote actions, exact-head CI,
+individual live approvals, evidence publication, download/access checks and final tag/package
+remain gates. The [package tools](../scripts/submission/README.md) refuse premature builds.
 
 The completion gate checks shown values, not saved state, and may omit requirements or
 misclassify some expense provenance. The coordinate recheck cannot eliminate the final race
@@ -127,9 +143,9 @@ Package verification passed for the preserved `45ceb672` snapshot and remains se
 live readiness or CI for a later proposed commit. The 100 MiB local cap remains; Moodle's actual
 limit is unconfirmed. The ZIP is 101,603,213 bytes, above decimal 100 MB, and cannot fit the new
 raw recording within the remaining local-cap space. Historical evidence must remain preserved.
-The evaluated `v1.4.7` ZIP remains untouched as the fallback. Upload, release and integration
-are separate maintainer decisions. Original PR order and the squash-only repository setting
-must be reconciled while preserving Emmanuel's commits and credit.
+The evaluated `v1.4.7` ZIP remains untouched as the fallback. Moodle upload and group messaging
+remain unauthorized; prepare the comparison for a group decision after the work. Original PR
+order and the squash-only repository setting must be reconciled while preserving Emmanuel's commits and credit.
 
 See [candidate validation](emmanuel-submission-validation.md) for the evidence summary and
 [SUBMISSION.md](../SUBMISSION.md) for the package index. Inside the ZIP those documents live

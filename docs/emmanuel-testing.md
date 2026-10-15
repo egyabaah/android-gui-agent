@@ -6,9 +6,29 @@ Updated on 15 October 2026. [GitHub branch: `test/emmanuel-improvements`](https:
 `45ceb672204eb35e476abb8b4f36302fe9b51c7b`; this branch also contains later documentation.
 It includes Emmanuel Gyabaah's complete original PR stack plus separately attributed
 corrections, tests and documentation.
-Offline/package verification and Gitea CI pass for `45ceb672`; one of ten planned development
-episodes is recorded. No newer exact-commit CI is claimed for later documentation HEADs. No new
-formal experimental series has started. Existing `main`, `v1.4.7` and the original talk remain preserved.
+Offline/package verification and Gitea CI pass for `45ceb672`; development validation is in
+progress, recorded in the [validation note](emmanuel-submission-validation.md). No newer
+exact-commit CI is claimed. No new formal experimental series has started. Existing `main`,
+`v1.4.7` and the original talk remain preserved.
+
+## Approved next branch and comparison
+
+After development engineering checks, create `test/emmanuel-submission` from preserved main
+and merge Emmanuel's actual PRs #62–#66 there, in order, retaining their 17 author objects.
+Merge the separately attributed `fix/emmanuel-extension-review` PR into that branch before
+freezing runtime/manifests. A later `docs/emmanuel-series4-evidence` PR contains generated
+outcomes and documentation. Neither PR targets main. These new branches/PRs are preparation;
+the existing GitHub review link above remains the available snapshot until publication.
+
+The [Series 4 protocol](series4-protocol.md) records 36 candidate-only episodes, compared with
+the 24 historical Series 3 cases, plus 12 new-task cases. All five development workflows must
+first receive engineering review. Felix has deferred full human playback to teammate review
+after the work; it remains open before a submission-readiness claim. Every paid episode still
+needs separate approval under [AGENTS.md](../AGENTS.md).
+
+The local preparation includes an offline raw-evidence comparison and sanitized
+[package tools](../scripts/submission/README.md). They do not create results or replace the
+preserved RC1 package. There is no RC2 package or exact-head CI result yet.
 
 ## Provenance and credit
 
@@ -47,7 +67,7 @@ adds app-specific instructions and support for longer workflows.
 | Context and caching | Episode transcript, progress notes and prompt caching already exist | Retains them and adds an app-skill mechanism; memory and caching are not new in this stack |
 | Interaction | Earlier screen checks and progress detection | Different coordinate checks, visual progress detection, extra settling reads and indexed scrolling |
 | Feedback | Existing evidence-state completion gate | Additional value-provenance checks and typing alerts; the worker returns the first infeasible claim for reconsideration in both variants |
-| Measured outcomes | 66 recorded episodes across Series 1–3 | One separately labelled Contacts baseline development smoke, official score 1.0; nine planned episodes pending. OsmAnd's author-reported exploration still lacks supporting logs |
+| Measured outcomes | 66 recorded episodes across Series 1–3 | Development smokes are separately labelled in the validation note; no formal candidate outcomes. OsmAnd's author-reported exploration still lacks supporting logs |
 
 The default task selection is still the original three tasks. However, shared prompts, screen
 handling and some agent rules change for those tasks too. There is no flag that turns the entire
@@ -76,7 +96,8 @@ uv run --no-sync ruff format --check .
 Installation can require network access. Keep `--no-sync` so a later uv invocation does not
 remove the image pins. The [README](../README.md#a-run-the-tests-any-os) provides venv/pip commands
 for Linux, macOS and Windows. Tests use fake providers and devices, without paid models or an
-emulator. A successful host check runs 363 tests with zero skips. Docker intentionally skips four
+emulator. The published `e5ab156` snapshot runs 363 tests with zero skips; local follow-up
+preparation through `04969d3` runs 407. Docker intentionally skips four
 image-library tests and cannot replace this check.
 
 The exact packaged source is available from its local bundle, which clones onto `45ceb672`.
@@ -112,17 +133,21 @@ The three reproduced defects have been fixed with failing-before/passing-after r
 independently reviewed and committed separately: normalized credential handling (`8ab5461`),
 confirmed-unsubmitted typing provenance (`6ad9204`) and small moved targets (`b8b89c1`).
 The [validation note](emmanuel-submission-validation.md) records commands, checks, actual skips
-and limits. Both Linux Python 3.11.15 and 3.13.13 ran **363 tests with zero skips**, with
-Anthropic 1.12.0, NumPy 2.4.6 and Pillow 12.3.0. Ruff passes. Wheel/sdist, installed skill/hash,
+and limits. At the preserved RC1 snapshot, Linux Python 3.11.15 and 3.13.13 ran **363 tests
+with zero skips**, with Anthropic 1.12.0, NumPy 2.4.6 and Pillow 12.3.0. Ruff passes. Wheel/sdist, installed skill/hash,
 offline Docker, 18/12/30-row plans, registry/parameter construction and six historical report
 regenerations pass. Docker alone intentionally skips four image-dependent tests.
 
 [Gitea CI 6452](http://192.168.0.122:3010/felix/agentic-ai-group-project/actions/runs/6452)
 also passes 363 tests with zero skips on Linux 3.11/3.13 for the packaged commit above, using
-SDK 1.14.0. That link needs homelab network access. The first authorized Contacts baseline/101
-smoke scores 1.0 with seven steps/requests; recording and teardown are confirmed. Decode has 17
-timestamp diagnostics, and full playback review remains pending. The live SDK remains 1.11.0.
-This single development case does not establish success rates for either variant or the new tasks.
+SDK 1.14.0. That link needs homelab network access. Recorded development
+checks now cover six development episodes, all official score 1.0: Contacts both variants,
+Markor note both variants and composite both variants. Request/UI counts, recording hashes and
+DTS diagnostics are in the [validation note](emmanuel-submission-validation.md). Full human
+playback remains pending. Local follow-up tooling adds 44 tests (407 total, zero skips on both
+host interpreters), independent review and a restricted Docker check; no newer exact-head CI
+is claimed. These development cases do not establish reliable success rates for either variant
+or validate the two new tasks.
 
 Original preview logs and probes remain under `runs/emmanuel-preview-checks/`; implementation
 and combined-check evidence is under `.superpowers/sdd/emmanuel-submission/` (Git ignored).
@@ -131,18 +156,20 @@ packaged snapshot predates the subsequent CI/live evidence; later documentation 
 
 Before integration or submission:
 
-1. Complete the nine remaining development cases only after reviewing each exact one-episode
+1. Complete the remaining development cases only after reviewing each exact one-episode
    command, task/variant, seed/parameters, model, budgets,
    output directory and disposable AVD before each authorized live run, per [AGENTS.md](../AGENTS.md).
    App/map setup is separate authorized work. Keep every started attempt and official score.
-2. Complete full recording playback review and keep human review distinct from agent checks.
+2. Complete full recording playback by final submission review, as Felix requested; keep human
+   review distinct from the engineering review required before the formal study.
    CI 6452 validates `45ceb672`; a later proposed branch HEAD needs its own exact-commit CI before
    it is called CI-green. No further Gitea push/dispatch is authorized by a GitHub docs update.
 3. Obtain Emmanuel's supporting OsmAnd logs before using its numerical observations as verified
    evidence. They are presently author-reported, outside the 66 historical counted episodes.
-4. Resolve PR integration while preserving the 17 original commits: PRs #62–#66 request merge
-   commits in order, whereas GitHub was configured squash-only. Do not bulk-squash Emmanuel's
-   work as Felix's, or integrate an intermediate state without the three reviewed fixes.
+4. Follow the approved separate-branch route above. PRs #62–#66 require ordered merge commits;
+   reconcile the squash-only repository setting with a specifically authorized temporary change
+   and restoration. Preserve every original commit and integrate the three reviewed fixes before
+   the frozen study. Main remains the historical submission.
 5. Select a delivery artifact after confirming the actual Moodle byte limit. The existing ZIP
    passes its local package verifier at 101,603,213 bytes, below 100 MiB but above decimal 100 MB.
    New raw smoke media is separate and does not fit its remaining local-cap space.
@@ -152,5 +179,6 @@ Before integration or submission:
    `v1.4.7` package remains the evaluated fallback. No upload or replacement is authorized.
 
 The candidate refuses published manifests with a source mismatch. Historical reproduction must
-check out the original tags from the Git bundle. A new formal study requires a separate request
-and frozen inputs; the ten planned development smokes cannot be counted retrospectively as it.
+check out the original tags from the Git bundle. Series 4 has a selected protocol but still needs
+final frozen inputs and individual live approvals; development smokes cannot be counted
+retrospectively as formal episodes.

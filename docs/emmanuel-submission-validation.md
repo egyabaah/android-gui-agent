@@ -1,10 +1,19 @@
 # Post-presentation candidate validation — 15 October 2026
 
-**UNVALIDATED CANDIDATE — live validation is incomplete.** The reviewed code/package commit
-`45ceb672204eb35e476abb8b4f36302fe9b51c7b` passes local engineering/package checks and Gitea CI.
-One of ten planned development episodes is recorded. The
+**UNVALIDATED CANDIDATE — development and submission gates remain open.** Six of ten
+seed-101 development episodes are recorded and independently reviewed for provenance; all
+have official score 1.0. Full human playback is deferred to teammate review and remains pending.
+No formal Series 4 episode has started and no RC2 ZIP or final freeze exists.
+
+Local preparation uses `fix/emmanuel-extension-review`: comparison commit `653157d`, package
+checks commit `04969d3`. Both preserve the runtime below. The existing
 [GitHub review branch](https://github.com/felixapel/agentic-ai-group-project/tree/test/emmanuel-improvements)
-also carries later documentation; no exact-commit CI result is claimed for a later branch HEAD.
+is the earlier `e5ab156` snapshot; local preparation is not yet published there. The approved
+[next route](series4-protocol.md) merges Emmanuel's actual PRs into a separate extension,
+then our separate follow-up PR, leaving main unchanged.
+
+The preserved RC1 package commit `45ceb672204eb35e476abb8b4f36302fe9b51c7b` passes its
+local engineering/package checks and Gitea CI. That result does not validate a later HEAD.
 
 Runtime code commit: `b8b89c10091c19216b6dbf10a710088df1ca63c7`.
 Source SHA-256 (all package Python paths/bytes and app-skill files):
@@ -40,7 +49,7 @@ Each fix was independently reviewed before its separate commit. The earlier diag
 are preserved; their exit status alone was never treated as a passing regression. No assertions
 were weakened and no architecture redesign or unrelated issue work was included.
 
-## Completed local checks
+## Completed RC1 local checks — preserved snapshot
 
 | Check | Actual evidence |
 | --- | --- |
@@ -65,6 +74,32 @@ the two verbose suite logs. These ignored logs are not included in a GitHub clon
 summaries have no corresponding raw collections here, so fresh regeneration of those reports
 is unavailable; their committed bytes remain preserved.
 
+## Completed local Series 4 tooling checks
+
+These checks apply to preparation through `04969d3`, with no changes under `src/gui_agent`.
+
+| Check | Completed evidence |
+| --- | --- |
+| Linux Python 3.11.15 | 407 tests, zero skips, 13.186 s |
+| Linux Python 3.13.13 | 407 tests, zero skips, 13.169 s |
+| Restricted Docker | Image builds; 407 tests, four documented image-library skips, 11.742 s; network disabled, read-only root, no capabilities or mounted credentials |
+| Static checks | Ruff 0.16.10 lint/format, shell syntax and diff whitespace pass |
+| Comparison integrity | 19 regression tests; real preserved Series 3 audit: 24 counted rows, 24 PASS, no later attempts |
+| Package guards | 25 negative-control/contract tests; seven independent review findings corrected after failing controls; original raw links, asset-byte binding, complete reports, missing pages, source mismatch and tag target checked |
+| Read-only regeneration | Reviewer rebuilt both preserved Series 3 reports without changing published bytes; missing annotations fail before generation; existing annotations are copied into temporary storage |
+| Pending plans | Standard final 24, composite confirmation 6, OsmAnd final 6; zero model/emulator calls, no frozen formal manifests |
+
+The first 3.11 preparation invocation used a wheel-only environment and skipped seven tests;
+that evidence is retained, followed by the complete rerun above. The four Docker skips are
+image-dependent tests exercised by both host suites. No unexpected test failure was repaired by
+weakening assertions. Offline checks do not supply formal outcomes, package verification,
+human playback, authenticated evidence downloads or exact-head CI.
+
+The tracked [package tools](../scripts/submission/README.md) require a new final tag, runtime
+freeze, all 36 raw attempts/reports, checked private-release downloads, historical inventory
+and explicit candidate pins before creating output. Their positive full RC2 build and verifier
+have **not** run; current gates correctly prevent a premature package.
+
 ## Completed CI — exact reviewed commit
 
 [Gitea run 6452, number 15](http://192.168.0.122:3010/felix/agentic-ai-group-project/actions/runs/6452)
@@ -84,35 +119,72 @@ uses 1.11.0 and was not upgraded. Root retrieved all four job logs; the parsed r
 `.superpowers/sdd/emmanuel-submission/G-ci-evidence.json`. GitHub branch publication did not
 dispatch another workflow. This result does not establish CI for subsequent documentation commits.
 
-## Recorded development smoke — one of ten
+## Recorded development checks — six of ten
 
-Codex executed this one episode under Felix's specific approval, including a manual $1 ceiling
-that was explicitly accepted as not being a hard dollar cap. No later episode was authorized.
+Each episode had its own approval accepting a manual $1 ceiling, not a hard dollar cap.
+All used clean `e5ab156a11bff8e67bc9881ed98b3f6ce2fb4a28`, the runtime hash above,
+Anthropic `claude-haiku-5-5` / high effort, live Python 3.11.15 / SDK 1.11.0 and only
+`AgenticTum_Disposable` (`emulator-5554`) with `--emulator-only --allow-task-data-reset`.
+Limits: 80 steps / 80 requests / 60 UI actions, 8192 output tokens/request, 900 s policy /
+1500 s attempt. The existing disposable AVD was reused; no lock was removed.
 
-| Field | Recorded evidence |
-| --- | --- |
-| Case | `ContactsAddContact`, `baseline`, development seed 101 |
-| Source and model | Runtime hash above; Anthropic `claude-haiku-5-5`, effort `high` |
-| Declared limits | 80 steps, 80 model requests, 60 UI actions; 8192 output tokens/request; 900 s policy deadline, 1500 s attempt deadline |
-| Device | Only `AgenticTum_Disposable`, with `--emulator-only --allow-task-data-reset` |
-| Official score | 1.0/success from AndroidWorld; benchmark evaluation recorded |
-| Agent claim | Complete, stop reason `agent_done`; distinct from the official score |
-| Execution | Seven steps, seven model requests, six UI submissions; no retry, unknown submission or quarantine |
-| Recording and teardown | Recording start/stop acknowledged and collected; cleanup closed and lock released |
-| Review | Independent read-only agent review agrees with trace/screens/score/configuration; full playback and human review pending |
+| Episode | Task / variant (seed 101) | Official score | Agent completion claim | Steps / requests / UI | Engineering review | Human playback |
+| --- | --- | ---: | --- | --- | --- | --- |
+| D01 | Contacts / baseline | 1.0 | true | 7 / 7 / 6 | Pass | Pending |
+| D02 | Contacts / evidence_state | 1.0 | true | 7 / 7 / 6 | Pass | Pending |
+| D03 | Markor note / evidence_state | 1.0 | true | 7 / 7 / 6 | Pass | Pending |
+| D04 | Markor note / baseline | 1.0 | true | 8 / 8 / 7 | Pass | Pending |
+| D05 | Markor note + SMS / baseline | 1.0 | true | 13 / 13 / 12 | Pass | Pending |
+| D06 | Markor note + SMS / evidence_state | 1.0 | true | 13 / 13 / 12 | Pass | Pending |
 
-Collection `e4d62fb065f84a55a18f3a16ed9829cd`, attempt `b6a6fe19e17e4f7a81fc833101ec843b`,
-is retained under `runs/emmanuel-development-smoke-2026-10-15/01-ContactsAddContact-101-baseline/`.
-`gui-agent report` and `scripts/episode_pages.py` generated the report and episode page; they
-were not hand-edited. All eight local links across the page and index resolve.
+| Episode | Collection | Attempt |
+| --- | --- | --- |
+| D01 | `e4d62fb065f84a55a18f3a16ed9829cd` | `b6a6fe19e17e4f7a81fc833101ec843b` |
+| D02 | `cf76d59a590b4ea981d0b9305b1c8fd2` | `276fd4dc16404ad1a04bb1c3ef492f28` |
+| D03 | `c1ba87fe4a6449dca653f27e5f35e07e` | `cfd74807fe6a4331afb26317b9eff17a` |
+| D04 | `32ee8db517f940e28fdb3ed8d9905b3b` | `91745f6724144bc5aa89f34b7ac1e897` |
+| D05 | `22480984cdea47929ce4fe649c826c1b` | `cc50b21ba74f4d5682cd52034750730c` |
+| D06 | `506fb3932c304d89abb09606fa995a0c` | `fed844222f184b5b8ec42120fe8658e0` |
 
-The raw recording is VP9+Vorbis, 1080×2400, 50.597s, 36,399,596 bytes; SHA-256
-`4173bca75cfd0dd724250ec3ccf23a6cb34b9a3db9d0a8d6d7de973c978f637c`.
-Full decode exits 0 with 17 nonmonotonic-DTS diagnostics from the null muxer. Screenshot/trace
-review agrees with the saved contact; decoding is not full visual playback. Raw
-`visual_review` remains pending and `full_episode_visually_verified` remains null.
-The recording, generated pages and raw collection are local-only and outside the candidate ZIP;
-they cannot be downloaded from this GitHub branch. One smoke is not a success-rate estimate.
+All raw collections are local under `runs/emmanuel-development-smoke-2026-10-15/`, in their
+numbered episode folders. No retry, uncertain submission, verifier error or quarantine was
+recorded. Recorders acknowledged start/stop, files were collected, watchdogs completed and
+cleanup released the device. D05's recipient is generated by AndroidWorld for the emulator.
+`gui-agent report` and `scripts/episode_pages.py` generated separate reports/pages/staged assets;
+all eight local links per episode resolve. They are outside the preserved ZIP and GitHub clone.
+
+| Episode | Raw recording seconds / bytes | SHA-256 | Full decode |
+| --- | --- | --- | --- |
+| D01 | 50.597 / 36,399,596 | `4173bca75cfd0dd724250ec3ccf23a6cb34b9a3db9d0a8d6d7de973c978f637c` | Exit 0, 17 DTS diagnostics |
+| D02 | 62.047 / 43,371,192 | `c74f625ca49cc7b08b807352e4333d0094807c83b0b14b9c8c99c008863efe3c` | Exit 0, 24 DTS diagnostics |
+| D03 | 62.487 / 44,959,360 | `b0c8b41ddd3e78170871fcfa2a5797796cd1c942712adca4476a9d38d13b5d37` | Exit 0, 26 DTS diagnostics |
+| D04 | 53.912 / 37,210,951 | `6862d759b9f73b26de02fa148c78de1ff2ff52fba1a97031782bb2cfe75b1850` | Exit 0, 25 DTS diagnostics |
+| D05 | 92.356 / 64,774,060 | `343bbf66b639b29a91a75f359ec22f1bf5d7bdfa71e10671223ab22f5f30af84` | Exit 0, 36 DTS diagnostics |
+| D06 | 139.618 / 92,567,868 | `a30593a38e4bdcde8a62f0894c3f63c5f8091455b811c2c4eaf0d15dbb945f02` | Exit 0, 52 DTS diagnostics |
+
+Decode diagnostics are nonmonotonic timestamps reported by the null muxer. Agent screenshot/
+trace inspection and independent provenance review are separate from full human playback.
+Raw `visual_review` remains pending, `full_episode_visually_verified` null and
+`deliverables_complete` false. Felix deferred playback to teammate review after the work;
+record the named human and any discrepancy before submission readiness. Six known development
+cases cannot estimate a reliable success rate and will never count toward formal Series 4.
+
+## Stopped app setup — recovery pending
+
+The separately approved 900 s / zero-model app setup was stopped with SIGINT, exit 130, on its
+warning condition. AndroidWorld's existing Contacts selector could not find `Don't allow`;
+Markor's all-files permission screen was absent, and SMS onboarding was interrupted. No
+Expense/OsmAnd/map bytes were downloaded or installed. Logs and a post-stop screenshot are
+retained locally; this setup is not an episode or a result. No runtime/source change is proposed.
+
+Read-only checks find Markor's UID all-files access allowed and Simple SMS still assigned as
+default; Contacts notifications are denied but the script's fixed flags were not reached.
+A narrower recovery is prepared using the same pinned AndroidWorld setup for only the two
+missing apps, completing the known Contacts permission fix, verifying pinned downloads before
+installation and stopping on unresolved onboarding warnings. It requires a new concrete
+approval; D07 remains unexecuted and separately unapproved. Never treat `SETUP_OK` or exit zero
+alone as onboarding verification. No AVD restart, lock removal, model call or remote change
+was performed during this recovery preparation.
 
 ## Verified local package snapshot
 
@@ -130,9 +202,10 @@ branch's updated documentation and subsequent CI/live evidence do not silently r
 
 ## Open gates and limits
 
-- Nine development episodes remain unexecuted and individually unapproved. The next prepared
-  case is Contacts `evidence_state`, seed 101. Expense/OsmAnd installed-app/onboarding/map
-  readiness still needs checking and may require separately authorized setup.
+- Four development episodes remain unexecuted and individually unapproved. D07 is Expense
+  `evidence_state`, seed 101. Root read-only inventory confirms Expense/OsmAnd and the map
+  are absent. The first separately approved setup was stopped on onboarding warnings before
+  new-app downloads. Recovery approval and onboarding verification remain pending.
 - The prepared matrix is five tasks × seed 101 × both variants, ten episodes requiring separate
   approval. Retain every started attempt, recording, trace, official verifier score,
   configuration, claim and independent review separately. These smokes will not establish a
@@ -149,13 +222,15 @@ branch's updated documentation and subsequent CI/live evidence do not silently r
   and a successful decode are not human sign-off.
 - The old package verifier's 100 MiB cap is retained; the actual Moodle upload limit is still
   unconfirmed. The verified ZIP is below 100 MiB but above decimal 100 MB. Its remaining space
-  cannot hold the new 36.4 MB raw recording. Preserve historical evidence while deciding a
+  cannot hold even D01's 36.4 MB raw recording; all six new raw videos remain separate. Preserve historical evidence while deciding a
   supported delivery method. No exact submission cutoff was supplied.
-- Integration remains a maintainer decision: PRs request ordered merge commits while GitHub
-  was configured for squash only. Preserve Emmanuel's original history and credit, and carry
-  the reviewed fixes before releasing any integrated state.
+- The approved route uses a separate extension, actual PRs #62–#66 and our separate follow-up
+  PR, followed by the planned 36-episode formal study. Concrete remote actions/settings changes,
+  exact-head CI, immutable freeze/evidence/final tags and release access checks remain pending.
+  GitHub's squash-only setting must be reconciled with preservation of the original 17 commits.
+  No integration targets main.
 
-Felix separately authorized the exact reviewed-commit Gitea push/CI, GitHub branch creation and
-this documentation update. Further live runs, Gitea pushes/dispatches, PRs, settings, merges,
-releases, messages and uploads remain separate decisions. The original `v1.4.7` submission
-remains untouched.
+The exact old reviewed-commit Gitea push/CI and GitHub review branch were authorized earlier.
+Each next live episode still needs approval. Execute the approved extension route only through
+its concrete reviewed remote-action approvals; no message, Moodle upload or main merge is
+part of this work. The original `v1.4.7` submission remains untouched.
