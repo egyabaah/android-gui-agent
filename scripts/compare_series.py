@@ -354,6 +354,34 @@ def validate_series4(result):
         raise ValueError("Historical standard configurations differ.")
 
 
+def render_markdown(result):
+    """One generated Markdown representation, shared with package verification."""
+    lines = [
+        "# Series 4: historical reference and additional tasks",
+        "",
+        "These are descriptive historical reruns, not an isolated causal or unseen-case comparison.",
+        "Named reviewer annotations do not establish full human playback; consult the review checklist.",
+        "",
+        "| Task | Seed | Variant | Official transition |",
+        "| --- | --- | --- | --- |",
+    ]
+    lines += [
+        f"| {r['task']} | {r['seed']} | {r['variant']} | {r['transition']} |" for r in result["matched"]
+    ]
+    lines += [
+        "",
+        "## New tasks (separate from historical matched results)",
+        "",
+        "| Task | Seed | Variant | Official outcome | Step limit |",
+        "| --- | --- | --- | --- | --- |",
+    ]
+    lines += [
+        f"| {r['task']} | {r['seed']} | {r['variant']} | {r['outcome']} | {r['configuration']['max_steps']} |"
+        for r in result["new"]
+    ]
+    return "\n".join(lines) + "\n"
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     for side in ("reference", "candidate"):
@@ -383,30 +411,7 @@ def main(argv=None):
         (args.out / "comparison.json").write_text(
             json.dumps(result, indent=2, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf-8"
         )
-        lines = [
-            "# Series 4: historical reference and additional tasks",
-            "",
-            "These are descriptive historical reruns, not an isolated causal or unseen-case comparison.",
-            "Named reviewer annotations do not establish full human playback; consult the review checklist.",
-            "",
-            "| Task | Seed | Variant | Official transition |",
-            "| --- | --- | --- | --- |",
-        ]
-        lines += [
-            f"| {r['task']} | {r['seed']} | {r['variant']} | {r['transition']} |" for r in result["matched"]
-        ]
-        lines += [
-            "",
-            "## New tasks (separate from historical matched results)",
-            "",
-            "| Task | Seed | Variant | Official outcome | Step limit |",
-            "| --- | --- | --- | --- | --- |",
-        ]
-        lines += [
-            f"| {r['task']} | {r['seed']} | {r['variant']} | {r['outcome']} | {r['configuration']['max_steps']} |"
-            for r in result["new"]
-        ]
-        (args.out / "comparison.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+        (args.out / "comparison.md").write_text(render_markdown(result), encoding="utf-8")
         print(
             "Audited 24 historical matched rows and 12 new-task rows; human playback remains a separate gate."
         )
