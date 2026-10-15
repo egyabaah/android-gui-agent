@@ -9,9 +9,11 @@ import unittest
 import zipfile
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts" / "submission"))
 import package_checks as checks
 from package_checks import evidence_files, historical_files, private_values_absent, suite_passed, zip_members
+from support import symlink_or_skip
 
 
 class PackageChecksTests(unittest.TestCase):
@@ -252,7 +254,7 @@ class PackageChecksTests(unittest.TestCase):
         original = self.raw / "collection-one/attempts/attempt-one/recording.webm"
         outside = self.root / "outside.webm"
         original.rename(outside)
-        original.symlink_to(outside)
+        symlink_or_skip(self, original, outside)
         real_read = Path.read_bytes
 
         def guarded_read(path):

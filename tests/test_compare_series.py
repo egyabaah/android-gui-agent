@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from support import ROOT, TEST_TMP
+from support import ROOT, TEST_TMP, symlink_or_skip
 
 sys.path.insert(0, str(ROOT / "scripts"))
 import compare_series  # noqa: E402
@@ -245,7 +245,7 @@ class ComparisonTests(unittest.TestCase):
         external.write_text("{}\n")
         trace = self.collection / "attempts/first/trace.jsonl"
         trace.unlink()
-        trace.symlink_to(external)
+        symlink_or_skip(self, trace, external)
         index = self.publish([self.collection], "symlink-trace-report")
         with self.assertRaisesRegex(ValueError, "path|escape|trace"):
             self.audit(indexes=[index])
