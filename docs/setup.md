@@ -12,9 +12,11 @@ Pixel 6 AVD on API 33.
 
 ## Offline (any OS)
 
+From the local candidate package folder; the candidate ref is not published remotely:
+
 ```bash
-git clone https://github.com/felixapel/agentic-ai-group-project.git
-cd agentic-ai-group-project
+git clone 06_git-repository-v1.5.0-rc.1.bundle agent
+cd agent
 python -m venv .venv
 source .venv/bin/activate          # PowerShell: .venv\Scripts\Activate.ps1
 python -m pip install -e ".[anthropic]" -r requirements/test-images.txt
@@ -29,7 +31,11 @@ gui-agent --help
   skips. Docker intentionally omits image libraries and skips four image-dependent tests;
   that Docker check alone is insufficient. See [candidate validation](emmanuel-submission-validation.md).
 - `pip install -e ".[dev]"` adds ruff, at the version CI uses.
-- With uv: `uv sync --all-extras`, then `uv run gui-agent ...`. `uv.lock` pins every version,
+- With uv: `uv sync --frozen --all-extras`, then
+  `uv pip install -r requirements/test-images.txt` and
+  `uv run --no-sync gui-agent ...`. The normal offline suite requires zero skips with these
+  test dependencies; a later exact sync may remove them, so reinstall them after syncing.
+  `uv.lock` pins the project dependencies,
   and uv downloads Python 3.11 itself if your system has an older one.
 - Python 3.11 or newer. If `python` is missing or older, try `python3` (macOS, Linux) or
   `py -3.13` (Windows), or use uv.

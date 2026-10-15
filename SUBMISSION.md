@@ -1,6 +1,12 @@
-# Submission: a GUI agent for AndroidWorld
+# Local candidate: a GUI agent for AndroidWorld
 
 TUM Agentic AI block course, group project, presented on 9 October 2026.
+
+**UNVALIDATED CANDIDATE — `v1.5.0-rc.1` (local only, 15 October 2026).** The implementation
+includes Emmanuel Gyabaah's 17 original commits from PRs #62–#66 and three separately
+credited reviewer fixes. Offline engineering checks pass; required recorded live validation
+and exact-candidate CI remain open. This package is not submission-ready and has not been
+uploaded. The evaluated `v1.4.7` submission and the talk as given are preserved.
 
 **Group:** Felix Apel, Emmanuel Gyabaah, Fiorella Medina, Yihan Xue, Gary Onofre.
 Their student numbers are on the Moodle copy of this page (`00_START_HERE.pdf`) and on the title
@@ -17,7 +23,9 @@ click.
 
 1. `01_presentation_2026-10-09.pdf`: the talk as given, then two pages of corrections.
 2. `03_demo/`: the demo episode (46 s), and one composite case before and after the fix (21 s each).
-3. `02_report.pdf`: the design, the evaluation, the results and the failure analysis in one
+3. `07_post_presentation_extension.pdf`: the dated extension, contributor credit, completed
+   local verification and open gates. `02_report.pdf`: current design and candidate limits,
+   followed by historical evaluation, results and failure analysis in one
    document. Appendix A has one row per run, in the course's run-log format, with the file name
    of the run's video; Appendix B shows the demo episode and every counted failure step by step.
 4. Pick any row of Appendix A and play its video from `04_videos/`. Each video is named after the
@@ -31,19 +39,21 @@ A live episode cannot be tried quickly: it needs Linux with KVM, the Android emu
 AndroidWorld and an Anthropic key (`docs/setup.md`). The recordings of all 66 counted episodes
 stand in for it.
 
-## The files in this upload
+## The files in this local candidate
 
-The upload is one zip, `AgenticAI_GroupProject_AndroidWorld_v1.4.7.zip`, with one folder:
+The candidate is one ZIP, `AgenticAI_GroupProject_AndroidWorld_v1.5.0-rc.1.zip`, with one folder:
 
 | File or folder | What it holds |
 | --- | --- |
 | `00_START_HERE.pdf` | this page, with the group members' names and student numbers |
 | `01_presentation_2026-10-09.pdf` | the presentation as given on 9 October 2026 (27 slides, unchanged), followed by two pages of corrections found after the talk |
-| `02_report.pdf` | the repository's main documents in one PDF, in the order of the assessment: 1 overview and use case, 2 agent design and implementation, 3 evaluation setup and the requirements checklist, 4 results, 5 failures and findings; Appendix A, the run logs of every series; Appendix B, the demo episode and every counted failure, step by step |
+| `02_report.pdf` | current candidate design/verification followed by historical evaluation/results/failures in one PDF: 1 overview and use case, 2 agent design and implementation, 3 evaluation setup and the requirements checklist, 4 results, 5 failures and findings; Appendix A, the run logs of every series; Appendix B, the demo episode and every counted failure, step by step |
 | `03_demo/` | the three clips embedded in slides 12 and 19 of the presentation, with `MANIFEST.csv` naming the video each comes from |
 | `04_videos/` | screen recordings of all 66 counted episodes (`v1.0.0-final/` 18, `v1.1.0-series2/` 24, `v1.4.1-series3/` 24) and of 10 development episodes (`development/`: 6 Claude Haiku 5.5, 4 Qwen; not counted) |
-| `05_source-code/` | the repository at `v1.4.7`: code (`src/`), tests, docs, frozen inputs (`data/`) and all results (`results/`: reports, run logs, raw traces, failure annotations, one page per episode) |
-| `06_git-repository-v1.4.7.bundle` | the same repository with its full history and the tags `v1.0.0` to `v1.4.7`, to check out the exact code of a published run: `git clone 06_git-repository-v1.4.7.bundle agent && cd agent` |
+| `05_source-code/` | the repository at local candidate `v1.5.0-rc.1`: code (`src/`), tests, docs, frozen inputs (`data/`) and all results (`results/`: reports, run logs, raw traces, failure annotations, one page per episode) |
+| `06_git-repository-v1.5.0-rc.1.bundle` | full candidate history, original Emmanuel authorship, historical release tags and local candidate ref; `git clone 06_git-repository-v1.5.0-rc.1.bundle agent && cd agent` lands on the candidate |
+| `06_git-repository-v1.4.7.bundle` | unchanged historical bundle named by the presentation's existing errata; its clone lands on historical `v1.4.7` |
+| `07_post_presentation_extension.pdf` | separate dated extension; actual fixes/checks, contributor credit, unavailable evidence and open live/CI gates |
 | `SHA256SUMS.txt` | the SHA-256 of every file above |
 
 **About the videos.** The original recordings (1080×2400 VP9 WebM, about 4.5 GB for the counted
@@ -53,13 +63,14 @@ file and that file's SHA-256. The originals, and a screenshot zip per episode (a
 together), stay attached to the `v1.0.0`, `v1.1.0` and `v1.4.1` releases of the repository; the
 episode pages show the same screenshots as contact sheets.
 
-**Submitted state:** tag `v1.4.7` of the project repository. The published results were
-produced at tags `v1.0.0` (final study), `v1.1.0` (series 2) and `v1.4.0` (series 3; its videos
-are in release `v1.4.1`), and have not changed since. Since `v1.4.4` only documentation and the
-CI configuration changed: this page, three corrections to the repository's own slides, CI on a
-self-hosted Gitea runner, and the requirements checklist and the talk page brought up to date
-after the talk. (Tag `v1.4.2` was created in error on the same commit as `v1.4.1` and is not
-used.)
+**Candidate state:** local tag `v1.5.0-rc.1`; package/source/bundle checks identify its full
+commit. Runtime source SHA-256:
+`0e67be27d12ad9afde5986aa988689d74db9699f35f596abd37ca19110d8a99e`.
+The historical `v1.4.7` remains at `7e495289d9df86270f85ce7a6bb766994070fa25`.
+Published results were produced at `v1.0.0` (final), `v1.1.0` (series 2) and `v1.4.0`
+(series 3, videos released at `v1.4.1`). They are unchanged and do not measure this candidate.
+The original 29-page presentation file, including its errata naming `v1.4.7`, is retained exactly;
+the extension is a separate PDF. Tag `v1.4.2` remains the historical duplicate of `v1.4.1`.
 
 ## Where each course requirement is met
 
@@ -103,8 +114,8 @@ access once):
 
 ```bash
 cd 05_source-code
-python -m pip install -e .
-python -B -m unittest discover -s tests   # 300 tests; 3 are skipped without the Anthropic SDK
+python -m pip install -e ".[anthropic]" -r requirements/test-images.txt
+python -B -m unittest discover -s tests   # 363 tests; zero skips with SDK and image dependencies
 gui-agent plan --phase final              # lists the 18 final cases; 0 model or emulator calls
 ```
 
@@ -115,8 +126,13 @@ the git bundle) and a live host: Linux x86-64 with KVM, the Android emulator and
 
 ## Limits
 
-- `v1.4.7` has the code of series 3 (`v1.4.0`; same source hash), so it runs the series-3
-  manifests. A rerun of v1.0.0 or series 2 checks out `v1.0.0` or `v1.1.0`.
+- The candidate changes runtime/prompt/skill behavior and refuses historical manifests. A
+  Series-3 rerun checks out `v1.4.0` or `v1.4.7`; v1.0.0 and series 2 use their own tags.
+- No new candidate live validation or exact-commit CI exists. Ten development episodes are
+  planned, subject to approval before each run. Offline plans/tests are not verifier results.
+- OsmAnd exploration is author-reported with unavailable supporting logs, outside verified
+  tables. Gate/coordinate limitations remain; see `docs/emmanuel-submission-validation.md`.
+- The local ZIP cap is 100 MiB; the actual Moodle limit is unconfirmed. Nothing is uploaded.
 - Every failed episode has a recorded failure class. Watching every video in full, our own stricter
   rule, is not finished: the passing episodes, including all of series 3, are not reviewed.
 - Neither seed set is unseen by series 3, so series 3 measures reruns of known cases.
@@ -124,5 +140,7 @@ the git bundle) and a live host: Linux x86-64 with KVM, the Android emulator and
 ## AI assistance
 
 The code and docs were written with AI coding assistants (Claude Code, Codex), directed and
-reviewed by the team. Every reported result comes from a recorded AndroidWorld episode scored by
-the benchmark's own verifier.
+reviewed by the team. Every verified historical result comes from a recorded AndroidWorld episode scored by
+the benchmark's own verifier. The extension's exploratory observations are explicitly
+author-reported. Codex-assisted reviewer fixes and packaging are separate from Emmanuel's
+17 preserved original commits; independent agent review does not imply human sign-off.

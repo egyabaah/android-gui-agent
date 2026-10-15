@@ -1,10 +1,13 @@
 # GUI agent for AndroidWorld
 
-**Testing branch: Emmanuel's post-presentation extension.** This checkout contains PRs
-[#62–#66](https://github.com/felixapel/agentic-ai-group-project/pull/66), with his original commits
-preserved. Start with the [testing guide](docs/emmanuel-testing.md) for the new capabilities,
-offline checks and remaining issues. The published results below belong to their historical
-tags; they do not measure this candidate. `SUBMISSION.md` describes the existing v1.4.7 package.
+**UNVALIDATED CANDIDATE — Emmanuel's post-presentation extension (`v1.5.0-rc.1`, local only).**
+All 17 original commits in PRs [#62–#66](https://github.com/felixapel/agentic-ai-group-project/pull/66)
+are preserved, followed by separately credited reviewer fixes. Linux 3.11/3.13 each pass 363
+tests without skips; recorded live validation and exact-candidate CI remain open. Start with
+[the guide](docs/emmanuel-testing.md) and [verification/limits](docs/emmanuel-submission-validation.md).
+Historical results below measure their original tags, not this candidate. [SUBMISSION.md](SUBMISSION.md)
+indexes the fresh local candidate; the evaluated `v1.4.7` upload and talk remain unchanged.
+The CI badge below tracks the repository workflow, not proof for this local candidate.
 
 [![CI](https://github.com/felixapel/agentic-ai-group-project/actions/workflows/ci.yml/badge.svg)](https://github.com/felixapel/agentic-ai-group-project/actions/workflows/ci.yml)
 
@@ -141,7 +144,7 @@ Details: [results](docs/results.md), [failure analysis](docs/failure-analysis.md
 | Series 2 against series 3 on one Mac, with its failures (development, not a published series) | [docs/mac-replication.md](docs/mac-replication.md) |
 | Model, configuration, cost, latency | [docs/model-card.md](docs/model-card.md) |
 | The requirements checklist: course deliverables, our extra protocol, open items | [docs/evaluation.md](docs/evaluation.md#requirements-checklist) |
-| The course submission (Moodle): what each uploaded file holds | [SUBMISSION.md](SUBMISSION.md) |
+| The local candidate package: what each file holds | [SUBMISSION.md](SUBMISSION.md) |
 | Protocol: tasks, seeds, freeze, counting | [docs/evaluation.md](docs/evaluation.md) |
 | How the agent works | [docs/architecture.md](docs/architecture.md) |
 | Slides | [docs/slides/slides.pdf](docs/slides/slides.pdf) (source: [slides.md](docs/slides/slides.md)) |
@@ -169,14 +172,15 @@ Pick what you want to do. Everything except live runs works on Windows, macOS an
 
 ### A. Run the tests (any OS)
 
-No emulator, model or key. macOS and Linux:
+No emulator, model or key. From the candidate package folder (the local tag is not published),
+macOS and Linux:
 
 ```bash
-git clone https://github.com/felixapel/agentic-ai-group-project.git
-cd agentic-ai-group-project
+git clone 06_git-repository-v1.5.0-rc.1.bundle agent
+cd agent
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install -e ".[anthropic]"
+python -m pip install -e ".[anthropic]" -r requirements/test-images.txt
 python -B -m unittest discover -s tests
 gui-agent plan --phase final
 ```
@@ -184,11 +188,11 @@ gui-agent plan --phase final
 Windows (PowerShell):
 
 ```powershell
-git clone https://github.com/felixapel/agentic-ai-group-project.git
-cd agentic-ai-group-project
+git clone 06_git-repository-v1.5.0-rc.1.bundle agent
+cd agent
 py -3.13 -m venv .venv
 .venv\Scripts\Activate.ps1
-python -m pip install -e ".[anthropic]"
+python -m pip install -e ".[anthropic]" -r requirements/test-images.txt
 python -B -m unittest discover -s tests
 gui-agent plan --phase final
 ```
@@ -198,11 +202,15 @@ PowerShell refuses to run `Activate.ps1`, allow scripts for this window first:
 `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass`.
 
 Or, with [uv](https://docs.astral.sh/uv/) on any OS (it fetches Python 3.11 itself):
-`uv sync --all-extras`, then `uv run python -B -m unittest discover -s tests` and
-`uv run gui-agent plan --phase final`.
+`uv sync --frozen --all-extras`, then
+`uv pip install -r requirements/test-images.txt`,
+`uv run --no-sync python -B -m unittest discover -s tests` and
+`uv run --no-sync gui-agent plan --phase final`. Reinstall the test-only image pins after any
+later exact sync that removes them.
 
-**It worked if** the tests end with `Ran … tests` and `OK` (a few skips are fine), and the plan prints
+**It worked if** the local suite ends with `Ran 363 tests` and `OK`, with zero skips, and the plan prints
 `18 pending rows; 0 model/emulator calls.` Problems: [setup.md](docs/setup.md#troubleshooting).
+Docker's four intentional image-library skips are documented separately in the validation note.
 
 ### B. Check the published numbers
 
@@ -266,7 +274,7 @@ src/gui_agent/
   policy.py        prompt, action schema, output normalization, model identity check
   providers/       OpenAI Responses, OpenAI-compatible chat, Anthropic Messages, Ollama, presets
   android_env.py   AndroidWorld observation and action adapter with stale-screen guards
-  tasks.py         the three tasks, seeds and the paired plan
+  tasks.py         three default tasks, two opt-in tasks, seeds and the paired plan
   runner.py        freeze, manifest, one supervised worker per episode, collection files
   device.py        adb (Android Debug Bridge), AVD identity, emulator recording, Markor reset
   supervisor.py    watchdog, phase deadlines, emulator lock, atomic files
@@ -298,9 +306,16 @@ task walkthroughs, video review and failure annotation, failure analysis, slides
 rehearsal (defined in [presentation.md](docs/presentation.md); people are assigned in the
 repository issues). See [CONTRIBUTING.md](CONTRIBUTING.md) for how we work.
 
+Emmanuel also authored the post-presentation task/screen/provenance/app-skill extension and its
+exploratory account (PRs #62–#66, 17 original commits). The subsequent three defect fixes,
+regressions, CI dependency setup, documentation and candidate packaging were Codex-assisted
+under Felix's local commit identity, with independent read-only agent reviews. No new live-run
+authorship or human approval is claimed.
+
 **AI assistance.** The code and docs were written with AI coding assistants (Claude Code,
-Codex), directed and reviewed by the team. Every reported result comes from a recorded
-AndroidWorld episode scored by the official verifier. Failure classes were proposed from the
+Codex), directed and reviewed by the team. Every verified historical result comes from a recorded
+AndroidWorld episode scored by the official verifier. The separately labelled OsmAnd account
+is author-reported and its supporting logs are unavailable here. Failure classes were proposed from the
 traces; a teammate recorded the class of every episode that did not pass after checking the
 videos (one watched in full, the key steps of the others).
 
