@@ -10,8 +10,10 @@ outcome is available. This protocol records the selected design; it does not aut
 
 `main` / `v1.4.7` remains the preserved submission at `7e495289`. The current review branch is
 `fix/emmanuel-extension-review` (`8049059` passed Gitea run 6461). The older review branch
-`test/emmanuel-improvements` points to `e5ab156` on GitHub and `45ceb672` on Gitea. The
-intended integration branch is `test/emmanuel-submission`, starting from the preserved main
+`test/emmanuel-improvements` points to `e5ab156` on GitHub and `45ceb672` on Gitea.
+**Route change, 15 October 2026:** Felix chose `fix/emmanuel-extension-review` as the branch
+for Emmanuel's PRs and handed the work to him ([handoff](emmanuel-handoff.md)). The rest of this
+section records the earlier plan. The earlier intended integration branch was `test/emmanuel-submission`, starting from the preserved main
 baseline. Emmanuel Gyabaah's
 actual PRs #62, #63, #64, #65 and #66 merge there in that order, with all 17 original commits
 and author objects intact. Retarget all five actual PRs to the extension before merging any,

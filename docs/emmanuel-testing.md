@@ -14,7 +14,9 @@ CI. No new formal experimental series has started. Existing `main`,
 
 ## Approved next branch and comparison
 
-After development engineering checks, create `test/emmanuel-submission` from preserved main
+**Route change, 15 October 2026:** Emmanuel's PRs now attach to `fix/emmanuel-extension-review`
+instead, and the work is handed to him; see the [handoff](emmanuel-handoff.md). Earlier plan:
+after development engineering checks, create `test/emmanuel-submission` from preserved main
 and merge Emmanuel's actual PRs #62–#66 there, in order, retaining their 17 author objects.
 Merge the separately attributed `fix/emmanuel-extension-review` PR into that branch before
 freezing runtime/manifests. A later `docs/emmanuel-series4-evidence` PR contains generated

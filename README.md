@@ -9,15 +9,17 @@ Its commit `8049059` passed [Gitea CI run 6461](http://192.168.0.122:3010/felix/
 in Docker. A CI run validates its named commit only; a later branch HEAD needs its own run. The
 older packaged commit `45ceb672` (`v1.5.0-rc.1`) passed run 6452 with 363 tests. Development
 engineering checks are complete; see the current [evidence and limits](docs/emmanuel-submission-validation.md).
-Start with [the guide](docs/emmanuel-testing.md). Historical results below measure their original
+Start with [the handoff to Emmanuel](docs/emmanuel-handoff.md) and
+[the guide](docs/emmanuel-testing.md). Historical results below measure their original
 tags, not this candidate. [SUBMISSION.md](SUBMISSION.md) indexes the verified local `v1.5.0-rc.1`
 ZIP, pinned to `45ceb672`; new CI/live evidence is separate.
 The evaluated `v1.4.7` upload and talk remain unchanged. The CI badge below tracks the repository
 workflow; use the commit-specific evidence above when reviewing this branch.
 
-**Separate extension and Series 4 preparation.** The approved route keeps `main` unchanged:
-merge Emmanuel's actual five PRs into the new
-`test/emmanuel-submission` branch, then merge a separate PR for Felix's follow-up work.
+**Separate extension and Series 4 preparation.** The route keeps `main` unchanged. On
+15 October 2026 Felix chose `fix/emmanuel-extension-review` as the branch for Emmanuel's five
+PRs and handed the work to him; see [the handoff](docs/emmanuel-handoff.md). This replaces the
+earlier plan of a new `test/emmanuel-submission` branch.
 The `fix/emmanuel-extension-review` branch also adds an offline provenance comparison and
 reusable package checks, covered by run 6461. The selected Series 4 design has
 36 candidate episodes: 24 historical matched cases and 12 new-task cases, with a longer OsmAnd
