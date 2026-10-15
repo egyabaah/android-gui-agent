@@ -69,10 +69,10 @@ jobs:
           git fetch -q --no-tags --depth=1 "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" "$GITHUB_SHA"
           git checkout -q --force FETCH_HEAD
           git --no-pager log -1 --format='%H %s'
-      - name: Install with the optional Anthropic SDK (runs its wire tests too)
+      - name: Install SDK and image test dependencies (wire and pixel regressions)
         run: |
           uv venv -q --python "${{ matrix.python }}" .venv
-          uv pip install -q --python .venv/bin/python -e ".[anthropic]"
+          uv pip install -q --python .venv/bin/python -e ".[anthropic]" -r requirements/test-images.txt
           .venv/bin/python --version
       - name: Unit tests
         run: .venv/bin/python -B -m unittest discover -s tests -v

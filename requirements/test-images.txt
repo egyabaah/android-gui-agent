@@ -1,0 +1,3 @@
+# Test-only: execute coordinate-pixel regressions rather than skipping them.
+numpy==2.4.6
+Pillow==12.3.0
