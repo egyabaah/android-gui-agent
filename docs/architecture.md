@@ -1,5 +1,10 @@
 # Architecture
 
+This describes the post-presentation candidate, proposed local tag `v1.5.0-rc.1`.
+Its engineering checks and open live/CI gates are recorded in
+[emmanuel-submission-validation.md](emmanuel-submission-validation.md). The 66 historical
+episodes used earlier code; their results do not validate this extension.
+
 ```mermaid
 flowchart LR
   R[gui-agent run] -->|one case at a time| W[worker process]
@@ -12,7 +17,8 @@ flowchart LR
   P -->|complete: evidence_state only| G[completion gate]
   G -->|refused: reasons become the step's result| O
   G -->|passed, or overridden after 2 refusals| S
-  P -->|complete, infeasible or a budget| S[stop]
+  P -->|first infeasible: reconsider once, both variants| O
+  P -->|baseline complete, second infeasible or a budget| S[stop]
   S --> E[official verifier]
   E --> T[teardown, recording stops, result saved]
   D[parent watchdog: phase deadlines] -.-> W
@@ -32,7 +38,7 @@ validate it, and execute it. The policy sends the model a conversation, the tran
   observation and its screenshot, the previous evidence register, and the harness status
   (`harness_status` in `agent.py`), rebuilt from the whole trace every step: the progress list
   (each `progress_note` the model wrote, with its step) and, for `evidence_state`, the open
-  issues (below).
+  issues (below), plus loop alerts. `evidence_state` also gets alerts about unsourced typing.
 
 Old screenshots stay on disk but are never re-sent, and an earlier step is never re-rendered: its
 turns are the same bytes on every later request. So everything before the current turn is a
@@ -64,11 +70,11 @@ An episode stops on the first of these:
 
 | Stop reason | Trigger |
 | --- | --- |
-| `agent_done`, `infeasible` | the model's terminal action |
+| `agent_done`, `infeasible` | an accepted terminal action; the live worker returns the first infeasible claim for reconsideration once in both variants |
 | `step_budget`, `model_request_budget`, `ui_action_budget` | 80 steps, 80 requests, 60 UI actions (defaults) |
 | `episode_time_budget` | the agent's soft time limit; it leaves room for one worst-case step |
 | `error_budget` | 3 rejected or failed actions in one episode |
-| `no_progress` | the same UI action on an unchanged screen, 3 times in a row (a `complete` or `infeasible` claim is not counted) |
+| `no_progress` | the same UI action on an unchanged observation tree and matching coarse visual fingerprint, 3 times in a row (a `complete` or `infeasible` claim is not counted) |
 | `action_outcome_unknown` | an action whose effect could not be confirmed (nothing is replayed) |
 
 ## Actions (`agent.py`, `policy.py`)
@@ -89,9 +95,11 @@ Every action is validated against the current observation:
 - the element index must exist, be enabled and (from v1.2.0) have on-screen bounds;
 - `input_text` needs an editable element;
 - coordinates must lie on the screen;
-- `open_app` accepts only Contacts, Markor and Simple SMS Messenger. The response schema has
-  always listed only these; up to v1.1.0 the validator also accepted Chrome and Files, which the
-  schema never offered.
+- `open_app` accepts Contacts, Markor, Simple SMS Messenger, Pro Expense and OsmAnd. The last
+  two are opt-in exploration apps. Default task selection remains the original three tasks;
+  explicitly selecting the two new tasks makes a 12-row development plan, or all five makes
+  30 rows (three cases and both variants). These are pending plans, not measured outcomes;
+- `scroll` may name an element index to swipe inside its box.
 
 This list is not an application sandbox. It limits only `open_app`. The agent can still reach
 other apps by tapping, for example through the launcher after `navigate_home`, a share sheet or a
@@ -103,8 +111,22 @@ isolates the apps from each other; what contains a run is the disposable emulato
 Before an action with an element index or coordinates is sent, the screen is read again. If the
 target has changed, the action is not sent, and the model is told so on its next turn. This
 narrows the window but cannot close it: AndroidWorld takes its own snapshot when it acts. A
-coordinate click needs a pixel-identical screen, so a ticking clock or a blinking cursor can
-also cause a rejection, which costs one error slot.
+coordinate click requires unchanged dimensions and app elements (System UI/status-bar elements
+excluded), plus a matching coarse picture: 9×19 grayscale cells below the top 6%, quantized to
+eight levels, with small differences tolerated by `same_view`. It also checks both a 128×128
+patch and a 16×16 patch centered on the tap, clipped at image edges: either mean absolute
+channel difference above 8/255 refuses the tap. The central patch catches a small target moving
+away while its old tap point becomes background. If a visual fingerprint is unavailable, the
+adapter falls back to exact pixel SHA-256. These checks tolerate distant small animation but
+can still refuse local animation, and cannot guarantee that every moving target is detected.
+A refusal consumes an error slot and submits no device action.
+
+The live worker uses 0.5-second settling intervals: after the first stable state read,
+`observe()` takes up to two more reads until app elements repeat. A read only starts within
+the six-second settling budget, allowing for the ten-second observation deadline. This is a
+bounded attempt to settle the screen, not a guarantee that animation has finished. A coarse
+visual fingerprint also lets no-progress and loop alerts notice pixel-only changes such as a
+panned map; repeated app switches and recurring screens produce advisory loop alerts.
 
 ## One step through the code
 
@@ -119,7 +141,7 @@ What one `GuiAgent.step(goal)` call does, file by file:
    (`transcript_history`) and the harness status (`harness_status`), and writes
    `step_in_progress.json`, so a crash leaves the in-flight state on disk.
 4. **`policy.py`, `ModelPolicy.decide`** builds the system prompt (`SYSTEM`, plus
-   `EVIDENCE_INSTRUCTION` for `evidence_state`), the transcript (`transcript_messages`), the
+   `EVIDENCE_INSTRUCTION` for `evidence_state`, and any goal-selected app skill), the transcript (`transcript_messages`), the
    strict schema (`action_schema`) and the image, and calls the provider.
 5. **`providers/anthropic_messages.py`, `AnthropicMessages.complete`** sends exactly one
    request through the official SDK (no retry, no redirect), with cache marks for the `anthropic`
@@ -146,6 +168,23 @@ emulator lock.
 ## Policy variants (`policy.py`)
 
 Both variants get the same observations, history, progress list and budgets.
+
+The extension changes shared instructions for both variants, including the original tasks:
+keep values needed by later apps in progress notes, fill every requested source field, omit
+selection markers from copied values, preserve work when leaving a screen would lose it, and
+confirm a form only when complete. Both receive the first-infeasible feedback once in the live
+worker. There is no flag that restores the whole historical runtime.
+
+App skills (`skills/<name>/SKILL.md`) add app-use instructions to both variants only when the
+goal names the app. Currently only OsmAnd has one. Adding that skill alone leaves the three
+course goals' prompt text unchanged; the other global changes above still apply. Skills carry
+no task parameters, app databases or verifier state. Their bytes, together with all package
+Python files and relative paths, are included in `runner.source_hash`, in installed wheels too.
+
+For typing, the adapter reports `typed_as` when AndroidWorld's NFKD/ASCII transform changes
+the text (for example, `Schönberg` becomes `Schonberg`). This feedback records the text the
+device is expected to type; it does not confirm that a form was saved. Key-bearing transformed
+responses are refused earlier by the provider guard ([providers](providers.md#guarantees-all-transports)).
 
 Both also share the action list in `SYSTEM`. Its `complete` line reads: only when the requested
 outcome has been shown, on the current screen or on an earlier screen of this episode that
@@ -219,7 +258,7 @@ after the replication and is not part of its results. What the code enforces, ex
   2-second timeout instead of its 10-second default. If the lookup fails or times out, the
   package is unknown and this check is skipped for that claim; the claim is then judged on its
   checklist alone.
-- `goal_final_app` takes the last of the three project app names that appears anywhere in the
+- `goal_final_app` takes the last of the five allowed app names that appears anywhere in the
   goal, quoted text included. A goal whose note text names an app after the destination would
   pick the wrong app. None of the sentences AndroidWorld draws note text from (pinned commit)
   names one, so the tasks here are not affected; a goal that names no app (Contacts) gets no
@@ -245,6 +284,23 @@ claim on the third refusal; that design was not merged.) The result row keeps `c
 
 The gate reads only the goal, the recorded observations and the model's own register, never task
 parameters or verifier state. It makes a false claim harder and visible; it is not a verifier.
+
+For copied cross-app values absent from the goal, the gate can accept a value read in another
+known app before any typing that ran or may have run. The value must be new in the cited
+destination app before typing; expense noise values already seen there do not count. Unknown-app observations and
+values first seen after typing cannot supply this provenance. Both this cutoff and the
+unsourced-typing alert exclude confirmed pre-submission refusals. Submitted, uncertain,
+outcome-unknown and ambiguous legacy typing remain conservative cutoffs. This does not make
+an unknown action replayable. The `evidence_state` alert is advisory: it checks a typed value
+against the goal, earlier screens and earlier progress notes; an exploratory search can be
+legitimate even when it triggers an alert.
+
+The gate cannot identify every expense row: a noise value first shown in the destination
+after typing, or on a screen whose app lookup failed, can still pass. Conversely, a valid
+category already offered by that app can be refused, and typing in search before reading
+Markor closes the cutoff for later non-goal values. These are documented limits, not fixes
+or live-validated workflow guarantees.
+
 The model chooses the requirements, so one it leaves out is not checked, and an item without a
 value is checked only for a valid citation. Progress notes and resolutions are the model's claims
 too: the harness keeps them, which does not verify them. Two known limits of the checks

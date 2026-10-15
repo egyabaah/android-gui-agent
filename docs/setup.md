@@ -17,13 +17,17 @@ git clone https://github.com/felixapel/agentic-ai-group-project.git
 cd agentic-ai-group-project
 python -m venv .venv
 source .venv/bin/activate          # PowerShell: .venv\Scripts\Activate.ps1
-python -m pip install -e ".[anthropic]"
+python -m pip install -e ".[anthropic]" -r requirements/test-images.txt
 python -B -m unittest discover -s tests
 gui-agent --help
 ```
 
 - `.[anthropic]` adds the official Anthropic SDK. The rest of the package uses only the
   standard library.
+- `requirements/test-images.txt` pins test-only NumPy/Pillow so coordinate-pixel and normalized
+  credential adapter regressions execute. Both Linux 3.11/3.13 candidate suites ran without
+  skips. Docker intentionally omits image libraries and skips four image-dependent tests;
+  that Docker check alone is insufficient. See [candidate validation](emmanuel-submission-validation.md).
 - `pip install -e ".[dev]"` adds ruff, at the version CI uses.
 - With uv: `uv sync --all-extras`, then `uv run gui-agent ...`. `uv.lock` pins every version,
   and uv downloads Python 3.11 itself if your system has an older one.
@@ -32,9 +36,10 @@ gui-agent --help
 - If PowerShell refuses to run `Activate.ps1`, run
   `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once, or skip activation and call
   `.venv\Scripts\python -m gui_agent ...`.
-- CI ran these commands on Linux, macOS and Windows with Python 3.11 and 3.13 for every
+- Historical CI ran tests on Linux, macOS and Windows with Python 3.11 and 3.13 for every
   release up to `v1.4.4`; it now runs them on Linux (see [CONTRIBUTING](../CONTRIBUTING.md)).
-  A fresh clone also passes on 3.12 and 3.14. To check the published numbers offline, see
+  No remote CI has yet validated this candidate; current local evidence is Linux 3.11/3.13.
+  Earlier 3.12/3.14 checks do not establish support for the changed candidate. To check the published numbers offline, see
   [results/README.md](../results/README.md#check-the-numbers-yourself).
 
 ## API keys
@@ -192,6 +197,11 @@ The opt-in exploration tasks (`ExpenseAddMultipleFromMarkor`, `OsmAndTrack`; nev
 series) need two more apps. Add `--exploration-apps` to also set up Pro Expense and OsmAnd with its
 offline Liechtenstein map; AndroidWorld downloads the OsmAnd APK, about 350 MB, from its storage
 bucket.
+
+This is setup for all five allowed apps, while the CLI still selects the original three tasks
+by default. App installation, onboarding, map download and data resets require authorization
+under [AGENTS.md](../AGENTS.md); do not run setup as an offline check. The extension's local
+registry/serialization checks did not start the AVD or verify its installed apps/map.
 
 ### 4. Check, probe, first run
 
