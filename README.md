@@ -1,5 +1,11 @@
 # GUI agent for AndroidWorld
 
+**Testing branch: Emmanuel's post-presentation extension.** This checkout contains PRs
+[#62–#66](https://github.com/felixapel/agentic-ai-group-project/pull/66), with his original commits
+preserved. Start with the [testing guide](docs/emmanuel-testing.md) for the new capabilities,
+offline checks and remaining issues. The published results below belong to their historical
+tags; they do not measure this candidate. `SUBMISSION.md` describes the existing v1.4.7 package.
+
 [![CI](https://github.com/felixapel/agentic-ai-group-project/actions/workflows/ci.yml/badge.svg)](https://github.com/felixapel/agentic-ai-group-project/actions/workflows/ci.yml)
 
 Group project for the TUM Agentic AI block course. One `GuiAgent.step()` loop reads an Android
