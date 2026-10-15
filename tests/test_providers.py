@@ -1,5 +1,6 @@
 """Offline request-contract tests. No provider, emulator, or credential is contacted."""
 
+import importlib.util
 import io
 import json
 import re
@@ -9,7 +10,7 @@ import unittest
 import urllib.error
 import urllib.request
 from pathlib import Path
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
 from unittest.mock import Mock, patch
 
 sys.path.insert(
@@ -998,6 +999,145 @@ class EchoedCredentialTests(unittest.TestCase):
         chat = OpenAIChat("m", base_url="https://api.example/v1", api_key_env="TEST_GUI_API_KEY")
         quoted = 'q"uote-key'
         self.refused(chat, chat_reply(action(action_type="input_text", index=0, text=quoted)), key=quoted)
+
+    def test_normalized_credentials_are_refused_by_every_keyed_transport(self):
+        for key in (SECRET, *SHORT_KEYS):
+            encoded = "".join(chr(ord(char) + 0xFEE0) for char in key)
+            for text in (encoded, _unicode_escaped(encoded)):
+                raw = action(action_type="input_text", text="PAYLOAD").replace("PAYLOAD", text)
+                chat = OpenAIChat("m", base_url="https://api.example/v1", api_key_env="TEST_GUI_API_KEY")
+                responses = OpenAIResponses("m", api_key_env="TEST_GUI_API_KEY")
+                content = [{"content": [{"type": "output_text", "text": raw}]}]
+                reply = {"id": "r", "model": "m", "status": "completed", "output": content}
+                message = SimpleNamespace(type="text", text=raw)
+                tool = SimpleNamespace(type="tool_use", name="gui_action", input=json.loads(raw))
+                for transport, payload, blocks, reason in (
+                    (chat, chat_reply(raw), [], "end_turn"),
+                    (responses, reply, [], "end_turn"),
+                    (
+                        AnthropicMessages(
+                            "m", base_url="https://api.example", api_key_env="TEST_GUI_API_KEY"
+                        ),
+                        None,
+                        [message],
+                        "end_turn",
+                    ),
+                    (
+                        AnthropicMessages(
+                            "m",
+                            base_url="https://api.example",
+                            api_key_env="TEST_GUI_API_KEY",
+                            structured_mode="tool",
+                        ),
+                        None,
+                        [tool],
+                        "tool_use",
+                    ),
+                ):
+                    sdk_reply = SimpleNamespace(
+                        content=blocks, stop_reason=reason, id="r", model="m", usage=None
+                    )
+                    client = SimpleNamespace(messages=SimpleNamespace(create=Mock(return_value=sdk_reply)))
+                    with self.subTest(
+                        key_length=len(key), transport=type(transport).__name__, escaped=text != encoded
+                    ):
+                        self.refused(transport, payload, client=client, key=key)
+
+    def test_normalized_credentials_are_withheld_from_nested_metadata(self):
+        encoded = "".join(chr(ord(char) + 0xFEE0) for char in SECRET)
+        for text in (encoded, _unicode_escaped(encoded)):
+            with self.subTest(escaped=text != encoded):
+                self.assertEqual(_safe_raw({text: [text]}, SECRET), {WITHHELD: [WITHHELD]})
+        ordinary = {"text": "Schönberg café", "n": 2}
+        self.assertEqual(_safe_raw(ordinary, SECRET), ordinary)
+
+    @unittest.skipUnless(
+        importlib.util.find_spec("numpy") and importlib.util.find_spec("PIL"), "needs numpy and Pillow"
+    )
+    def test_normalized_key_is_refused_before_adapter_and_safe_to_persist_and_replay(self):
+        import numpy as np
+
+        from gui_agent.android_env import AndroidWorldEnvironment
+
+        field = SimpleNamespace(
+            bbox_pixels=SimpleNamespace(x_min=0, y_min=0, x_max=100, y_max=100),
+            text="Name",
+            content_description="",
+            hint_text="",
+            class_name="EditText",
+            is_editable=True,
+            is_clickable=True,
+            is_enabled=True,
+            is_focused=True,
+            resource_id=None,
+        )
+        encoded = "".join(chr(ord(char) + 0xFEE0) for char in SECRET)
+        for text in (encoded, _unicode_escaped(encoded)):
+            raw = action(action_type="input_text", text="PAYLOAD").replace("PAYLOAD", text)
+            native = SimpleNamespace(
+                get_state=lambda **_: SimpleNamespace(
+                    ui_elements=[field], pixels=np.zeros((100, 100, 3), np.uint8)
+                ),
+                execute_action=Mock(),
+            )
+            adapter = AndroidWorldEnvironment(native, None)
+            adapter._foreground_package = lambda: None
+            module = ModuleType("android_world.env.json_action")
+            module.JSONAction = lambda **kwargs: kwargs
+            policy = create_policy(
+                "openai-compatible",
+                "m",
+                base_url="https://api.example/v1",
+                api_key_env="TEST_GUI_API_KEY",
+                images=False,
+            )
+            replies = [
+                FakeResponse({"model": "m", **chat_reply(raw)}),
+                FakeResponse(
+                    {"model": "m", **chat_reply(action(action_type="input_text", text="Schönberg café"))}
+                ),
+            ]
+            with (
+                self.subTest(escaped=text != encoded),
+                tempfile.TemporaryDirectory(dir=TEST_TMP) as tmp,
+                patch.dict(sys.modules, {"android_world.env.json_action": module}),
+                patch.dict("os.environ", {"TEST_GUI_API_KEY": SECRET}),
+                patch("gui_agent.providers.http._open_no_redirect", side_effect=replies) as send,
+            ):
+                agent = GuiAgent(adapter, policy, tmp)
+                result = agent.step("Enter the text.")
+                native.execute_action.assert_not_called()
+                self.assertIn("credential", agent.trace[0]["result"]["error"])
+                agent.step("Enter the text.")
+                native.execute_action.assert_called_once()  # only the subsequent non-secret typing
+                self.assertEqual(agent.trace[-1]["result"]["typed_as"], "Schonberg cafe")
+                persisted = "".join(p.read_text() for p in Path(tmp).glob("*.json*"))
+                replay = send.call_args.args[0].data.decode()
+                kept = persisted + replay + json.dumps(result.data)
+                for forbidden in (SECRET, encoded, _unicode_escaped(encoded)):
+                    self.assertNotIn(forbidden, _decoded(kept))
+
+    def test_non_secret_accented_typing_keeps_normalized_feedback(self):
+        from gui_agent.android_env import device_typed
+
+        raw = action(action_type="input_text", text="Schönberg café")
+        policy = create_policy(
+            "openai-compatible",
+            "m",
+            base_url="https://api.example/v1",
+            api_key_env="TEST_GUI_API_KEY",
+            images=False,
+        )
+        with (
+            patch.dict("os.environ", {"TEST_GUI_API_KEY": SECRET}),
+            patch(
+                "gui_agent.providers.http._open_no_redirect",
+                return_value=FakeResponse({"model": "m", **chat_reply(raw)}),
+            ),
+        ):
+            chosen, _ = policy.decide("Enter text", Observation([{"editable": True, "enabled": True}]), [])
+        self.assertEqual(chosen["text"], "Schönberg café")
+        self.assertEqual(device_typed(chosen["text"]), "Schonberg cafe")
 
     def test_a_request_id_cut_inside_the_key_keeps_no_part_of_it(self):
         request_id = "r" * 194 + SECRET  # the 200-character cap falls inside the key
