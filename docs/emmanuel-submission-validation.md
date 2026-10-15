@@ -6,10 +6,10 @@ official scores of 1.0 and scores of 0.0 for Expense evidence-state and both Osm
 teammate review and remains pending.
 No formal Series 4 episode has started and no RC2 ZIP or final freeze exists.
 
-Local preparation uses `fix/emmanuel-extension-review`: comparison commit `653157d`, package
-checks commit `04969d3`. Both preserve the runtime below. The existing
-[GitHub review branch](https://github.com/felixapel/agentic-ai-group-project/tree/test/emmanuel-improvements)
-is the earlier `e5ab156` snapshot; local preparation is not yet published there. The approved
+Preparation uses the [GitHub review branch `fix/emmanuel-extension-review`](https://github.com/felixapel/agentic-ai-group-project/tree/fix/emmanuel-extension-review):
+comparison commit `653157d`, package checks commit `04969d3`. Both preserve the runtime below.
+Its commit `8049059` passed Gitea CI run 6461 (below). The older branch `test/emmanuel-improvements`
+is the earlier snapshot (`e5ab156` on GitHub, `45ceb672` on Gitea) without these tools. The approved
 [next route](series4-protocol.md) merges Emmanuel's actual PRs into a separate extension,
 then our separate follow-up PR, leaving main unchanged.
 
@@ -119,6 +119,29 @@ SDK 1.12.0; CI resolved 1.14.0 within the declared compatible range. The live en
 uses 1.11.0 and was not upgraded. Root retrieved all four job logs; the parsed record is
 `.superpowers/sdd/emmanuel-submission/G-ci-evidence.json`. GitHub branch publication did not
 dispatch another workflow. This result does not establish CI for subsequent documentation commits.
+
+## Completed CI — review-branch commit `8049059`
+
+[Gitea run 6461, number 21](http://192.168.0.122:3010/felix/agentic-ai-group-project/actions/runs/6461)
+completed successfully for `8049059a51a073bbb87c19b69ff7c42d238c294d` on
+`fix/emmanuel-extension-review`, with the runtime source hash below. It needs the same homelab access.
+
+| Job | Recorded outcome |
+| --- | --- |
+| Ruff lint/format | Pass; 197 files checked for formatting |
+| Linux Python 3.11 | 407 tests, zero skips; SDK 1.14.0 |
+| Linux Python 3.13 | 407 tests, zero skips; SDK 1.14.0 |
+| Docker | 407 tests, the same four documented image-library skips |
+
+No GitHub Actions run exists for this commit: the GitHub workflow runs on pushes to `main` only.
+Run 6461 does not validate any later commit, a manifest-bearing commit or a merged extension.
+
+A Windows review on 15 October 2026 (Windows 11, Python 3.11.15, SDK 1.12.0, image pins
+installed) recomputed the same runtime hash and ran the 407 tests: the pixel, credential and
+provenance regressions executed and passed. Two POSIX-only process-group tests skip there, and
+two symlink tests errored (WinError 1314) because Windows without Developer Mode or admin rights
+cannot create symlinks; a later commit makes those two skip on that error only. Windows is a
+review host, not a live host.
 
 ## Completed CI — Emmanuel's five original PR heads
 
@@ -279,9 +302,13 @@ branch's updated documentation and subsequent CI/live evidence do not silently r
   recording, trace, official verifier score,
   configuration, claim and independent review separately. These smokes will not establish a
   reliable success rate or become a formal study after outcomes are known.
-- New exact-commit CI is needed before describing a later branch HEAD as CI-green. Run6452
-  remains evidence for `45ceb672` only; no new Gitea push or workflow dispatch is implied by
-  publishing documentation on GitHub.
+- New exact-commit CI is needed before describing a later branch HEAD as CI-green. Run 6452
+  remains evidence for `45ceb672` only and run 6461 for `8049059` only; no new Gitea push or
+  workflow dispatch is implied by publishing documentation on GitHub.
+- OsmAnd's live map can change between observation and action. Each such pre-submission
+  refusal consumes one of the three error slots; D09 ended on three of them. The Series 4
+  OsmAnd budgets raise steps and actions but not this error budget, so OsmAnd outcomes partly
+  reflect screen settling. Decide before the runtime freeze whether to accept and report this.
 - Emmanuel's [OsmAnd account](osmand-exploration.md) is author-reported; cited raw collections
   and recordings are unavailable. Its numerical observations remain outside verified tables.
 - The completion gate checks shown values, not persistence; it can miss omitted requirements,

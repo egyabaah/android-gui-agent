@@ -8,9 +8,11 @@ outcome is available. This protocol records the selected design; it does not aut
 
 ## Branches and attribution
 
-`main` / `v1.4.7` remains the preserved submission at `7e495289`. The existing review branch
-`test/emmanuel-improvements` remains available at `e5ab156`. The intended integration branch
-is `test/emmanuel-submission`, starting from the preserved main baseline. Emmanuel Gyabaah's
+`main` / `v1.4.7` remains the preserved submission at `7e495289`. The current review branch is
+`fix/emmanuel-extension-review` (`8049059` passed Gitea run 6461). The older review branch
+`test/emmanuel-improvements` points to `e5ab156` on GitHub and `45ceb672` on Gitea. The
+intended integration branch is `test/emmanuel-submission`, starting from the preserved main
+baseline. Emmanuel Gyabaah's
 actual PRs #62, #63, #64, #65 and #66 merge there in that order, with all 17 original commits
 and author objects intact. Retarget all five actual PRs to the extension before merging any,
 then recheck each head and base before its merge; branch auto-deletion can otherwise retarget
@@ -54,7 +56,8 @@ preserved; a non-default branch does not guarantee GitHub contribution-calendar 
 - Independently review edits and obtain exact-head Gitea CI for the corrected fix-branch
   runtime before generating the formal manifests. The manifest-bearing follow-up PR and the
   actual merged extension commit also need exact-head CI before the runtime tag or any formal
-  episode. The earlier green run 6452 validates `45ceb672`, not a later preparation or merge commit.
+  episode. Green run 6452 validates `45ceb672` and run 6461 validates `8049059`; neither validates
+  a later preparation or merge commit.
 - Confirm the deadline and spending envelope. The actual Moodle size limit remains unknown;
   the local package limit stays 100 MiB. Do not silently reduce this study to fit a deadline.
 

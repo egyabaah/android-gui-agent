@@ -1,14 +1,15 @@
 # Emmanuel's extension: teammate review guide
 
-Updated on 15 October 2026. [GitHub branch: `test/emmanuel-improvements`](https://github.com/felixapel/agentic-ai-group-project/tree/test/emmanuel-improvements).
+Updated on 15 October 2026. [GitHub branch: `fix/emmanuel-extension-review`](https://github.com/felixapel/agentic-ai-group-project/tree/fix/emmanuel-extension-review).
 
 **UNVALIDATED CANDIDATE.** The local package snapshot `v1.5.0-rc.1` is pinned to
-`45ceb672204eb35e476abb8b4f36302fe9b51c7b`; this branch also contains later documentation.
+`45ceb672204eb35e476abb8b4f36302fe9b51c7b`; this branch also contains later tools and documentation.
 It includes Emmanuel Gyabaah's complete original PR stack plus separately attributed
 corrections, tests and documentation.
-Offline/package verification and Gitea CI pass for `45ceb672`; development validation is in
-progress, recorded in the [validation note](emmanuel-submission-validation.md). No newer
-exact-commit CI is claimed. No new formal experimental series has started. Existing `main`,
+Offline/package verification and Gitea CI 6452 pass for `45ceb672`, and Gitea CI 6461 passes
+for the branch commit `8049059` (407 tests). The ten development episodes are recorded in the
+[validation note](emmanuel-submission-validation.md). A later commit needs its own exact-commit
+CI. No new formal experimental series has started. Existing `main`,
 `v1.4.7` and the original talk remain preserved.
 
 ## Approved next branch and comparison
@@ -78,7 +79,7 @@ extension off. Selecting only the original tasks does not reproduce the original
 Use a GitHub account with access to this private repository:
 
 ```bash
-git clone --branch test/emmanuel-improvements --single-branch https://github.com/felixapel/agentic-ai-group-project.git agent
+git clone --branch fix/emmanuel-extension-review --single-branch https://github.com/felixapel/agentic-ai-group-project.git agent
 cd agent
 git log -n 12 --oneline
 ```
@@ -96,8 +97,8 @@ uv run --no-sync ruff format --check .
 Installation can require network access. Keep `--no-sync` so a later uv invocation does not
 remove the image pins. The [README](../README.md#a-run-the-tests-any-os) provides venv/pip commands
 for Linux, macOS and Windows. Tests use fake providers and devices, without paid models or an
-emulator. The published `e5ab156` snapshot runs 363 tests with zero skips; local follow-up
-preparation through `04969d3` runs 407. Docker intentionally skips four
+emulator. The branch runs 407 tests with zero skips on Linux (the older `e5ab156` snapshot ran
+363). Windows skips four (POSIX-only and symlink tests). Docker intentionally skips four
 image-library tests and cannot replace this check.
 
 The exact packaged source is available from its local bundle, which clones onto `45ceb672`.
@@ -149,9 +150,9 @@ D10 OsmAnd evidence-state also scored 0.0 at its error budget: one stale-index r
 invalid policy responses, all before submission. Both failed attempts are retained and pass
 engineering review with those limitations. Request/UI counts, recording hashes and
 DTS diagnostics are in the [validation note](emmanuel-submission-validation.md). Full human
-playback remains pending. Local follow-up tooling adds 44 tests (407 total, zero skips on both
-host interpreters), independent review and a restricted Docker check; no newer exact-head CI
-is claimed. These development cases do not establish reliable success rates for either variant
+playback remains pending. Follow-up tooling adds 44 tests (407 total, zero skips on both
+Linux interpreters), independent review and a restricted Docker check; Gitea CI 6461 passes for
+`8049059`. These development cases do not establish reliable success rates for either variant
 or establish reliable OsmAnd performance. Expense's evidence-state smoke exposes an unfinished
 workflow despite its baseline partner's pass; OsmAnd baseline exposes a stale-target guard
 limitation; its evidence-state partner also exposes invalid policy responses. No further smoke or retry is planned.
@@ -169,7 +170,7 @@ Before integration or submission:
    Keep every started attempt and official score; no retry is planned.
 2. Complete full recording playback by final submission review, as Felix requested; keep human
    review distinct from the engineering review required before the formal study.
-   CI 6452 validates `45ceb672`; a later proposed branch HEAD needs its own exact-commit CI before
+   CI 6452 validates `45ceb672` and CI 6461 `8049059`; a later branch HEAD needs its own exact-commit CI before
    it is called CI-green. No further Gitea push/dispatch is authorized by a GitHub docs update.
 3. Obtain Emmanuel's supporting OsmAnd logs before using its numerical observations as verified
    evidence. They are presently author-reported, outside the 66 historical counted episodes.

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Build a NEW Series4 package; historical tools/outputs are retained separately.
 # Usage: build_package.sh <repo> <version> <staged dir> <out dir>
-# <staged dir> holds presented_2026-10-09.pdf, demo/ (clips + MANIFEST.csv) and videos/videos-*.zip.
+# <staged dir> holds 01_presentation_2026-10-09.pdf, 06_git-repository-v1.4.7.bundle, demo/ (clips +
+# MANIFEST.csv), videos/videos-*.zip and series4-evidence.json (see scripts/submission/README.md).
 set -euo pipefail
 repo=$(realpath "$1"); version=$2; staged=$(realpath "$3"); out=$(realpath "$4")
 here=$(dirname "$(realpath "$0")")

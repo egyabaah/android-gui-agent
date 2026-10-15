@@ -15,7 +15,7 @@ Pixel 6 AVD on API 33.
 For teammate review, clone the named GitHub branch with an account that has repository access:
 
 ```bash
-git clone --branch test/emmanuel-improvements --single-branch https://github.com/felixapel/agentic-ai-group-project.git agent
+git clone --branch fix/emmanuel-extension-review --single-branch https://github.com/felixapel/agentic-ai-group-project.git agent
 cd agent
 python -m venv .venv
 source .venv/bin/activate          # PowerShell: .venv\Scripts\Activate.ps1
@@ -25,7 +25,7 @@ gui-agent --help
 ```
 
 For the exact packaged snapshot instead, clone `06_git-repository-v1.5.0-rc.1.bundle` from
-the extracted ZIP. It lands on `45ceb672`; the GitHub branch includes later documentation.
+the extracted ZIP. It lands on `45ceb672`; the GitHub branch includes later tools and documentation.
 The local tag and ZIP have not been published as a GitHub release. The existing live host's
 environment needs no reinstall for reviewing this branch.
 
@@ -33,7 +33,9 @@ environment needs no reinstall for reviewing this branch.
   standard library.
 - `requirements/test-images.txt` pins test-only NumPy/Pillow so coordinate-pixel and normalized
   credential adapter regressions execute. Both Linux 3.11/3.13 candidate suites ran without
-  skips. Docker intentionally omits image libraries and skips four image-dependent tests;
+  skips. On Windows, two POSIX-only process-group tests skip, and two symlink tests skip unless
+  Developer Mode or admin rights allow creating symlinks. Docker intentionally omits image
+  libraries and skips four image-dependent tests;
   that Docker check alone is insufficient. See [candidate validation](emmanuel-submission-validation.md).
 - `pip install -e ".[dev]"` adds ruff, at the version CI uses.
 - With uv: `uv sync --frozen --all-extras`, then
@@ -50,8 +52,10 @@ environment needs no reinstall for reviewing this branch.
 - Historical CI ran tests on Linux, macOS and Windows with Python 3.11 and 3.13 for every
   release up to `v1.4.4`; it now runs them on Linux (see [CONTRIBUTING](../CONTRIBUTING.md)).
   [Gitea run 6452](http://192.168.0.122:3010/felix/agentic-ai-group-project/actions/runs/6452)
-  validates `45ceb672` on Linux 3.11/3.13 with 363 tests/zero skips; it requires homelab access.
-  Later documentation HEADs have no new exact-commit CI result. See the validation note for
+  validates `45ceb672` on Linux 3.11/3.13 with 363 tests/zero skips, and
+  [run 6461](http://192.168.0.122:3010/felix/agentic-ai-group-project/actions/runs/6461)
+  validates `8049059` with 407 tests/zero skips; both require homelab access. A later HEAD
+  needs its own exact-commit CI. See the validation note for
   local/CI/live SDK versions and evidence availability.
   Earlier 3.12/3.14 checks do not establish support for the changed candidate. To check the published numbers offline, see
   [results/README.md](../results/README.md#check-the-numbers-yourself).

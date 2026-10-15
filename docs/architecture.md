@@ -1,8 +1,9 @@
 # Architecture
 
 This describes the post-presentation runtime packaged locally as `v1.5.0-rc.1` at `45ceb672`
-and available on the GitHub review branch `test/emmanuel-improvements` with later documentation.
-Its completed engineering/package/CI checks, one live smoke and remaining gates are recorded in
+and on the GitHub review branch `fix/emmanuel-extension-review` (same runtime hash, plus later
+comparison and package tools and documentation). Its completed engineering/package/CI checks, the
+ten development episodes (D01–D10) and remaining gates are recorded in
 [emmanuel-submission-validation.md](emmanuel-submission-validation.md). The 66 historical
 episodes used earlier code; their results do not validate this extension.
 

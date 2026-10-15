@@ -6,8 +6,9 @@ work after the 9 October talk. Local engineering/package verification and Gitea 
 All ten planned development smokes are recorded and engineering-reviewed: seven official
 scores of 1.0, Expense evidence-state at 0.0 on its UI-action budget and both OsmAnd variants at
 0.0 on their error budgets. Human playback
-remains pending. Local follow-up preparation is separate from the published review snapshot;
-the cited CI does not validate a later branch HEAD. No new success-rate or
+remains pending. The review branch `fix/emmanuel-extension-review` adds the follow-up tools;
+its commit `8049059` passes Gitea CI 6461 (407 tests). Neither cited CI run validates a later
+branch HEAD. No new success-rate or
 grading claim is made.
 
 ## Relationship to the presented study
@@ -74,7 +75,8 @@ Runtime code commit: `b8b89c10091c19216b6dbf10a710088df1ca63c7`.
 Runtime source SHA-256:
 `0e67be27d12ad9afde5986aa988689d74db9699f35f596abd37ca19110d8a99e`.
 The local candidate tag identifies `45ceb672`, the complete packaged commit. The GitHub
-review branch contains later documentation with the same runtime hash.
+review branch `fix/emmanuel-extension-review` adds later tools and documentation with the same
+runtime hash.
 
 - Linux Python 3.11.15 and 3.13.13: 363 tests each, zero skips, with Anthropic 1.12.0,
   NumPy 2.4.6 and Pillow 12.3.0. Ruff lint/format passes. Both CI configurations now install
@@ -82,7 +84,8 @@ review branch contains later documentation with the same runtime hash.
 - [Gitea CI 6452](http://192.168.0.122:3010/felix/agentic-ai-group-project/actions/runs/6452)
   passes for the packaged commit above: 363 tests/zero skips on Linux 3.11 and 3.13 using
   SDK 1.14.0, plus lint and Docker (four documented skips). Access needs Felix's homelab network;
-  the retained raw job logs are local-only. No exact-commit CI for later documentation is claimed.
+  the retained raw job logs are local-only. Run 6452 does not validate later commits; see run
+  6461 below for `8049059`.
 - Wheel/sdist build and fresh wheel installation pass. Installed skill selection and source
   hash match the checkout. A distinct local Docker image passes offline tests and an 18-row
   plan, with four intentional image-library skips that were exercised in both host suites.
@@ -96,11 +99,13 @@ review branch contains later documentation with the same runtime hash.
   including 363 extracted-source tests with zero skips and 76 canonical historical recordings.
   The unchanged ZIP hash and size are recorded in [SUBMISSION.md](../SUBMISSION.md).
 
-Local Series 4 preparation adds the independently reviewed raw-evidence comparison (`653157d`)
+Series 4 preparation adds the independently reviewed raw-evidence comparison (`653157d`)
 and packaging guards (`04969d3`) without runtime changes. Both full host suites now pass
 407 tests, zero skips; the restricted Docker image passes 407 with four documented image-library
-skips. Historical report bytes remain unchanged. These tooling checks are separate from the
-preserved 363-test RC1 archive/CI evidence above; full RC2 packaging and final-head CI have not run.
+skips. [Gitea CI 6461](http://192.168.0.122:3010/felix/agentic-ai-group-project/actions/runs/6461)
+confirms this for `8049059`. Historical report bytes remain unchanged. These tooling checks are
+separate from the preserved 363-test RC1 archive/CI evidence above; full RC2 packaging and
+merged-extension CI have not run.
 
 Six approved development episodes have official score 1.0: Contacts both variants, Markor note
 both variants, and Markor note plus SMS both variants, all seed 101. Agent completion claims are

@@ -2,34 +2,35 @@
 
 **UNVALIDATED CANDIDATE — Emmanuel's post-presentation extension, available for teammate review.**
 All 17 original commits in PRs [#62–#66](https://github.com/felixapel/agentic-ai-group-project/pull/66)
-are preserved, followed by separately credited reviewer fixes. The reviewed code/package commit
-`45ceb672` passed [Gitea CI run 6452](http://192.168.0.122:3010/felix/agentic-ai-group-project/actions/runs/6452):
-363 tests without skips on both Linux 3.11 and 3.13. Development engineering checks are complete;
-see the current [evidence and limits](docs/emmanuel-submission-validation.md). Later commits retain the same
-runtime hash; that CI run validates its named commit, not a later branch HEAD. Start with
-[the guide](docs/emmanuel-testing.md) and [verification/limits](docs/emmanuel-submission-validation.md).
-Historical results below measure their original tags, not this candidate. [SUBMISSION.md](SUBMISSION.md)
-indexes the verified local `v1.5.0-rc.1` ZIP, pinned to `45ceb672`; new CI/live evidence is separate.
+are preserved, followed by separately credited reviewer fixes. The review branch is
+[`fix/emmanuel-extension-review`](https://github.com/felixapel/agentic-ai-group-project/tree/fix/emmanuel-extension-review).
+Its commit `8049059` passed [Gitea CI run 6461](http://192.168.0.122:3010/felix/agentic-ai-group-project/actions/runs/6461):
+407 tests without skips on both Linux 3.11 and 3.13, and 407 with four documented image-library skips
+in Docker. A CI run validates its named commit only; a later branch HEAD needs its own run. The
+older packaged commit `45ceb672` (`v1.5.0-rc.1`) passed run 6452 with 363 tests. Development
+engineering checks are complete; see the current [evidence and limits](docs/emmanuel-submission-validation.md).
+Start with [the guide](docs/emmanuel-testing.md). Historical results below measure their original
+tags, not this candidate. [SUBMISSION.md](SUBMISSION.md) indexes the verified local `v1.5.0-rc.1`
+ZIP, pinned to `45ceb672`; new CI/live evidence is separate.
 The evaluated `v1.4.7` upload and talk remain unchanged. The CI badge below tracks the repository
 workflow; use the commit-specific evidence above when reviewing this branch.
 
 **Separate extension and Series 4 preparation.** The approved route keeps `main` unchanged:
 merge Emmanuel's actual five PRs into the new
 `test/emmanuel-submission` branch, then merge a separate PR for Felix's follow-up work.
-The local `fix/emmanuel-extension-review` worktree adds an offline provenance comparison and
-reusable package checks. These have no new CI result yet. The selected Series 4 design has
+The `fix/emmanuel-extension-review` branch also adds an offline provenance comparison and
+reusable package checks, covered by run 6461. The selected Series 4 design has
 36 candidate episodes: 24 historical matched cases and 12 new-task cases, with a longer OsmAnd
 budget. No formal episode has started and no final manifest or RC2 ZIP exists. See the
 [protocol and gates](docs/series4-protocol.md) and [package-tool instructions](scripts/submission/README.md).
 
-Local preparation through `04969d3` adds audited comparison and package guards: 407 tests with
+Preparation through `04969d3` adds audited comparison and package guards: 407 tests with
 zero skips on Python 3.11/3.13, independently reviewed. All ten development episodes are
 recorded: seven official scores of 1.0, an Expense score of 0.0 at its UI-action budget and
 both OsmAnd variants scoring 0.0 at their error budgets. D10 includes two invalid policy responses.
-Engineering reviews pass; human playback remains pending. These are separate from the
-published review snapshot and its 363-test CI, and do not establish submission readiness.
-Emmanuel's five original PR heads also have separate green Gitea runs, with optional test skips
-disclosed in the validation note; corrected follow-up CI is still pending.
+Engineering reviews pass; human playback remains pending. These do not establish submission
+readiness. Emmanuel's five original PR heads also have separate green Gitea runs (6455 and 6457–6460),
+with optional test skips disclosed in the validation note.
 
 Human playback is deferred to teammate review and remains a submission-readiness gate.
 
@@ -202,7 +203,7 @@ No emulator, model or key. Clone the review branch with a GitHub account that ha
 this private repository. On macOS and Linux:
 
 ```bash
-git clone --branch test/emmanuel-improvements --single-branch https://github.com/felixapel/agentic-ai-group-project.git agent
+git clone --branch fix/emmanuel-extension-review --single-branch https://github.com/felixapel/agentic-ai-group-project.git agent
 cd agent
 python3 -m venv .venv
 source .venv/bin/activate
@@ -214,7 +215,7 @@ gui-agent plan --phase final
 Windows (PowerShell):
 
 ```powershell
-git clone --branch test/emmanuel-improvements --single-branch https://github.com/felixapel/agentic-ai-group-project.git agent
+git clone --branch fix/emmanuel-extension-review --single-branch https://github.com/felixapel/agentic-ai-group-project.git agent
 cd agent
 py -3.13 -m venv .venv
 .venv\Scripts\Activate.ps1
@@ -224,8 +225,9 @@ gui-agent plan --phase final
 ```
 
 To inspect the exact packaged snapshot instead, clone `06_git-repository-v1.5.0-rc.1.bundle`
-from the extracted local ZIP. It lands on `45ceb672`; the GitHub branch also carries later
-documentation. The candidate tag and ZIP have not been published as a GitHub release.
+from the extracted local ZIP. It lands on `45ceb672` (363 tests); the GitHub branch also carries
+the later comparison and package tools and documentation. The candidate tag and ZIP have not been
+published as a GitHub release.
 
 `py -3.13` picks an installed Python 3.13; any 3.11 or newer works (`py -0` lists them). If
 PowerShell refuses to run `Activate.ps1`, allow scripts for this window first:
@@ -238,9 +240,12 @@ Or, with [uv](https://docs.astral.sh/uv/) on any OS (it fetches Python 3.11 itse
 `uv run --no-sync gui-agent plan --phase final`. Reinstall the test-only image pins after any
 later exact sync that removes them.
 
-**It worked if** the local suite ends with `Ran 363 tests` and `OK`, with zero skips, and the plan prints
+**It worked if** the local suite ends with `Ran 407 tests` and `OK`, and the plan prints
 `18 pending rows; 0 model/emulator calls.` Problems: [setup.md](docs/setup.md#troubleshooting).
-Docker's four intentional image-library skips are documented separately in the validation note.
+Linux CI has zero skips with the SDK and image pins installed; macOS is expected to match but
+has not been rerun on this branch. Windows skips four: two POSIX-only process-group tests, and two
+symlink tests unless Developer Mode or admin rights allow creating symlinks. Docker's four
+intentional image-library skips are documented separately in the validation note.
 
 ### B. Check the published numbers
 
@@ -275,7 +280,7 @@ Follow [docs/setup.md](docs/setup.md#live-host-linux) once: install the prerequi
 emulates the phone), set up the task apps, and put your `ANTHROPIC_API_KEY` in `.env`. After that, start the
 emulator ([setup step 2](docs/setup.md#2-start-the-emulator)) and run an episode. For this
 candidate, each live episode needs its own reviewed command, limits and approval under
-[AGENTS.md](AGENTS.md); the example below is not authorization to start the remaining smokes.
+[AGENTS.md](AGENTS.md); the example below is not authorization to start any episode.
 
 ```bash
 tmux new-session -d -s aw-emulator "$HOME/Android/Sdk/emulator/emulator -avd AgenticTum_Disposable -port 5554 -no-snapshot -grpc 8554 -no-window -no-audio"
@@ -338,12 +343,28 @@ task walkthroughs, video review and failure annotation, failure analysis, slides
 rehearsal (defined in [presentation.md](docs/presentation.md); people are assigned in the
 repository issues). See [CONTRIBUTING.md](CONTRIBUTING.md) for how we work.
 
-Emmanuel also authored the post-presentation task/screen/provenance/app-skill extension and its
-exploratory account (PRs #62–#66, 17 original commits). The subsequent three defect fixes,
-regressions, CI dependency setup, documentation and candidate packaging were Codex-assisted
-under Felix's configured commit identity, with independent read-only agent reviews. Codex executed
-the separately labelled Contacts development smoke under Felix's specific authorization. Its
-official score, recording and agent review remain separate from full playback or human sign-off.
+Emmanuel Gyabaah also designed and authored the post-presentation extension itself, in 17
+original commits that keep his authorship:
+
+- [#62](https://github.com/felixapel/agentic-ai-group-project/pull/62): the opt-in
+  `ExpenseAddMultipleFromMarkor` and `OsmAndTrack` tasks, task-parameter serialization,
+  cross-app progress notes, loop alerts and scrolling inside an element.
+- [#63](https://github.com/felixapel/agentic-ai-group-project/pull/63): pixel-aware progress
+  and tap checks, screen settling, status-bar exclusion and feedback on typed accents.
+- [#64](https://github.com/felixapel/agentic-ai-group-project/pull/64): cross-app value
+  provenance in the completion gate, selection markers, unsourced-typing alerts,
+  first-infeasible feedback and preserving partial work.
+- [#65](https://github.com/felixapel/agentic-ai-group-project/pull/65): app skills, with the
+  OsmAnd skill.
+- [#66](https://github.com/felixapel/agentic-ai-group-project/pull/66): the OsmAnd exploration
+  account in [osmand-exploration.md](docs/osmand-exploration.md).
+
+Felix's separate follow-up commits on top of them were Codex-assisted, with independent
+read-only agent reviews. They hold three defect fixes, regressions, CI dependency setup,
+documentation and candidate packaging tools; a later Windows review and documentation update
+was assisted by Claude Code. The ten separately labelled development episodes (D01–D10) ran
+under Felix's specific authorization. Their official scores, recordings and
+engineering reviews remain separate from full playback or human sign-off.
 
 **AI assistance.** The code and docs were written with AI coding assistants (Claude Code,
 Codex), directed and reviewed by the team. Every verified historical result comes from a recorded

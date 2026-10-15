@@ -7,9 +7,11 @@ includes Emmanuel Gyabaah's 17 original commits from PRs #62–#66 and three sep
 credited reviewer fixes. The exact packaged commit `45ceb672` passes local engineering/package
 checks and [Gitea CI 6452](http://192.168.0.122:3010/felix/agentic-ai-group-project/actions/runs/6452).
 Development engineering checks are complete; formal live validation remains incomplete. The
-[GitHub review branch](https://github.com/felixapel/agentic-ai-group-project/tree/test/emmanuel-improvements)
-includes later documentation, for which no newer exact-commit CI is claimed. The ZIP has not
-been uploaded. The evaluated `v1.4.7` submission and the talk as given are preserved.
+[GitHub review branch `fix/emmanuel-extension-review`](https://github.com/felixapel/agentic-ai-group-project/tree/fix/emmanuel-extension-review)
+adds the comparison and package tools and later documentation; its commit `8049059` passed
+[Gitea CI 6461](http://192.168.0.122:3010/felix/agentic-ai-group-project/actions/runs/6461)
+(407 tests). Later commits need their own exact-commit CI. The ZIP has not been uploaded.
+The evaluated `v1.4.7` submission and the talk as given are preserved.
 
 ## Next candidate and preserved ZIP
 
@@ -34,7 +36,7 @@ preserved ZIP; its PDFs/source/bundle still describe their pre-live/pre-CI snaps
 
 | Artifact | Identity and availability |
 | --- | --- |
-| Review branch | `test/emmanuel-improvements` on GitHub; includes later documentation |
+| Review branch | `fix/emmanuel-extension-review` on GitHub; adds later tools and documentation |
 | Packaged commit/local tag | `45ceb672204eb35e476abb8b4f36302fe9b51c7b`, `v1.5.0-rc.1`; tag not published |
 | Verified ZIP | `AgenticAI_GroupProject_AndroidWorld_v1.5.0-rc.1.zip`; local-only, not attached to this branch |
 | Size | 101,603,213 bytes; below 100 MiB but above decimal 100 MB; Moodle cap unconfirmed |
@@ -153,7 +155,7 @@ cloned repository root:
 
 ```bash
 python -m pip install -e ".[anthropic]" -r requirements/test-images.txt
-python -B -m unittest discover -s tests   # 363 tests; zero skips with SDK and image dependencies
+python -B -m unittest discover -s tests   # 407 tests (ZIP: 363); zero Linux skips with SDK/image deps
 gui-agent plan --phase final              # lists the 18 final cases; 0 model or emulator calls
 ```
 
@@ -168,10 +170,10 @@ the git bundle) and a live host: Linux x86-64 with KVM, the Android emulator and
   Series-3 rerun checks out `v1.4.0` or `v1.4.7`; v1.0.0 and series 2 use their own tags.
 - This preserved index's first-live checkpoint was Contacts baseline/101: score 1.0,
   seven steps/requests, confirmed teardown and 17 recording timestamp diagnostics. The current
-  current development status is in the [validation note](docs/emmanuel-submission-validation.md).
+  development status (ten episodes, D01–D10) is in the [validation note](docs/emmanuel-submission-validation.md).
   Full human playback remains pending. New collections/videos are outside this preserved ZIP.
-- Gitea CI 6452 validates `45ceb672`. Later documentation commits require new exact-commit CI
-  before being called CI-green. Offline plans/tests are not verifier results.
+- Gitea CI 6452 validates `45ceb672`; run 6461 validates `8049059`. Any later commit requires
+  new exact-commit CI before being called CI-green. Offline plans/tests are not verifier results.
 - OsmAnd exploration is author-reported with unavailable supporting logs, outside verified
   tables. Gate/coordinate limitations remain; see `docs/emmanuel-submission-validation.md`.
 - The local ZIP cap is 100 MiB; the actual Moodle limit is unconfirmed. The new raw recording
