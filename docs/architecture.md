@@ -1,7 +1,8 @@
 # Architecture
 
-This describes the post-presentation candidate, proposed local tag `v1.5.0-rc.1`.
-Its engineering checks and open live/CI gates are recorded in
+This describes the post-presentation runtime packaged locally as `v1.5.0-rc.1` at `45ceb672`
+and available on the GitHub review branch `test/emmanuel-improvements` with later documentation.
+Its completed engineering/package/CI checks, one live smoke and remaining gates are recorded in
 [emmanuel-submission-validation.md](emmanuel-submission-validation.md). The 66 historical
 episodes used earlier code; their results do not validate this extension.
 

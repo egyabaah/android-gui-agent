@@ -1,12 +1,36 @@
-# Local candidate: a GUI agent for AndroidWorld
+# Submission candidate: a GUI agent for AndroidWorld
 
 TUM Agentic AI block course, group project, presented on 9 October 2026.
 
-**UNVALIDATED CANDIDATE — `v1.5.0-rc.1` (local only, 15 October 2026).** The implementation
+**UNVALIDATED CANDIDATE — `v1.5.0-rc.1` package snapshot, 15 October 2026.** The implementation
 includes Emmanuel Gyabaah's 17 original commits from PRs #62–#66 and three separately
-credited reviewer fixes. Offline engineering checks pass; required recorded live validation
-and exact-candidate CI remain open. This package is not submission-ready and has not been
-uploaded. The evaluated `v1.4.7` submission and the talk as given are preserved.
+credited reviewer fixes. The exact packaged commit `45ceb672` passes local engineering/package
+checks and [Gitea CI 6452](http://192.168.0.122:3010/felix/agentic-ai-group-project/actions/runs/6452).
+One of ten planned development smokes is recorded; live validation remains incomplete. The
+[GitHub review branch](https://github.com/felixapel/agentic-ai-group-project/tree/test/emmanuel-improvements)
+includes later documentation, for which no newer exact-commit CI is claimed. The ZIP has not
+been uploaded. The evaluated `v1.4.7` submission and the talk as given are preserved.
+
+## Review branch and preserved ZIP
+
+For teammate setup and offline commands, start with the [review guide](docs/emmanuel-testing.md).
+The [validation note](docs/emmanuel-submission-validation.md) records current CI, the single
+live outcome, evidence availability and open gates. These Markdown updates are newer than the
+preserved ZIP; its PDFs/source/bundle still describe their pre-live/pre-CI snapshot.
+
+| Artifact | Identity and availability |
+| --- | --- |
+| Review branch | `test/emmanuel-improvements` on GitHub; includes later documentation |
+| Packaged commit/local tag | `45ceb672204eb35e476abb8b4f36302fe9b51c7b`, `v1.5.0-rc.1`; tag not published |
+| Verified ZIP | `AgenticAI_GroupProject_AndroidWorld_v1.5.0-rc.1.zip`; local-only, not attached to this branch |
+| Size | 101,603,213 bytes; below 100 MiB but above decimal 100 MB; Moodle cap unconfirmed |
+| Verification | Archive/install/tests, reports, bundle/authorship, PDFs and historical media: PASS; independent agent review approved |
+
+ZIP SHA-256: `db017e5d45fe9af5ac557b7ec0fe4dd44da001ca377b235545c5b911089b7a74`.
+On Felix's host it is under
+`runs/emmanuel-submission-candidate-2026-10-15/out-reviewed/`; package verification is under
+the adjacent `verification/` directory. New CI/live artifacts remain separate local files,
+not downloads available through this GitHub branch.
 
 **Group:** Felix Apel, Emmanuel Gyabaah, Fiorella Medina, Yihan Xue, Gary Onofre.
 Their student numbers are on the Moodle copy of this page (`00_START_HERE.pdf`) and on the title
@@ -18,8 +42,8 @@ Anthropic API. Benchmark: AndroidWorld at commit `2dfc5ca`, scored only by its o
 
 ## Review it in ten minutes
 
-Nothing in the folder needs to be unzipped again, and the PDFs and videos open with a double
-click.
+The following describes the extracted ZIP. Nothing in that folder needs to be unzipped again,
+and the PDFs and videos open with a double click.
 
 1. `01_presentation_2026-10-09.pdf`: the talk as given, then two pages of corrections.
 2. `03_demo/`: the demo episode (46 s), and one composite case before and after the fix (21 s each).
@@ -53,7 +77,7 @@ The candidate is one ZIP, `AgenticAI_GroupProject_AndroidWorld_v1.5.0-rc.1.zip`,
 | `05_source-code/` | the repository at local candidate `v1.5.0-rc.1`: code (`src/`), tests, docs, frozen inputs (`data/`) and all results (`results/`: reports, run logs, raw traces, failure annotations, one page per episode) |
 | `06_git-repository-v1.5.0-rc.1.bundle` | full candidate history, original Emmanuel authorship, historical release tags and local candidate ref; `git clone 06_git-repository-v1.5.0-rc.1.bundle agent && cd agent` lands on the candidate |
 | `06_git-repository-v1.4.7.bundle` | unchanged historical bundle named by the presentation's existing errata; its clone lands on historical `v1.4.7` |
-| `07_post_presentation_extension.pdf` | separate dated extension; actual fixes/checks, contributor credit, unavailable evidence and open live/CI gates |
+| `07_post_presentation_extension.pdf` | separate dated extension; fixes/checks, contributor credit and the open live/CI gates as recorded before this ZIP was built; newer status is in this branch's Markdown |
 | `SHA256SUMS.txt` | the SHA-256 of every file above |
 
 **About the videos.** The original recordings (1080×2400 VP9 WebM, about 4.5 GB for the counted
@@ -63,8 +87,8 @@ file and that file's SHA-256. The originals, and a screenshot zip per episode (a
 together), stay attached to the `v1.0.0`, `v1.1.0` and `v1.4.1` releases of the repository; the
 episode pages show the same screenshots as contact sheets.
 
-**Candidate state:** local tag `v1.5.0-rc.1`; package/source/bundle checks identify its full
-commit. Runtime source SHA-256:
+**Packaged state:** local tag `v1.5.0-rc.1`, commit
+`45ceb672204eb35e476abb8b4f36302fe9b51c7b`. Runtime source SHA-256:
 `0e67be27d12ad9afde5986aa988689d74db9699f35f596abd37ca19110d8a99e`.
 The historical `v1.4.7` remains at `7e495289d9df86270f85ce7a6bb766994070fa25`.
 Published results were produced at `v1.0.0` (final), `v1.1.0` (series 2) and `v1.4.0`
@@ -110,10 +134,10 @@ cases per cell cannot show a difference either way. Cost: $0.44, $0.46 and $0.50
 ## Check it yourself
 
 No API key or emulator is needed (Python 3.11 or newer; installing the dependencies needs network
-access once):
+access once). From the extracted ZIP first enter `05_source-code`; from GitHub start at the
+cloned repository root:
 
 ```bash
-cd 05_source-code
 python -m pip install -e ".[anthropic]" -r requirements/test-images.txt
 python -B -m unittest discover -s tests   # 363 tests; zero skips with SDK and image dependencies
 gui-agent plan --phase final              # lists the 18 final cases; 0 model or emulator calls
@@ -128,11 +152,17 @@ the git bundle) and a live host: Linux x86-64 with KVM, the Android emulator and
 
 - The candidate changes runtime/prompt/skill behavior and refuses historical manifests. A
   Series-3 rerun checks out `v1.4.0` or `v1.4.7`; v1.0.0 and series 2 use their own tags.
-- No new candidate live validation or exact-commit CI exists. Ten development episodes are
-  planned, subject to approval before each run. Offline plans/tests are not verifier results.
+- Contacts baseline/101 has one recorded official score 1.0, seven steps/requests and confirmed
+  teardown. Nine development episodes remain unexecuted and individually unapproved. Recording
+  decode has 17 timestamp diagnostics; full playback review remains pending. One case does not
+  establish reliability. The new collection/video is not included in this preserved ZIP.
+- Gitea CI 6452 validates `45ceb672`. Later documentation commits require new exact-commit CI
+  before being called CI-green. Offline plans/tests are not verifier results.
 - OsmAnd exploration is author-reported with unavailable supporting logs, outside verified
   tables. Gate/coordinate limitations remain; see `docs/emmanuel-submission-validation.md`.
-- The local ZIP cap is 100 MiB; the actual Moodle limit is unconfirmed. Nothing is uploaded.
+- The local ZIP cap is 100 MiB; the actual Moodle limit is unconfirmed. The new raw recording
+  exceeds the ZIP's remaining space. Preserve historical evidence when choosing a supported
+  media-delivery method. Nothing is uploaded.
 - Every failed episode has a recorded failure class. Watching every video in full, our own stricter
   rule, is not finished: the passing episodes, including all of series 3, are not reviewed.
 - Neither seed set is unseen by series 3, so series 3 measures reruns of known cases.

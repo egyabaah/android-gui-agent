@@ -1,14 +1,19 @@
 # Post-presentation extension — 15 October 2026
 
-**UNVALIDATED CANDIDATE — local `v1.5.0-rc.1`.** This supplement describes work after the
-9 October talk. Offline engineering verification passes; recorded live validation and CI
-for the exact candidate commit remain open. It makes no new success-rate or grading claim.
+**UNVALIDATED CANDIDATE — live validation remains incomplete.** This supplement describes
+work after the 9 October talk. Local engineering/package verification and Gitea CI pass for
+`45ceb672204eb35e476abb8b4f36302fe9b51c7b`, the existing local `v1.5.0-rc.1` snapshot.
+One of ten planned development smokes is recorded. This GitHub branch carries newer
+documentation; the cited CI does not validate a later branch HEAD. No new success-rate or
+grading claim is made.
 
 ## Relationship to the presented study
 
 The original 27-slide presentation plus its two existing errata pages is retained unchanged
 as `01_presentation_2026-10-09.pdf`. This is a separate supplement,
-`07_post_presentation_extension.pdf`; it does not rewrite what was presented.
+`07_post_presentation_extension.pdf`; it does not rewrite what was presented. The PDF inside
+the preserved ZIP predates the CI/live evidence added to this Markdown. Updating the branch
+does not replace that PDF, bundle or archive.
 
 The 66 counted episodes still belong to their frozen Series 1–3 runtimes: 12/18, 23/24 and
 24/24 official passes. Neither a completion-gate benefit nor an evidence-state advantage was
@@ -33,8 +38,9 @@ the candidate's ancestry, ending at `975563498e84c49e8aa18dc1a87532d247d29450`.
 His earlier transcript memory, progress tracking and caching were already part of the
 evaluated project. The subsequent three corrections, regressions, CI test dependencies,
 documentation and candidate packaging were Codex-assisted work under Felix Apel's local
-Git identity. They have separate commits and independent read-only agent reviews; no new
-human sign-off or live-run authorship is implied. The project retains its AI-assistance
+Git identity. They have separate commits and independent read-only agent reviews. Codex also
+executed the one Contacts development smoke under Felix's specific approval; neither that
+execution nor agent review is human sign-off. The project retains its AI-assistance
 disclosure: code and documentation were developed with Claude Code/Codex under team direction.
 
 ## What changes in this candidate
@@ -64,12 +70,16 @@ Three reproduced defects were corrected separately, with failing regression test
 Runtime code commit: `b8b89c10091c19216b6dbf10a710088df1ca63c7`.
 Runtime source SHA-256:
 `0e67be27d12ad9afde5986aa988689d74db9699f35f596abd37ca19110d8a99e`.
-The local candidate tag identifies the later complete documentation/package commit, with
-the same runtime hash.
+The local candidate tag identifies `45ceb672`, the complete packaged commit. The GitHub
+review branch contains later documentation with the same runtime hash.
 
 - Linux Python 3.11.15 and 3.13.13: 363 tests each, zero skips, with Anthropic 1.12.0,
   NumPy 2.4.6 and Pillow 12.3.0. Ruff lint/format passes. Both CI configurations now install
-  the test-only image dependencies; remote CI has not run for this candidate.
+  the test-only image dependencies.
+- [Gitea CI 6452](http://192.168.0.122:3010/felix/agentic-ai-group-project/actions/runs/6452)
+  passes for the packaged commit above: 363 tests/zero skips on Linux 3.11 and 3.13 using
+  SDK 1.14.0, plus lint and Docker (four documented skips). Access needs Felix's homelab network;
+  the retained raw job logs are local-only. No exact-commit CI for later documentation is claimed.
 - Wheel/sdist build and fresh wheel installation pass. Installed skill selection and source
   hash match the checkout. A distinct local Docker image passes offline tests and an 18-row
   plan, with four intentional image-library skips that were exercised in both host suites.
@@ -79,6 +89,18 @@ the same runtime hash.
 - Six historical reports with available raw inputs regenerate successfully and match their
   committed summaries/logs/indexes. The guard rejects both changed scratch output and failed
   generation. All 455 inventoried historical data/results/slide file hashes remain unchanged.
+- The fresh ZIP passes archive/source-install/report, bundle/authorship, PDF and media checks,
+  including 363 extracted-source tests with zero skips and 76 canonical historical recordings.
+  The unchanged ZIP hash and size are recorded in [SUBMISSION.md](../SUBMISSION.md).
+
+The first approved smoke, Contacts baseline/seed 101, receives an official score 1.0 and the
+agent claims completion after seven steps/requests and six UI submissions. Recording collection
+and teardown agree; no retry or uncertain submission occurred. The 50.597 s raw recording decodes
+with 17 nonmonotonic-DTS diagnostics. Screenshot/trace and independent agent review agree;
+full playback/human review remain pending. Raw evidence and generated pages remain local-only,
+outside the preserved ZIP and the GitHub clone. See [candidate validation](emmanuel-submission-validation.md)
+for collection/attempt IDs, recording hash, configuration and availability. This one case does
+not validate all tasks or estimate a reliable success rate.
 
 The OsmAnd account reports development outcomes on a few known seeds. Its cited raw run
 collections and recordings are unavailable here. All numerical observations are therefore
@@ -87,10 +109,11 @@ They cannot establish a reliable workflow or an independently checked causal ski
 
 ## Remaining gates and limitations
 
-Ten development/regression episodes are prepared: five tasks, seed 101, both variants. Each
-needs specific approval, the named `AgenticTum_Disposable` AVD, declared request/time/spending
-limits, a recording and the official verifier. The emulator is stopped; installed app/map
-readiness remains unverified. No paid request or device reset has been made for this candidate.
+Ten development/regression episodes were prepared: five tasks, seed 101, both variants. One
+has run, nine remain unexecuted and individually unapproved. Each needs specific approval,
+the named `AgenticTum_Disposable` AVD, declared request/time/spending limits, a recording and
+the official verifier. Expense/OsmAnd installed-app/map readiness remains unverified; no
+exploration-app setup was performed for this validation.
 Every started attempt must be retained, including failures/aborts. These smokes will not become
 a formal study retrospectively. A separate full comparison would require 36 episodes, including
 the original six confirmation episodes, and separate authorization.
@@ -100,12 +123,14 @@ misclassify some expense provenance. The coordinate recheck cannot eliminate the
 before AndroidWorld acts and can refuse local animation. Passing offline tests does not close
 these live limits. Full playback review of historical passing episodes is also still open.
 
-The candidate package must pass its separate archive, checksum, source-install, historical
-report, bundle/authorship, PDF and media verification. Its index records this status separately
-from live/CI readiness. The 100 MiB local cap remains; Moodle's actual limit is unconfirmed.
+Package verification passed for the preserved `45ceb672` snapshot and remains separate from
+live readiness or CI for a later proposed commit. The 100 MiB local cap remains; Moodle's actual
+limit is unconfirmed. The ZIP is 101,603,213 bytes, above decimal 100 MB, and cannot fit the new
+raw recording within the remaining local-cap space. Historical evidence must remain preserved.
 The evaluated `v1.4.7` ZIP remains untouched as the fallback. Upload, release and integration
 are separate maintainer decisions. Original PR order and the squash-only repository setting
 must be reconciled while preserving Emmanuel's commits and credit.
 
-See `05_source-code/docs/emmanuel-submission-validation.md` for the evidence ledger summary
-and `05_source-code/SUBMISSION.md` for the candidate package index.
+See [candidate validation](emmanuel-submission-validation.md) for the evidence summary and
+[SUBMISSION.md](../SUBMISSION.md) for the package index. Inside the ZIP those documents live
+under `05_source-code/` and retain their earlier snapshot status.

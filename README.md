@@ -1,13 +1,17 @@
 # GUI agent for AndroidWorld
 
-**UNVALIDATED CANDIDATE — Emmanuel's post-presentation extension (`v1.5.0-rc.1`, local only).**
+**UNVALIDATED CANDIDATE — Emmanuel's post-presentation extension, available for teammate review.**
 All 17 original commits in PRs [#62–#66](https://github.com/felixapel/agentic-ai-group-project/pull/66)
-are preserved, followed by separately credited reviewer fixes. Linux 3.11/3.13 each pass 363
-tests without skips; recorded live validation and exact-candidate CI remain open. Start with
+are preserved, followed by separately credited reviewer fixes. The reviewed code/package commit
+`45ceb672` passed [Gitea CI run 6452](http://192.168.0.122:3010/felix/agentic-ai-group-project/actions/runs/6452):
+363 tests without skips on both Linux 3.11 and 3.13. One of ten planned development episodes
+is recorded; live validation remains incomplete. Later documentation commits retain the same
+runtime hash; that CI run validates its named commit, not a later branch HEAD. Start with
 [the guide](docs/emmanuel-testing.md) and [verification/limits](docs/emmanuel-submission-validation.md).
 Historical results below measure their original tags, not this candidate. [SUBMISSION.md](SUBMISSION.md)
-indexes the fresh local candidate; the evaluated `v1.4.7` upload and talk remain unchanged.
-The CI badge below tracks the repository workflow, not proof for this local candidate.
+indexes the verified local `v1.5.0-rc.1` ZIP, pinned to `45ceb672`; new CI/live evidence is separate.
+The evaluated `v1.4.7` upload and talk remain unchanged. The CI badge below tracks the repository
+workflow; use the commit-specific evidence above when reviewing this branch.
 
 [![CI](https://github.com/felixapel/agentic-ai-group-project/actions/workflows/ci.yml/badge.svg)](https://github.com/felixapel/agentic-ai-group-project/actions/workflows/ci.yml)
 
@@ -134,6 +138,7 @@ Details: [results](docs/results.md), [failure analysis](docs/failure-analysis.md
 
 | You want | Go to |
 | --- | --- |
+| Review Emmanuel's extension and the separate fixes | [Teammate guide](docs/emmanuel-testing.md) · [verification, one live outcome and remaining gates](docs/emmanuel-submission-validation.md) |
 | The results and what they mean | [docs/results.md](docs/results.md) |
 | Every episode: goal, video, every screen, every step | v1.0.0: [results/episodes](results/episodes/README.md) · series 2: [results/series2/episodes](results/series2/episodes/README.md) · series 3: [results/series3/episodes](results/series3/episodes/README.md) |
 | Videos and full-size screenshots | the [v1.0.0](https://github.com/felixapel/agentic-ai-group-project/releases/tag/v1.0.0), [v1.1.0](https://github.com/felixapel/agentic-ai-group-project/releases/tag/v1.1.0) (series 2) and [v1.4.1](https://github.com/felixapel/agentic-ai-group-project/releases/tag/v1.4.1) (series 3) releases, `SHA256SUMS` included |
@@ -172,11 +177,11 @@ Pick what you want to do. Everything except live runs works on Windows, macOS an
 
 ### A. Run the tests (any OS)
 
-No emulator, model or key. From the candidate package folder (the local tag is not published),
-macOS and Linux:
+No emulator, model or key. Clone the review branch with a GitHub account that has access to
+this private repository. On macOS and Linux:
 
 ```bash
-git clone 06_git-repository-v1.5.0-rc.1.bundle agent
+git clone --branch test/emmanuel-improvements --single-branch https://github.com/felixapel/agentic-ai-group-project.git agent
 cd agent
 python3 -m venv .venv
 source .venv/bin/activate
@@ -188,7 +193,7 @@ gui-agent plan --phase final
 Windows (PowerShell):
 
 ```powershell
-git clone 06_git-repository-v1.5.0-rc.1.bundle agent
+git clone --branch test/emmanuel-improvements --single-branch https://github.com/felixapel/agentic-ai-group-project.git agent
 cd agent
 py -3.13 -m venv .venv
 .venv\Scripts\Activate.ps1
@@ -196,6 +201,10 @@ python -m pip install -e ".[anthropic]" -r requirements/test-images.txt
 python -B -m unittest discover -s tests
 gui-agent plan --phase final
 ```
+
+To inspect the exact packaged snapshot instead, clone `06_git-repository-v1.5.0-rc.1.bundle`
+from the extracted local ZIP. It lands on `45ceb672`; the GitHub branch also carries later
+documentation. The candidate tag and ZIP have not been published as a GitHub release.
 
 `py -3.13` picks an installed Python 3.13; any 3.11 or newer works (`py -0` lists them). If
 PowerShell refuses to run `Activate.ps1`, allow scripts for this window first:
@@ -243,10 +252,12 @@ To test your API key from Docker, put it in `.env` (`cp .env.example .env`) and 
 Follow [docs/setup.md](docs/setup.md#live-host-linux) once: install the prerequisites, run
 `scripts/setup_androidworld.sh` (it also creates the AVD, the Android Virtual Device that
 emulates the phone), set up the task apps, and put your `ANTHROPIC_API_KEY` in `.env`. After that, start the
-emulator ([setup step 2](docs/setup.md#2-start-the-emulator)) and run an episode:
+emulator ([setup step 2](docs/setup.md#2-start-the-emulator)) and run an episode. For this
+candidate, each live episode needs its own reviewed command, limits and approval under
+[AGENTS.md](AGENTS.md); the example below is not authorization to start the remaining smokes.
 
 ```bash
-tmux new-session -d -s aw-emulator "$HOME/Android/Sdk/emulator/emulator -avd AgenticTum_Disposable -port 5554 -no-snapshot -grpc localhost:8554 -no-window -no-audio"
+tmux new-session -d -s aw-emulator "$HOME/Android/Sdk/emulator/emulator -avd AgenticTum_Disposable -port 5554 -no-snapshot -grpc 8554 -no-window -no-audio"
 sleep 20                           # the emulator boots in about 12 s
 export PATH="$HOME/.local/share/androidworld/venv/bin:$PATH"
 gui-agent doctor --live            # every check must say [ok]
@@ -309,8 +320,9 @@ repository issues). See [CONTRIBUTING.md](CONTRIBUTING.md) for how we work.
 Emmanuel also authored the post-presentation task/screen/provenance/app-skill extension and its
 exploratory account (PRs #62–#66, 17 original commits). The subsequent three defect fixes,
 regressions, CI dependency setup, documentation and candidate packaging were Codex-assisted
-under Felix's local commit identity, with independent read-only agent reviews. No new live-run
-authorship or human approval is claimed.
+under Felix's configured commit identity, with independent read-only agent reviews. Codex executed
+the separately labelled Contacts development smoke under Felix's specific authorization. Its
+official score, recording and agent review remain separate from full playback or human sign-off.
 
 **AI assistance.** The code and docs were written with AI coding assistants (Claude Code,
 Codex), directed and reviewed by the team. Every verified historical result comes from a recorded

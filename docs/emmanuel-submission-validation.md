@@ -1,14 +1,17 @@
 # Post-presentation candidate validation — 15 October 2026
 
-**UNVALIDATED CANDIDATE — proposed local tag `v1.5.0-rc.1`.** Offline engineering checks pass.
-Required recorded live validation and CI for the exact packaged commit remain open. This
-candidate must not be described as submission-ready while either gate is open.
+**UNVALIDATED CANDIDATE — live validation is incomplete.** The reviewed code/package commit
+`45ceb672204eb35e476abb8b4f36302fe9b51c7b` passes local engineering/package checks and Gitea CI.
+One of ten planned development episodes is recorded. The
+[GitHub review branch](https://github.com/felixapel/agentic-ai-group-project/tree/test/emmanuel-improvements)
+also carries later documentation; no exact-commit CI result is claimed for a later branch HEAD.
 
 Runtime code commit: `b8b89c10091c19216b6dbf10a710088df1ca63c7`.
 Source SHA-256 (all package Python paths/bytes and app-skill files):
 `0e67be27d12ad9afde5986aa988689d74db9699f35f596abd37ca19110d8a99e`.
-Later CI/docs/package commits preserve this runtime hash; the local tag and package verification
-record identify the complete archive commit. No candidate release has been published.
+The existing local tag `v1.5.0-rc.1` and verified ZIP are pinned to the commit identified above.
+Later documentation preserves this runtime hash. The ZIP remains its pre-live/pre-CI snapshot;
+newer evidence below is retained separately. No candidate tag, release or ZIP has been uploaded.
 
 ## Attribution and preserved evidence
 
@@ -56,34 +59,103 @@ were weakened and no architecture redesign or unrelated issue work was included.
 | Fail-closed report guard | Deliberately changed scratch output is rejected; failed regeneration (exit 7) is rejected even when matching files already exist |
 | Historical manifest guard | Candidate refuses Series-3 inputs with `Code differs from the frozen manifest.`; historical reruns require their original tags |
 
-Detailed commands, exit codes and logs are retained locally under
+Detailed commands, exit codes and logs are retained locally on Felix's host under
 `.superpowers/sdd/emmanuel-submission/ledger.md` (Git ignored), including `C-offline.json` and
-the two verbose suite logs. The extracted package receives separate archive/install/report,
-bundle, PDF and media checks recorded beside its ZIP; those checks must actually pass before
-being claimed. Mac-replication summaries have no corresponding raw collections here, so fresh
-regeneration of those reports is unavailable; their committed bytes remain preserved.
+the two verbose suite logs. These ignored logs are not included in a GitHub clone. Mac-replication
+summaries have no corresponding raw collections here, so fresh regeneration of those reports
+is unavailable; their committed bytes remain preserved.
+
+## Completed CI — exact reviewed commit
+
+[Gitea run 6452, number 15](http://192.168.0.122:3010/felix/agentic-ai-group-project/actions/runs/6452)
+completed successfully for `45ceb672204eb35e476abb8b4f36302fe9b51c7b`. The link requires access
+to Felix's homelab network; a teammate outside that network cannot inspect it directly.
+
+| Job | Recorded outcome |
+| --- | --- |
+| Ruff lint/format | Pass; 186 files checked for formatting |
+| Linux Python 3.11 | 363 tests, zero skips; SDK 1.14.0 |
+| Linux Python 3.13 | 363 tests, zero skips; SDK 1.14.0 |
+| Docker | 363 tests, four documented image-library skips; offline plan, zero model calls |
+
+Critical SDK wire, credential and pixel tests execute in both Linux jobs. Local suites used
+SDK 1.12.0; CI resolved 1.14.0 within the declared compatible range. The live environment still
+uses 1.11.0 and was not upgraded. Root retrieved all four job logs; the parsed record is
+`.superpowers/sdd/emmanuel-submission/G-ci-evidence.json`. GitHub branch publication did not
+dispatch another workflow. This result does not establish CI for subsequent documentation commits.
+
+## Recorded development smoke — one of ten
+
+Codex executed this one episode under Felix's specific approval, including a manual $1 ceiling
+that was explicitly accepted as not being a hard dollar cap. No later episode was authorized.
+
+| Field | Recorded evidence |
+| --- | --- |
+| Case | `ContactsAddContact`, `baseline`, development seed 101 |
+| Source and model | Runtime hash above; Anthropic `claude-haiku-5-5`, effort `high` |
+| Declared limits | 80 steps, 80 model requests, 60 UI actions; 8192 output tokens/request; 900 s policy deadline, 1500 s attempt deadline |
+| Device | Only `AgenticTum_Disposable`, with `--emulator-only --allow-task-data-reset` |
+| Official score | 1.0/success from AndroidWorld; benchmark evaluation recorded |
+| Agent claim | Complete, stop reason `agent_done`; distinct from the official score |
+| Execution | Seven steps, seven model requests, six UI submissions; no retry, unknown submission or quarantine |
+| Recording and teardown | Recording start/stop acknowledged and collected; cleanup closed and lock released |
+| Review | Independent read-only agent review agrees with trace/screens/score/configuration; full playback and human review pending |
+
+Collection `e4d62fb065f84a55a18f3a16ed9829cd`, attempt `b6a6fe19e17e4f7a81fc833101ec843b`,
+is retained under `runs/emmanuel-development-smoke-2026-10-15/01-ContactsAddContact-101-baseline/`.
+`gui-agent report` and `scripts/episode_pages.py` generated the report and episode page; they
+were not hand-edited. All eight local links across the page and index resolve.
+
+The raw recording is VP9+Vorbis, 1080×2400, 50.597s, 36,399,596 bytes; SHA-256
+`4173bca75cfd0dd724250ec3ccf23a6cb34b9a3db9d0a8d6d7de973c978f637c`.
+Full decode exits 0 with 17 nonmonotonic-DTS diagnostics from the null muxer. Screenshot/trace
+review agrees with the saved contact; decoding is not full visual playback. Raw
+`visual_review` remains pending and `full_episode_visually_verified` remains null.
+The recording, generated pages and raw collection are local-only and outside the candidate ZIP;
+they cannot be downloaded from this GitHub branch. One smoke is not a success-rate estimate.
+
+## Verified local package snapshot
+
+The ZIP at `runs/emmanuel-submission-candidate-2026-10-15/out-reviewed/` passes its separate
+archive/install/report, bundle/authorship, PDF and media verifier. Extracted source passes 363
+tests with zero skips; all 76 canonical historical recordings and original authorship are checked.
+The final four PDFs pass structural checks and were visually inspected. The presentation remains
+byte-identical, and its first 27 pages match the original talk render.
+
+`AgenticAI_GroupProject_AndroidWorld_v1.5.0-rc.1.zip` is 101,603,213 bytes; SHA-256
+`db017e5d45fe9af5ac557b7ec0fe4dd44da001ca377b235545c5b911089b7a74`.
+The package verification record is `verification/verify-reviewed/result.json` beside the local
+build. Its PDFs, bundle and source retain `45ceb672` and their pre-live/pre-CI status text. This
+branch's updated documentation and subsequent CI/live evidence do not silently replace them.
 
 ## Open gates and limits
 
-- No new paid request, emulator episode, app setup or data reset has been authorized or run.
-  The live venv and named `AgenticTum_Disposable` AVD definition exist; emulator/adb were stopped.
-  Installed app/onboarding/map readiness is unverified without starting the disposable AVD.
-- The prepared development matrix is five tasks × seed 101 × both variants, ten separately
-  approved episodes. Retain every started attempt, recording, trace, official verifier score,
+- Nine development episodes remain unexecuted and individually unapproved. The next prepared
+  case is Contacts `evidence_state`, seed 101. Expense/OsmAnd installed-app/onboarding/map
+  readiness still needs checking and may require separately authorized setup.
+- The prepared matrix is five tasks × seed 101 × both variants, ten episodes requiring separate
+  approval. Retain every started attempt, recording, trace, official verifier score,
   configuration, claim and independent review separately. These smokes will not establish a
   reliable success rate or become a formal study after outcomes are known.
-- No CI has run for the candidate commit. Old Gitea greens concern `main`; audited GitHub
-  failures occurred before tests because of budget exhaustion. Neither validates this tag.
+- New exact-commit CI is needed before describing a later branch HEAD as CI-green. Run6452
+  remains evidence for `45ceb672` only; no new Gitea push or workflow dispatch is implied by
+  publishing documentation on GitHub.
 - Emmanuel's [OsmAnd account](osmand-exploration.md) is author-reported; cited raw collections
   and recordings are unavailable. Its numerical observations remain outside verified tables.
 - The completion gate checks shown values, not persistence; it can miss omitted requirements,
   unknown foreground state and some expense noise, and can refuse valid category/search flows.
   The coordinate recheck reduces a race window but cannot close it. See [architecture](architecture.md).
+- Full playback review remains pending, including historical passing episodes. Agent review
+  and a successful decode are not human sign-off.
 - The old package verifier's 100 MiB cap is retained; the actual Moodle upload limit is still
-  unconfirmed. Felix indicated roughly 20 hours remained on 15 October; no exact cutoff was given.
+  unconfirmed. The verified ZIP is below 100 MiB but above decimal 100 MB. Its remaining space
+  cannot hold the new 36.4 MB raw recording. Preserve historical evidence while deciding a
+  supported delivery method. No exact submission cutoff was supplied.
 - Integration remains a maintainer decision: PRs request ordered merge commits while GitHub
   was configured for squash only. Preserve Emmanuel's original history and credit, and carry
   the reviewed fixes before releasing any integrated state.
 
-No push, CI trigger, PR action, setting change, release, teammate message or Moodle upload is
-authorized by local package preparation. The original `v1.4.7` submission remains untouched.
+Felix separately authorized the exact reviewed-commit Gitea push/CI, GitHub branch creation and
+this documentation update. Further live runs, Gitea pushes/dispatches, PRs, settings, merges,
+releases, messages and uploads remain separate decisions. The original `v1.4.7` submission
+remains untouched.

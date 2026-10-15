@@ -12,10 +12,10 @@ Pixel 6 AVD on API 33.
 
 ## Offline (any OS)
 
-From the local candidate package folder; the candidate ref is not published remotely:
+For teammate review, clone the named GitHub branch with an account that has repository access:
 
 ```bash
-git clone 06_git-repository-v1.5.0-rc.1.bundle agent
+git clone --branch test/emmanuel-improvements --single-branch https://github.com/felixapel/agentic-ai-group-project.git agent
 cd agent
 python -m venv .venv
 source .venv/bin/activate          # PowerShell: .venv\Scripts\Activate.ps1
@@ -23,6 +23,11 @@ python -m pip install -e ".[anthropic]" -r requirements/test-images.txt
 python -B -m unittest discover -s tests
 gui-agent --help
 ```
+
+For the exact packaged snapshot instead, clone `06_git-repository-v1.5.0-rc.1.bundle` from
+the extracted ZIP. It lands on `45ceb672`; the GitHub branch includes later documentation.
+The local tag and ZIP have not been published as a GitHub release. The existing live host's
+environment needs no reinstall for reviewing this branch.
 
 - `.[anthropic]` adds the official Anthropic SDK. The rest of the package uses only the
   standard library.
@@ -44,7 +49,10 @@ gui-agent --help
   `.venv\Scripts\python -m gui_agent ...`.
 - Historical CI ran tests on Linux, macOS and Windows with Python 3.11 and 3.13 for every
   release up to `v1.4.4`; it now runs them on Linux (see [CONTRIBUTING](../CONTRIBUTING.md)).
-  No remote CI has yet validated this candidate; current local evidence is Linux 3.11/3.13.
+  [Gitea run 6452](http://192.168.0.122:3010/felix/agentic-ai-group-project/actions/runs/6452)
+  validates `45ceb672` on Linux 3.11/3.13 with 363 tests/zero skips; it requires homelab access.
+  Later documentation HEADs have no new exact-commit CI result. See the validation note for
+  local/CI/live SDK versions and evidence availability.
   Earlier 3.12/3.14 checks do not establish support for the changed candidate. To check the published numbers offline, see
   [results/README.md](../results/README.md#check-the-numbers-yourself).
 
@@ -173,7 +181,7 @@ Keep it running in its own terminal:
 
 ```bash
 ~/Android/Sdk/emulator/emulator -avd AgenticTum_Disposable -port 5554 -no-snapshot \
-  -grpc localhost:8554 -no-window -no-audio
+  -grpc 8554 -no-window -no-audio
 ```
 
 It boots in about 12 s on the reference host. To check that it is ready (prints `1`):
