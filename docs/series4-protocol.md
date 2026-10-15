@@ -1,9 +1,10 @@
 # Series 4 preparation and decision gates
 
 **PLANNED, NOT FROZEN OR EXECUTED.** Six of ten development episodes are recorded and
-engineering-reviewed. Four later episodes await individual approval and app setup remains
-blocked after a stopped onboarding setup; recovery approval is pending. Full human playback is deferred to teammate review after the work, at Felix's request. No Series 4 outcome
-is available. This protocol records the selected design; it does not authorize paid requests.
+engineering-reviewed. The approved app-setup recovery passed independent engineering review;
+later development episodes still need execution and review under individual approvals. Full
+human playback is deferred to teammate review after the work, at Felix's request. No Series 4
+outcome is available. This protocol records the selected design; it does not authorize paid requests.
 
 ## Branches and attribution
 
@@ -11,12 +12,20 @@ is available. This protocol records the selected design; it does not authorize p
 `test/emmanuel-improvements` remains available at `e5ab156`. The intended integration branch
 is `test/emmanuel-submission`, starting from the preserved main baseline. Emmanuel Gyabaah's
 actual PRs #62, #63, #64, #65 and #66 merge there in that order, with all 17 original commits
-and author objects intact. Recheck each head and base before merging; branch auto-deletion
-can retarget a dependent PR. A temporary merge-commit setting change requires authorization
-and restoration; no default-branch or protection change is part of this work.
+and author objects intact. Retarget all five actual PRs to the extension before merging any,
+then recheck each head and base before its merge; branch auto-deletion can otherwise retarget
+a dependent PR. Temporary merge-commit setting changes require authorization and restoration;
+no default-branch or protection change is part of this work.
+Before each merge, pin the extension tip; afterward verify both parents, the expected tree
+and unchanged main. The PR head guard does not atomically guard the base. Stop on concurrent
+base changes and preserve them for review. Recheck applicable reviews/checks after retargeting;
+Gitea evidence does not override GitHub's merge requirements.
 
 Our preparation uses `fix/emmanuel-extension-review` and a separate PR into the extension
-branch after the five originals. This includes the separately attributed regression fixes,
+branch after the five originals, also using a merge commit to retain the atomic fix commits.
+Keep merge commits disabled during review/CI waits: use one short authorized setting window
+for the originals and a second for the follow-up, restoring the original setting after each,
+including on failure. The follow-up includes the separately attributed regression fixes,
 test dependency setup, documentation and reporting/package preparation. A later
 `docs/emmanuel-series4-evidence` PR adds generated results and final documentation to the
 same extension branch. Neither PR targets main. Original PR identity and authorship are
@@ -34,13 +43,16 @@ preserved; a non-default branch does not guarantee GitHub contribution-calendar 
   are separate evidence.
 - Resolve implementation defects with failing regression tests first. Legitimate model
   failures are retained and explained; success in every smoke is not required.
-- Independently review edits and obtain exact-head Gitea CI for the integrated runtime.
-  The earlier green run 6452 validates `45ceb672`, not a later preparation or merge commit.
+- Independently review edits and obtain exact-head Gitea CI for the corrected fix-branch
+  runtime before generating the formal manifests. The manifest-bearing follow-up PR and the
+  actual merged extension commit also need exact-head CI before the runtime tag or any formal
+  episode. The earlier green run 6452 validates `45ceb672`, not a later preparation or merge commit.
 - Confirm the deadline and spending envelope. The actual Moodle size limit remains unknown;
   the local package limit stays 100 MiB. Do not silently reduce this study to fit a deadline.
 
-Until these prerequisites hold, prepare commands/tools and documentation without freezing
-final manifests, starting formal episodes, publishing a ready claim or moving existing tags.
+Until these prerequisites hold, prepare commands/tools and documentation. Do not generate
+canonical manifests before the corrected runtime's CI/review, and do not start formal episodes
+before the merged manifest-bearing extension's CI and runtime tag. Never move existing tags.
 
 ## Frozen design
 
@@ -69,11 +81,13 @@ request, no temperature override, 60-second request timeout, 15-second watchdog 
 `2dfc5ca3dc590efe9c72ce768f2b04182f2f75c7`. Keep the live Python/SDK environment unchanged;
 record installed versions alongside the new environment inventory. No model probe is implicit.
 
-Use `gui-agent freeze` to generate each JSON and sidecar once against committed final runtime
-code. Compare the original 24 identities, configuration, parameter hashes and pair order with
-the two Series 3 manifests before any formal request. Do not print hidden task parameters to
-the policy. Commit the manifests through the preparation PR, then pin the resulting, tested
-extension commit as `series4-runtime-v1.5.0-rc.2` before the first counted attempt.
+After corrected fix-branch runtime CI/review, use `gui-agent freeze` to generate each JSON and
+sidecar once against that committed final runtime. Compare the original 24 identities,
+configuration, parameter hashes and pair order with the two Series 3 manifests before any
+formal request. Do not print hidden task parameters to the policy. Commit the manifests through
+the follow-up preparation PR, obtain its exact-head CI/review, merge it into the extension and
+obtain CI for that actual extension commit. Only then pin the manifest-bearing extension as
+`series4-runtime-v1.5.0-rc.2` before the first counted attempt.
 
 Prepare a complete command sheet from those manifests with full commit/source/manifest
 hashes, exact output directories and one task/trial/variant per command. Only

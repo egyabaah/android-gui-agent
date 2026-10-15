@@ -118,12 +118,12 @@ They cannot establish a reliable workflow or an independently checked causal ski
 ## Remaining gates and limitations
 
 Ten development/regression episodes were prepared: five tasks, seed 101, both variants. Six
-have run; four later episodes remain individually unapproved and app setup is pending. Each
-needs specific approval, only `AgenticTum_Disposable`, declared request/time/spending limits,
-a recording and the official verifier. Root read-only inventory confirms Expense/OsmAnd and
-the map are absent. The first approved setup was stopped on onboarding warnings before
-new-app downloads; narrower recovery and readiness verification are pending. See the
-[validation note](emmanuel-submission-validation.md#stopped-app-setup--recovery-pending).
+have run; four later episodes still need execution and review under individual approvals.
+Each uses only `AgenticTum_Disposable`, declared request/time/spending limits, a recording and
+the official verifier. The first approved setup stopped on onboarding warnings; separately
+approved narrower recovery then installed/onboarded Expense and OsmAnd with verified downloads
+and map bytes. Non-probe readiness checks and independent review pass. These setup checks
+do not establish task success. See the [validation note](emmanuel-submission-validation.md#app-setup-and-recovery).
 Every started attempt remains evidence, including failures/aborts. Development smokes never
 become a formal study retrospectively.
 

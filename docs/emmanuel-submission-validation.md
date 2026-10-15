@@ -169,7 +169,7 @@ Raw `visual_review` remains pending, `full_episode_visually_verified` null and
 record the named human and any discrepancy before submission readiness. Six known development
 cases cannot estimate a reliable success rate and will never count toward formal Series 4.
 
-## Stopped app setup — recovery pending
+## App setup and recovery
 
 The separately approved 900 s / zero-model app setup was stopped with SIGINT, exit 130, on its
 warning condition. AndroidWorld's existing Contacts selector could not find `Don't allow`;
@@ -177,14 +177,21 @@ Markor's all-files permission screen was absent, and SMS onboarding was interrup
 Expense/OsmAnd/map bytes were downloaded or installed. Logs and a post-stop screenshot are
 retained locally; this setup is not an episode or a result. No runtime/source change is proposed.
 
-Read-only checks find Markor's UID all-files access allowed and Simple SMS still assigned as
-default; Contacts notifications are denied but the script's fixed flags were not reached.
-A narrower recovery is prepared using the same pinned AndroidWorld setup for only the two
-missing apps, completing the known Contacts permission fix, verifying pinned downloads before
-installation and stopping on unresolved onboarding warnings. It requires a new concrete
-approval; D07 remains unexecuted and separately unapproved. Never treat `SETUP_OK` or exit zero
-alone as onboarding verification. No AVD restart, lock removal, model call or remote change
-was performed during this recovery preparation.
+Felix then separately approved a narrower recovery using the same pinned AndroidWorld setup
+for only the two missing apps and the existing Contacts permission fix. It ran once, exit zero,
+without warnings or model/API calls. Downloaded assets total 361,941,788 bytes; pinned Google
+object generations, exact sizes and published MD5s were checked before installation, and the
+downloaded SHA-256s were recorded. Independent review rehashed all three assets.
+
+Read-only checks confirm Expense 1.0.0-beta05 (code 11), OsmAnd 4.6.13 (code 4613), nonempty app
+snapshots, Markor UID all-files access, default Simple SMS and denied/fixed Contacts notifications.
+The copied Liechtenstein map is 7,241,271 bytes, SHA-256
+`57a1955c6f517a114999fa50480ecc1402ed9b524db602540ac1c08f57ff140e`, matching the download.
+The non-probe doctor and explicit app launches pass. Screenshots show Expense home and OsmAnd's
+map without onboarding; the world overview does not prove a successful Liechtenstein search.
+Independent engineering review found no remaining setup issue. No AVD restart, lock removal,
+runtime/source edit or remote change occurred. Setup evidence is separate from task outcomes;
+each remaining live episode still needs its individual approval and review.
 
 ## Verified local package snapshot
 
@@ -202,10 +209,10 @@ branch's updated documentation and subsequent CI/live evidence do not silently r
 
 ## Open gates and limits
 
-- Four development episodes remain unexecuted and individually unapproved. D07 is Expense
-  `evidence_state`, seed 101. Root read-only inventory confirms Expense/OsmAnd and the map
-  are absent. The first separately approved setup was stopped on onboarding warnings before
-  new-app downloads. Recovery approval and onboarding verification remain pending.
+- Four development episodes remain to complete and review. D07 is Expense `evidence_state`,
+  seed 101; D08 is Expense `baseline`. Both have individual approvals with accepted manual $1
+  ceilings; D08 is conditional on D07 engineering review. D09/D10 remain unapproved. App setup
+  and independent onboarding checks passed after the separately approved recovery above.
 - The prepared matrix is five tasks × seed 101 × both variants, ten episodes requiring separate
   approval. Retain every started attempt, recording, trace, official verifier score,
   configuration, claim and independent review separately. These smokes will not establish a
