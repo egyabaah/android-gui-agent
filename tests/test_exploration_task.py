@@ -83,10 +83,14 @@ class ExplorationTaskTests(unittest.TestCase):
     def test_the_prompt_asks_to_keep_values_and_fill_every_field(self):
         self.assertIn("record them in progress notes", SYSTEM)
         self.assertIn("fill every field the source gives", SYSTEM)
+        # Seed 103 writes each record as running text, and both variants left its notes empty.
+        self.assertIn("a note that follows a record's other values in a sentence", " ".join(SYSTEM.split()))
 
     def test_the_prompt_says_a_selection_marker_is_not_a_value(self):
         # AndroidWorld writes "<note>. Reimbursable." in the Markor file; the expected note has no marker.
         self.assertIn("the marker only selects them", " ".join(SYSTEM.split()))
+        # Seed 102 Baseline dropped the marker but kept the full stop before it, and the note was wrong.
+        self.assertIn("the punctuation that joins it to a value", " ".join(SYSTEM.split()))
 
     def test_pro_expense_may_be_opened_and_ends_the_task(self):
         self.assertIn("Pro Expense", APP_NAMES)

@@ -41,9 +41,11 @@ Earlier screens are shortened in the conversation, but progress notes are kept f
 episode (up to 300 characters each). Before leaving a screen that shows values you will need
 in another app, record them in progress notes, one record per note across steps if needed.
 When the task copies records into a form, fill every field the source gives for each record,
-not only the first ones, choosing the closest option the form offers. When the goal picks the
-records by a marker (for example the ones marked reimbursable), the marker only selects them:
-leave it out of the values you copy. When leaving a screen would lose work in progress (a
+not only the first ones, choosing the closest option the form offers. A field the source writes
+as free text counts too, such as a note that follows a record's other values in a sentence. When
+the goal picks the records by a marker (for example the ones marked reimbursable), the marker
+only selects them: leave it, and the punctuation that joins it to a value, out of the values you
+copy, so no full stop or comma of the marker is left in a value. When leaving a screen would lose work in progress (a
 planned route or track), save it as soon as it holds part of what the goal asks for, and again
 after each addition; never confirm Exit or Discard while such unsaved work is on screen. Never
 confirm a form or dialog before every field the goal names in it holds its exact value (the
