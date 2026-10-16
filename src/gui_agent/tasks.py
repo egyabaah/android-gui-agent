@@ -63,6 +63,9 @@ def parse_selection(value, allowed, label):
 # confirmation is frozen and held out (the only seeds the docs call held out).
 # Confirmation (301-303) was added after the v1.0.0 failure analysis, so no fix was tuned on it.
 PHASE_SEEDS = {"development": 100, "final": 200, "confirmation": 300}
+# Development may also run any trial 1-99 (seeds 101-199), so fixes made on seeds 101-103 can be checked on
+# seeds nobody looked at, drawn beforehand. Final and confirmation keep their three frozen trials.
+DEVELOPMENT_TRIALS = tuple(range(1, 100))
 
 
 def make_plan(
@@ -86,7 +89,8 @@ def make_plan(
             trials = [int(value.strip()) for value in trials.split(",")]
         except ValueError:
             raise ValueError("Trials must be comma-separated integers 1,2,3.") from None
-    trials = parse_selection(trials, (1, 2, 3), "trials")
+    allowed = DEVELOPMENT_TRIALS if phase == "development" else (1, 2, 3)
+    trials = parse_selection(trials, (1, 2, 3) if trials is None else allowed, "trials")
     rows = []
     for task in tasks:
         for trial in trials:
