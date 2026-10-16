@@ -86,6 +86,29 @@ Trials 21 and 58 were drawn with Python's `secrets.SystemRandom` before the run 
     during step 81 ("missing or invalid parent authority/inputs"), likely because the disk was nearly
     full; aborted, kept, not counted.
 
+## The Pro Expense skill on the fresh seeds
+
+The skill (commit "a Pro Expense skill: the add form, its sideways category row, the Recent list")
+describes the add form, that the category row scrolls sideways and how to reach a later category,
+and the Recent list. It holds no task value. Expense on seeds 121 and 158 with it
+(`runs/check-expense-skill`, `df906cc2`):
+
+| Seed | Variant | Without the skill (`87c0b99b`) | With the skill (`df906cc2`) |
+| --- | --- | --- | --- |
+| 121 | Baseline | PASS, 34 steps | PASS, 21 steps |
+| 121 | Evidence State | FAIL: Education not reached, "Urgent." | PASS, 25 steps |
+| 158 | Baseline | FAIL: 67 app openings, UI-action budget | FAIL: 80 app openings, UI-action budget |
+| 158 | Evidence State | aborted, not counted | PASS, 74 steps |
+
+- With the skill, Expense passed 3 of 4 on the fresh seeds, where it had passed 1 of 3 scored episodes
+  without it. Evidence State on seed 121 reached the Education category, which it had not before.
+- The remaining failure is not app knowledge. On seed 158 Baseline wrote both records correctly in a
+  progress note at step 3. At step 4 it decided that the note "was not read from the file" because
+  "only the first two lines" had been visible, and it went back to Markor to check, again and again.
+  One possible cause, not yet tested: the history replays earlier screens as text with each element
+  cut to 120 characters (`agent.observation_text`), so the file it read looks partial later.
+- One episode per cell; the four cost $0.53.
+
 ## OsmAnd's offline map went missing twice
 
 OsmAnd's offline map `Liechtenstein_europe.obf` was missing from the device in the morning,
@@ -111,7 +134,9 @@ restore only `/data/data`, never OsmAnd's `Android/data/net.osmand/files`, so th
     - the infeasible episode on the missing map;
     - the two aborted attempts.
   - The batch the map check refused started no episode.
-- **Cost:** about $2.34 in all, with the Anthropic cache prices.
+  - The Pro Expense skill test adds 4 started and scored episodes, 3 passed, counted on their own.
+- **Cost:** about $2.34 for the checks above and $0.53 for the skill test, with the Anthropic
+  cache prices.
 - **Limits:**
   - Two or three seeds per task, on the Mac AVD with animations off. The Linux reference host keeps
     animations on, where stale-screen refusals are more frequent.
