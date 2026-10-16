@@ -22,6 +22,20 @@ class DeviceTests(unittest.TestCase):
     def temp(self):
         return tempfile.TemporaryDirectory(dir=TEST_TMP)
 
+    def test_environment_metadata_records_the_animation_scales(self):
+        # Animations on or off changes how often a tap is refused as stale, so a run records them.
+        def run(command, **kwargs):
+            setting = command[-1] if command[-3:-1] == ["get", "global"] else None
+            return SimpleNamespace(
+                returncode=0, stdout={"window_animation_scale": "0\n"}.get(setting, "1.0\n")
+            )
+
+        with patch.object(device.subprocess, "run", side_effect=run):
+            metadata = device.environment_metadata("adb", "emulator-5554")
+        self.assertEqual(metadata["window_animation_scale"], "0")
+        self.assertEqual(metadata["transition_animation_scale"], "1.0")
+        self.assertEqual(metadata["animator_duration_scale"], "1.0")
+
     def test_emulator_identity_must_match_selected_avd(self):
         outcomes = [
             SimpleNamespace(returncode=0, stdout="device\n"),

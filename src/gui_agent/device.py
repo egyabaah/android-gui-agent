@@ -280,7 +280,12 @@ def recover_recording(adb, serial, run_dir, avd_directory):
 
 
 def environment_metadata(adb, serial):
-    """Readonly metadata for the verified disposable AVD; no personal device access."""
+    """Readonly metadata for the verified disposable AVD; no personal device access.
+
+    The three animation scales are recorded because they change the agent's results: with animations on,
+    a screen often finishes changing after it was read, and the stale-target check refuses the next tap
+    (docs/mac-replication.md). The published Linux host keeps the defaults; the Mac runs set them to 0.
+    """
     commands = {
         "build_fingerprint": ["shell", "getprop", "ro.build.fingerprint"],
         "locale": ["shell", "getprop", "persist.sys.locale"],
@@ -288,6 +293,9 @@ def environment_metadata(adb, serial):
         "display_size": ["shell", "wm", "size"],
         "display_density": ["shell", "wm", "density"],
         "package_versions": ["shell", "pm", "list", "packages", "--show-versioncode"],
+        "window_animation_scale": ["shell", "settings", "get", "global", "window_animation_scale"],
+        "transition_animation_scale": ["shell", "settings", "get", "global", "transition_animation_scale"],
+        "animator_duration_scale": ["shell", "settings", "get", "global", "animator_duration_scale"],
     }
     metadata = {}
     for key, command in commands.items():
