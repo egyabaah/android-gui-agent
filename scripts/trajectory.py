@@ -164,7 +164,8 @@ def markdown(data):
         "",
         f"**Outcome:** verifier {outcome['verifier_score']}, agent claimed complete: "
         f"{outcome['agent_claimed_complete']}, stop: `{outcome['stop_reason']}`, steps: {outcome['steps']}, "
-        f"gate: {outcome['completion_gate']} ({outcome['completion_refusals']} refusals)",
+        f"gate: {outcome['completion_gate']} ({outcome['completion_refusals']} completion refusals), "
+        f"refused answers or actions: {outcome.get('refusals')}",
         "",
         f"**Requests:** {data['code']['requests']}.",
     ]

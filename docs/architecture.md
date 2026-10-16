@@ -201,7 +201,8 @@ instruction and checked by the gate (below); `baseline` is not told it.
 - **`baseline`** returns the action.
 - **`evidence_state`** returns the action plus an evidence register:
   - the observation ID;
-  - the element indices it relies on;
+  - the element indices it relies on (a tap by x, y on something the element list does not show may
+    cite none, and its reason says what the screenshot shows);
   - a reason;
   - the expected next screen;
   - a verdict on its own previous expectation: `met`, `not_met`, `unknown` or

@@ -590,7 +590,8 @@ class AdapterTests(unittest.TestCase):
         with patch.dict(sys.modules, modules):
             adapter.observe()
             native.pixels = Pixels(b"changed")
-            with self.assertRaisesRegex(ValueError, "stale"):
+            # ActionRefused: nothing was sent, so it costs a refusal slot, not an error slot.
+            with self.assertRaisesRegex(ActionRefused, "stale"):
                 adapter.execute({"action_type": "click", "x": 1, "y": 1})
             self.assertEqual(native.actions, [])
             native.pixels = Pixels(b"original", (101, 100, 3))
@@ -606,7 +607,10 @@ class AdapterTests(unittest.TestCase):
                 native.elements = [element("Save")]
                 adapter.observe()
                 native.elements = changed
-                with self.subTest(changed=len(changed)), self.assertRaisesRegex(ValueError, "screen changed"):
+                with (
+                    self.subTest(changed=len(changed)),
+                    self.assertRaisesRegex(ActionRefused, "screen changed"),
+                ):
                     adapter.execute({"action_type": "click", "index": 0})
             native.elements = [element("Save")]
             adapter.observe()

@@ -285,6 +285,7 @@ def environment_metadata(adb, serial):
     The three animation scales are recorded because they change the agent's results: with animations on,
     a screen often finishes changing after it was read, and the stale-target check refuses the next tap
     (docs/mac-replication.md). The published Linux host keeps the defaults; the Mac runs set them to 0.
+    A value of "null" means the setting was never changed, so the default of 1.0 applies.
     """
     commands = {
         "build_fingerprint": ["shell", "getprop", "ro.build.fingerprint"],

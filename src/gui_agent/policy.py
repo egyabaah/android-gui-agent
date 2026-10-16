@@ -261,9 +261,9 @@ def normalize_action(
     For evidence_state the register must cite this observation_id and valid element indices, and its
     verdict on the previous postcondition must fit `previous_evidence` (not_applicable exactly when there
     is none, normally the first step). `evidence` is None for baseline. Each resolved issue must name one of
-    `open_issue_steps` and cite current elements; one of `closed_issue_steps`, already resolved, is dropped
-    from the register and reported as `repeated_resolved_issues` instead of refused (the OsmAndTrack runs
-    lost episodes to a model that listed the same resolution again on the next step); the checklist is checked for shape here and against the
+    `open_issue_steps` and cite current elements; one of `closed_issue_steps`, already resolved, is
+    dropped from the register and reported as `repeated_resolved_issues` instead of refused (the
+    OsmAndTrack runs lost episodes to a model that listed the same resolution again); the checklist is checked for shape here and against the
     trace by the agent's gate. A non-empty `progress_note` goes to `report["progress_note"]`.
     """
     try:
@@ -285,7 +285,7 @@ def normalize_action(
     note = parsed.pop("progress_note", None)
     if note is not None and not isinstance(note, str):
         raise ValueError("progress_note must be null or a string.")
-    # Trimmed rather than refused: a long note is no reason to spend an error slot on a valid action.
+    # Trimmed rather than refused: a long note is no reason to spend a refusal slot on a valid action.
     note = note.strip()[:MAX_PROGRESS_NOTE] if note and note.strip() else None
     if evidence_state:
         if not isinstance(evidence, dict) or set(evidence) != EVIDENCE_FIELDS:

@@ -233,7 +233,7 @@ class AndroidWorldEnvironment:
         by_coordinates = action.get("action_type") == "click" and "x" in action
         if indexed or by_coordinates:
             # Re-read the screen just before acting, so a target chosen on an old screen is refused
-            # (a normal, budgeted error). This narrows the window but cannot close it: AndroidWorld
+            # (ActionRefused, a slot of the refusal budget). This narrows the window but cannot close it: AndroidWorld
             # takes its own snapshot inside execute_action and resolves the index there.
             state = self.env.get_state(wait_to_stabilize=True)
             current = serialize_elements(state.ui_elements)
