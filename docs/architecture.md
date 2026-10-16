@@ -209,7 +209,8 @@ instruction and checked by the gate (below); `baseline` is not told it.
     `not_applicable` and its reason may be empty (from v1.2.0; earlier tags rejected the
     empty reason as an error);
   - `resolved_issues`: open issues the current screen shows fixed, each with the element indices
-    that show it;
+    that show it. An issue already resolved at an earlier step is dropped from the register and
+    recorded as `repeated_resolved_issues`, not refused; one that was never opened is refused;
   - `completion_checklist`, with `complete` only: one item per requirement of the goal, with
     the exact value the goal names (or null) and the step and element index that show it.
 

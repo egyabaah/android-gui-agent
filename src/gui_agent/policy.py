@@ -243,7 +243,14 @@ def canonical_action(action):
 
 
 def normalize_action(
-    raw, observation, *, evidence_state=False, previous_evidence=None, report=None, open_issue_steps=()
+    raw,
+    observation,
+    *,
+    evidence_state=False,
+    previous_evidence=None,
+    report=None,
+    open_issue_steps=(),
+    closed_issue_steps=(),
 ):
     """Turn the model's raw JSON text into (action, evidence); raise ValueError saying what is wrong.
 
@@ -254,7 +261,9 @@ def normalize_action(
     For evidence_state the register must cite this observation_id and valid element indices, and its
     verdict on the previous postcondition must fit `previous_evidence` (not_applicable exactly when there
     is none, normally the first step). `evidence` is None for baseline. Each resolved issue must name one of
-    `open_issue_steps` and cite current elements; the checklist is checked for shape here and against the
+    `open_issue_steps` and cite current elements; one of `closed_issue_steps`, already resolved, is dropped
+    from the register and reported as `repeated_resolved_issues` instead of refused (the OsmAndTrack runs
+    lost episodes to a model that listed the same resolution again on the next step); the checklist is checked for shape here and against the
     trace by the agent's gate. A non-empty `progress_note` goes to `report["progress_note"]`.
     """
     try:
@@ -306,9 +315,13 @@ def normalize_action(
         resolved = evidence["resolved_issues"]
         if not isinstance(resolved, list):
             raise ValueError("resolved_issues must be a list.")
+        repeated = []
         for item in resolved:
             if not isinstance(item, dict) or set(item) != set(RESOLVED_ISSUE):
                 raise ValueError("A resolved issue is malformed.")
+            if type(item["issue_step"]) is int and item["issue_step"] in closed_issue_steps:
+                repeated.append(item["issue_step"])
+                continue
             if type(item["issue_step"]) is not int or item["issue_step"] not in open_issue_steps:
                 raise ValueError(f"Resolved issue {item['issue_step']!r} is not an open issue.")
             cited = item["observed_element_indices"]
@@ -320,6 +333,10 @@ def normalize_action(
                 raise ValueError("A resolved issue must cite current element indices.")
             if not isinstance(item["evidence"], str) or not item["evidence"].strip():
                 raise ValueError("A resolved issue needs an evidence text.")
+        if repeated:
+            evidence["resolved_issues"] = [item for item in resolved if item["issue_step"] not in repeated]
+            if report is not None:
+                report["repeated_resolved_issues"] = repeated
         checklist = evidence["completion_checklist"]
         if not isinstance(checklist, list) or not all(_valid_checklist_item(item) for item in checklist):
             raise ValueError("completion_checklist is malformed.")
@@ -481,6 +498,7 @@ class ModelPolicy:
                 previous_evidence=self.previous_evidence,
                 report=metadata,
                 open_issue_steps=[issue["step"] for issue in open_issues] if evidence_variant else (),
+                closed_issue_steps=(status.get("closed_issue_steps") or ()) if evidence_variant else (),
             )
         except ValueError as exc:
             raise InvalidAnswer("Provider action was malformed or invalid: " + str(exc), metadata) from None

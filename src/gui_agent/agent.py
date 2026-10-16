@@ -315,9 +315,11 @@ def harness_status(trace, current=None):
     expectation that failed, until a later register lists it under `resolved_issues`. A verdict on a
     refused `complete` opens nothing (the refusal reasons already reach the model as that step's result),
     and neither does a step whose action failed before it ran: its expectation was never tested. Steps
-    without an accepted answer have no note and no register, so they add nothing.
+    without an accepted answer have no note and no register, so they add nothing. `closed_issue_steps`:
+    the issues already resolved, so a register that lists one again is not refused for it; the policy
+    reads it, but it is not part of what the model is shown.
     """
-    progress, issues, previous = [], {}, None
+    progress, issues, closed, previous = [], {}, set(), None
     for record in trace:
         model = record.get("model") or {}
         note = model.get("progress_note")
@@ -335,13 +337,19 @@ def harness_status(trace, current=None):
                     "observed": evidence.get("previous_postcondition_reason"),
                 }
         for resolved in evidence.get("resolved_issues") or []:
-            issues.pop(resolved.get("issue_step"), None)
+            if issues.pop(resolved.get("issue_step"), None) is not None:
+                closed.add(resolved["issue_step"])
         previous = (
             evidence.get("expected_postcondition"),
             (record.get("action") or {}).get("action_type"),
             record.get("status") != "error",
         )
-    return {"progress": progress, "open_issues": list(issues.values()), "alerts": loop_alerts(trace, current)}
+    return {
+        "progress": progress,
+        "open_issues": list(issues.values()),
+        "closed_issue_steps": sorted(closed - set(issues)),
+        "alerts": loop_alerts(trace, current),
+    }
 
 
 def _unique_field(record, field_id):

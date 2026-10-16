@@ -140,6 +140,15 @@ class HarnessStatusTests(unittest.TestCase):
         ]
         self.assertEqual(harness_status(trace)["open_issues"], [])
 
+    def test_a_resolved_issue_is_remembered_as_closed(self):
+        trace = [
+            record(1, previous="not_applicable"),
+            record(2, previous="not_met"),
+            record(3, previous="met", resolved=[{"issue_step": 2}]),
+            record(4, previous="not_met"),
+        ]
+        self.assertEqual(harness_status(trace)["closed_issue_steps"], [2])
+
     def test_a_refused_complete_does_not_open_an_issue(self):
         trace = [record(1, previous="not_applicable", kind="status"), record(2, previous="not_met")]
         self.assertEqual(harness_status(trace)["open_issues"], [])
@@ -616,6 +625,33 @@ class FinalAppTests(unittest.TestCase):
 
 
 class GateEpisodeTests(unittest.TestCase):
+    def test_an_issue_resolved_again_is_ignored_and_one_never_opened_is_refused(self):
+        # The OsmAndTrack runs: the model resolved issue 24 at step 25 and listed it again at step 26; the
+        # refusal cost an error slot of an episode whose route was complete (docs/osmand-exploration.md).
+        def wait(previous_verdict, resolved=(), kind="wait"):
+            # Alternating action types, so the no-progress guard does not stop the unchanged screen.
+            def reply(context):
+                register = evidence(context, previous=previous_verdict, resolved=resolved)
+                return {"action_type": kind, "evidence_state": register}
+
+            return reply
+
+        fixed = {"issue_step": 2, "observed_element_indices": [0], "evidence": "The screen shows progress"}
+        never = {"issue_step": 9, "observed_element_indices": [0], "evidence": "The screen shows progress"}
+        replies = [
+            wait("not_applicable"),
+            wait("not_met", kind="keyboard_enter"),
+            wait("met", [fixed]),
+            wait("met", [fixed], kind="keyboard_enter"),
+            wait("met", [never]),
+        ]
+        result, _, trace = run(replies, ["x"], max_steps=5)
+        self.assertEqual([step["status"] for step in trace], ["executed"] * 4 + ["error"])
+        self.assertEqual(trace[3]["model"]["repeated_resolved_issues"], [2])
+        self.assertEqual(trace[3]["model"]["evidence_state"]["resolved_issues"], [])
+        self.assertIn("Resolved issue 9 is not an open issue", trace[4]["result"]["error"])
+        self.assertEqual((result["errors"], result["refusals"]), (0, 1))
+
     def test_a_refused_complete_continues_the_episode_and_tells_the_model_why(self):
         def wrong(context):
             register = evidence(context, checklist=[item("Name", "b98q_clever_cat.md", 1, 0)], indices=[])
