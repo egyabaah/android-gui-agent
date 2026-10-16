@@ -572,6 +572,17 @@ class ActionOutcomeUnknown(RuntimeError):
     """The UI transport may have submitted an action; never replay it blindly."""
 
 
+class ActionRefused(ValueError):
+    """The harness refused the model's answer or action before anything reached the device.
+
+    A malformed or invalid answer, an action the observation does not allow (a disabled target, an index
+    that names no element) or a target that went stale before the tap. Nothing changed on the device and
+    the reason reaches the model as the step's result, so it costs a slot of the larger refusal budget,
+    not of the error budget. In the OsmAndTrack runs such refusals ended every Evidence State failure with
+    the OsmAnd skill and most of the local small-model failures (docs/osmand-exploration.md).
+    """
+
+
 # The only apps the agent may open. The validator and the response schema in policy.py read this tuple;
 # the prompt (policy.SYSTEM) writes the names out, and a test keeps it naming exactly these apps.
 APP_NAMES = ("Contacts", "Markor", "Simple SMS Messenger", "Pro Expense", "OsmAnd")
@@ -680,12 +691,13 @@ class GuiAgent:
         max_ui_actions=None,
         max_episode_seconds=None,
         max_errors=3,
+        max_refusals=10,
         max_no_progress=3,
         completion_gate=False,
         max_completion_refusals=2,
         max_infeasible_refusals=0,
     ):
-        limits = (max_steps, max_errors, max_no_progress, max_completion_refusals)
+        limits = (max_steps, max_errors, max_refusals, max_no_progress, max_completion_refusals)
         optional_limits = (max_model_requests, max_ui_actions)
         if type(completion_gate) is not bool:
             raise ValueError("completion_gate must be a boolean.")
@@ -709,6 +721,7 @@ class GuiAgent:
         self.max_model_requests, self.max_ui_actions = max_model_requests, max_ui_actions
         self.max_episode_seconds = max_episode_seconds
         self.max_errors, self.max_no_progress = max_errors, max_no_progress
+        self.max_refusals, self.refusals = max_refusals, 0
         self.episode_started = None
         self.trace, self.previous_signatures = [], []
         self.model_calls, self.ui_actions, self.errors = 0, 0, 0
@@ -720,9 +733,11 @@ class GuiAgent:
         """One step: observe, decide, validate, execute. Returns a StepResult; `done` ends the episode.
 
         `done` is True when a budget is spent, the model declares `status`, the same state and action
-        repeat, an action's outcome is unknown, or the error budget runs out. A ValueError, OSError,
-        RuntimeError, KeyError or TypeError is recorded as an error and the episode goes on; any other
-        exception leaves step() after its trace line is written. A budget already spent at the start
+        repeat, an action's outcome is unknown, or the error or refusal budget runs out. An ActionRefused
+        (nothing reached the device) is recorded as a refused error and costs a refusal slot; any other
+        ValueError, OSError, RuntimeError, KeyError or TypeError is recorded as an error and costs an error
+        slot; either way the episode goes on until its budget is spent. Any other exception leaves step()
+        after its trace line is written. A budget already spent at the start
         returns at once and records nothing.
 
         Writes to output_dir: the screenshot (screen_NNN.<format>), step_in_progress.json (rewritten as
@@ -796,7 +811,10 @@ class GuiAgent:
             if self.max_model_requests is not None and self.model_calls > self.max_model_requests:
                 record.update(status="stopped", result={"stop_reason": "model_request_budget"})
                 return StepResult(True, {"stop_reason": "model_request_budget", "claimed_complete": False})
-            validate_action(action, observation)
+            try:
+                validate_action(action, observation)
+            except ValueError as exc:
+                raise ActionRefused(str(exc)) from None
             record["status"] = "action_validated"
             atomic_json(self.output_dir / "step_in_progress.json", record)
             # No-progress check. State and action are hashed before the action runs, so a repeat that the
@@ -891,11 +909,22 @@ class GuiAgent:
             except Exception as observation_error:
                 record["post_unknown_observation_error"] = type(observation_error).__name__
             return StepResult(True, {"stop_reason": "action_outcome_unknown", "claimed_complete": False})
+        except ActionRefused as exc:
+            # Refused before anything reached the device (a malformed answer, a stale target): the reason
+            # is this step's result, and the episode ends only when the refusal budget is spent.
+            self.refusals += 1
+            record.update(
+                status="error", result={"error": str(exc), "error_type": type(exc).__name__, "refused": True}
+            )
+            spent = self.refusals >= self.max_refusals
+            return StepResult(
+                spent, {"stop_reason": "refusal_budget" if spent else "continue", "claimed_complete": False}
+            )
         except (ValueError, OSError, RuntimeError, KeyError, TypeError) as exc:
-            # A rejected or failed decision or action (a malformed answer, a stale target, a provider or
-            # I/O error) becomes a recorded error that costs one slot of the error budget, not a crash:
-            # an exception leaving step() would skip the verifier. ActionOutcomeUnknown is a RuntimeError,
-            # so its handler above has to stay first.
+            # A failed decision or action (a provider or I/O error, a refused credential) becomes a recorded
+            # error that costs one slot of the error budget, not a crash: an exception leaving step() would
+            # skip the verifier. ActionOutcomeUnknown is a RuntimeError and ActionRefused a ValueError, so
+            # their handlers above have to stay first.
             self.errors += 1
             record.update(status="error", result={"error": str(exc), "error_type": type(exc).__name__})
             return StepResult(
@@ -988,6 +1017,8 @@ def evaluate_episode(agent, goal):
         "real_model_calls": agent.model_calls,
         "model_requests": agent.model_calls,
         "errors": agent.errors,
+        # Answers and actions refused before anything reached the device (ActionRefused), counted apart.
+        "refusals": agent.refusals,
         # The gate's verdict on the final claim (None without a gate or a final `complete`) and how many
         # claims it refused before; both describe the agent, never the verifier's score.
         "completion_gate": response.data.get("completion_gate") if response.done else None,

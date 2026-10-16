@@ -10,7 +10,7 @@ import io
 import time
 import unicodedata
 
-from .agent import ActionOutcomeUnknown, Observation, same_view
+from .agent import ActionOutcomeUnknown, ActionRefused, Observation, same_view
 
 # visual_key: the screenshot below the status bar (whose clock ticks) shrunk to 9 x 19 cells of about
 # 120 px, each cell's mean grey in 8 levels, one hex digit per cell. agent.same_view tolerates a few cells
@@ -204,14 +204,14 @@ class AndroidWorldEnvironment:
     def execute(self, action):
         """Send one validated action to the emulator; the result only says that it was submitted.
 
-        Raises ValueError before anything is sent when there is no current observation or the target is
-        stale (a recorded, budgeted error for the agent). Raises ActionOutcomeUnknown when AndroidWorld
+        Raises ActionRefused (a ValueError) before anything is sent when there is no current observation or
+        the target is stale (a recorded refusal for the agent). Raises ActionOutcomeUnknown when AndroidWorld
         failed while executing the action: it may or may not have reached the device, so never replay it.
         """
         from android_world.env.json_action import JSONAction
 
         if self.last_elements is None:
-            raise ValueError("No current observation; observe before acting.")
+            raise ActionRefused("No current observation; observe before acting.")
         indexed = "index" in action
         by_coordinates = action.get("action_type") == "click" and "x" in action
         if indexed or by_coordinates:
@@ -222,10 +222,10 @@ class AndroidWorldEnvironment:
             current = serialize_elements(state.ui_elements)
             dimensions = (int(state.pixels.shape[1]), int(state.pixels.shape[0]))
             if dimensions != self.last_dimensions:
-                raise ValueError("Screen dimensions changed since observation; observe again.")
+                raise ActionRefused("Screen dimensions changed since observation; observe again.")
             index = action.get("index")
             if indexed and (index >= len(current) or current[index] != self.last_elements[index]):
-                raise ValueError(
+                raise ActionRefused(
                     "The screen changed since this observation, so the action was not sent; "
                     "decide again from the new observation."
                 )
@@ -251,7 +251,7 @@ class AndroidWorldEnvironment:
                     self.last_elements, self.last_element_ids, height
                 )
                 if not same_elements or not same_picture:
-                    raise ValueError("Coordinate target is stale; observe again before clicking.")
+                    raise ActionRefused("Coordinate target is stale; observe again before clicking.")
         kwargs = dict(action)
         if kwargs["action_type"] == "input_text":
             # The prompt promises that input_text replaces the field's content, so clear it first.

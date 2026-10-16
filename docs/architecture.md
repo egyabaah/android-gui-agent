@@ -75,7 +75,8 @@ An episode stops on the first of these:
 | `agent_done`, `infeasible` | an accepted terminal action; the live worker returns the first infeasible claim for reconsideration once in both variants |
 | `step_budget`, `model_request_budget`, `ui_action_budget` | 80 steps, 80 requests, 60 UI actions (defaults) |
 | `episode_time_budget` | the agent's soft time limit; it leaves room for one worst-case step |
-| `error_budget` | 3 rejected or failed actions in one episode |
+| `error_budget` | 3 failed decisions or actions in one episode (a provider or I/O error, a refused credential) |
+| `refusal_budget` | 10 answers or actions refused before anything reached the device (an invalid answer, a disabled or stale target) |
 | `no_progress` | the same UI action on an unchanged observation tree and matching coarse visual fingerprint, 3 times in a row (a `complete` or `infeasible` claim is not counted) |
 | `action_outcome_unknown` | an action whose effect could not be confirmed (nothing is replayed) |
 
@@ -121,7 +122,8 @@ channel difference above 8/255 refuses the tap. The central patch catches a smal
 away while its old tap point becomes background. If a visual fingerprint is unavailable, the
 adapter falls back to exact pixel SHA-256. These checks tolerate distant small animation but
 can still refuse local animation, and cannot guarantee that every moving target is detected.
-A refusal consumes an error slot and submits no device action.
+A refusal submits no device action. Like a malformed or invalid answer and an action the
+observation does not allow, it costs a slot of the refusal budget, not the error budget.
 
 The live worker uses 0.5-second settling intervals: after the first stable state read,
 `observe()` takes up to two more reads until app elements repeat. A read only starts within

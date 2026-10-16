@@ -17,6 +17,7 @@ from support import ROOT, TEST_TMP
 sys.path.insert(0, str(ROOT / "src"))
 from gui_agent.agent import (
     ActionOutcomeUnknown,
+    ActionRefused,
     GuiAgent,
     Observation,
     evaluate_episode,
@@ -24,7 +25,7 @@ from gui_agent.agent import (
     validate_action,
 )
 from gui_agent.android_env import AndroidWorldEnvironment, device_typed
-from gui_agent.policy import ModelPolicy
+from gui_agent.policy import InvalidAnswer, ModelPolicy
 from gui_agent.providers import ProviderResponseError
 
 
@@ -147,6 +148,54 @@ class RuntimeTests(unittest.TestCase):
                 self.assertNotIn("action", previous)
                 self.assertEqual(previous["result"]["submitted_to_environment"], True)
                 self.assertNotIn("screenshot", previous)
+
+    def test_refusals_cost_refusal_slots_and_real_errors_cost_error_slots(self):
+        # In the OsmAndTrack runs, stale-screen refusals, an uncited coordinate tap and an issue resolved
+        # twice ended episodes whose route was complete (docs/osmand-exploration.md). Nothing of these
+        # reached the device, so they get their own, larger budget.
+        class StaleTarget(Environment):
+            def execute(self, action):
+                raise ActionRefused("The screen changed since this observation, so the action was not sent.")
+
+        class Refusing:
+            real_model = False
+
+            def decide(self, *args):
+                raise InvalidAnswer("Provider action was malformed or invalid: index 900", {})
+
+        class Failing:
+            real_model = False
+
+            def decide(self, *args):
+                raise ProviderResponseError("HTTP 400: the endpoint rejected the request", {})
+
+        click = {"action_type": "click", "index": 0}
+        disabled = Environment()
+        disabled.observe = lambda: Observation([{"text": "Save", "enabled": False}], 100, 100)
+        refusing_cases = [
+            ("stale target", StaleTarget(), SequencePolicy([click] * 9)),
+            ("invalid answer", Environment(), Refusing()),
+            ("disabled target", disabled, SequencePolicy([click] * 9)),
+        ]
+        for name, env, policy in refusing_cases:
+            with self.subTest(name), tempfile.TemporaryDirectory(dir=TEST_TMP) as tmp:
+                # max_no_progress above the refusal budget, so the repeated click is not stopped first.
+                agent = GuiAgent(env, policy, tmp, max_errors=3, max_refusals=4, max_no_progress=9)
+                result = evaluate_episode(agent, "goal")
+                trace = [json.loads(line) for line in (Path(tmp) / "trace.jsonl").read_text().splitlines()]
+                self.assertEqual(
+                    (result["stop_reason"], result["refusals"], result["errors"]), ("refusal_budget", 4, 0)
+                )
+                self.assertTrue(all(step["result"]["refused"] for step in trace))
+                self.assertEqual(env.actions, [])
+        with tempfile.TemporaryDirectory(dir=TEST_TMP) as tmp:
+            agent = GuiAgent(Environment(), Failing(), tmp, max_errors=3, max_refusals=4)
+            result = evaluate_episode(agent, "goal")
+            self.assertEqual(
+                (result["stop_reason"], result["refusals"], result["errors"]), ("error_budget", 0, 3)
+            )
+        with self.assertRaises(ValueError):
+            GuiAgent(Environment(), Failing(), TEST_TMP, max_refusals=0)
 
     def test_provider_error_retains_response_metadata_and_physical_count(self):
         class BadPolicy:

@@ -140,6 +140,7 @@ def trajectory(collection, row, metadata, *, with_requests=True):
                 "stop_reason",
                 "steps",
                 "errors",
+                "refusals",
                 "completion_gate",
                 "completion_refusals",
                 "infeasible_refusals",

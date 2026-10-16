@@ -10,7 +10,7 @@ import base64
 import json
 import re
 
-from .agent import ACTION_CONTRACTS, APP_NAMES, observation_id, validate_action
+from .agent import ACTION_CONTRACTS, APP_NAMES, ActionRefused, observation_id, validate_action
 from .providers import ProviderResponseError, build_backend
 from .providers.presets import PRESETS
 from .skills import app_skills
@@ -341,6 +341,14 @@ def normalize_action(
     return action, evidence
 
 
+class InvalidAnswer(ProviderResponseError, ActionRefused):
+    """A reply that arrived but is no valid action for this observation (normalize_action refused it).
+
+    It keeps the provider evidence (metadata) and, as an ActionRefused, costs a refusal slot, not an error
+    slot. A transport failure or a refused credential stays a plain ProviderResponseError.
+    """
+
+
 SNAPSHOT_SUFFIX = re.compile(r"-(?:\d{4}-\d{2}-\d{2}|\d{8})")
 
 
@@ -470,9 +478,7 @@ class ModelPolicy:
                 open_issue_steps=[issue["step"] for issue in open_issues] if evidence_variant else (),
             )
         except ValueError as exc:
-            raise ProviderResponseError(
-                "Provider action was malformed or invalid: " + str(exc), metadata
-            ) from None
+            raise InvalidAnswer("Provider action was malformed or invalid: " + str(exc), metadata) from None
         metadata["evidence_state"] = evidence
         if evidence_variant:
             metadata["model_postcondition_assessment"] = {
