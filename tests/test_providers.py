@@ -245,6 +245,18 @@ class ProviderTests(unittest.TestCase):
                     "openai", "model", variant="evidence_state", api_key_env="TEST_GUI_API_KEY"
                 ).decide("Goal", OBS, [])
 
+    def test_a_coordinate_tap_may_cite_the_screenshot_instead_of_elements(self):
+        # Issue #67: OsmAnd's speed-camera dialog is only in the screenshot, so its "Keep active" tap had no
+        # element to cite and was refused, in 10 of 12 Evidence State episodes of the OsmAndTrack runs.
+        empty = evidence_for(observed_element_indices=[], reason="The screenshot shows a dialog button")
+        decided, _ = normalize_action(
+            action(index=None, x=5, y=5, evidence_state=empty), OBS, evidence_state=True
+        )
+        self.assertEqual(decided, {"action_type": "click", "x": 5, "y": 5})
+        # An indexed tap still cites its own target.
+        with self.assertRaisesRegex(ValueError, "cite its own target"):
+            normalize_action(action(evidence_state=empty), OBS, evidence_state=True)
+
     def test_preflight_is_configuration_only(self):
         policy = create_policy("openai", "gpt-6.1-sol", api_key_env="TEST_GUI_API_KEY")
         with (

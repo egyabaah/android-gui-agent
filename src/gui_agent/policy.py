@@ -73,7 +73,8 @@ If previous_evidence is supplied, assess its expected_postcondition against the
 current observation and recent action result. Mark met, not_met, or unknown and
 explain the observed reason. On the first step use not_applicable. This is your
 assessment, not benchmark verification. Any indexed action must cite its target
-index in observed_element_indices. Empty indices are only for global actions.
+index in observed_element_indices. Empty indices are only for global actions and for a tap by
+x, y on something the element list does not show; the reason then says what the screenshot shows.
 Every not_met verdict opens an issue in harness_status.open_issues. When the current
 observation shows an open issue fixed, list it in resolved_issues with its issue_step, the
 element indices that show the fix and a short evidence text; otherwise leave the list empty.
@@ -333,7 +334,11 @@ def normalize_action(
         indices = evidence["observed_element_indices"]
         if "index" in action and action["index"] not in indices:
             raise ValueError("Indexed action must cite its own target in evidence_state.")
-        if not indices and action["action_type"] not in GLOBAL_ACTIONS:
+        # A tap by coordinates may cite no element: its target can be a button the element list does not
+        # hold (a dialog shown only in the screenshot), and its reason then says what the screenshot shows
+        # (issue #67; docs/osmand-exploration.md). Every other targeted action still cites elements.
+        by_coordinates = action["action_type"] == "click" and "x" in action
+        if not indices and action["action_type"] not in GLOBAL_ACTIONS and not by_coordinates:
             raise ValueError("Targeted action needs visible evidence indices.")
     # Only now, after every check: a rejected answer must not leave a note for harness_status to repeat.
     if report is not None:
