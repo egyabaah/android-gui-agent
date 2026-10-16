@@ -270,6 +270,9 @@ recorded as unverified. It did not happen in these runs.
 
 ## Possible next steps
 
+Steps 1–3 below are built on branch `fix/refusals-and-evidence-rules` and checked on development
+seeds 101–103 and fresh seeds 121 and 158: [refusals-and-evidence-checks.md](refusals-and-evidence-checks.md).
+
 After runs 6 and 7, ordered from the smallest change:
 
 1. **Ignore an already-resolved issue** in `resolved_issues` instead of refusing the action. Repeating a

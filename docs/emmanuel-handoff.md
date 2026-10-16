@@ -69,7 +69,8 @@ Without uv, use the venv/pip commands in the [README](../README.md#a-run-the-tes
 - **OsmAnd error budget.** Each stale-screen refusal on the live map used one of three error
   slots; D09 ended on three of them. Addressed on `fix/refusals-and-evidence-rules`: answers and
   actions refused before reaching the device now have their own budget of 10 (`refusal_budget`),
-  following the next steps in [osmand-exploration.md](osmand-exploration.md).
+  following the next steps in [osmand-exploration.md](osmand-exploration.md); checked in
+  [refusals-and-evidence-checks.md](refusals-and-evidence-checks.md).
 - **Truncated error bodies.** `_drop_cut_key` in `src/gui_agent/providers/http.py` can keep a
   few leading key characters in one contrived case: a capped HTTP error body where escaped
   combining marks are interleaved with the key. It never reaches the device; this is low priority.
