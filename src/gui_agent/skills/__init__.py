@@ -9,7 +9,10 @@ and is not comparable with one without. runner.source_hash covers the SKILL.md f
 skill changes the run's source hash.
 
 The OsmAnd skill is distilled from the first OsmAndTrack pass (baseline, run 4, 13 Oct 2026,
-docs/osmand-exploration.md). No course app has one, so the three course tasks' prompts are unchanged.
+docs/osmand-exploration.md). The Pro Expense skill is distilled from the passing Expense episodes of
+16 Oct 2026, where the agent reached a later category by scrolling the category row to the right, and
+from the fresh-seed failures (docs/refusals-and-evidence-checks.md). No course app has one, so the
+three course tasks' prompts are unchanged.
 """
 
 import re

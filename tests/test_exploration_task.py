@@ -630,10 +630,13 @@ class AppSkillTests(unittest.TestCase):
         for goal in (
             "Create a new contact for Emilia Wang. Their number is +18570839347.",
             "Create a new note in Markor named kind_tiger_arUR.txt with the following text: Hi.",
-            GOAL,
+            "Create a new note in Markor named a.md with the following text: Hi.. Share the entire content of "
+            "the note with the phone number +14969908898 via SMS using Simple SMS Messenger",
         ):
             self.assertEqual(system_prompt("baseline", goal), SYSTEM)
             self.assertEqual(system_prompt("evidence_state", goal), SYSTEM + "\n" + EVIDENCE_INSTRUCTION)
+        # The Expense exploration task names Pro Expense, so it gets that app's skill.
+        self.assertIn("rv_category", system_prompt("baseline", GOAL))
 
     def test_a_skill_holds_no_task_values(self):
         # The policy never gets task parameters: none of the 12 towns OsmAndTrack draws from (AndroidWorld's
@@ -644,21 +647,31 @@ class AppSkillTests(unittest.TestCase):
 
         towns = ("Balzers", "Bendern", "Malbun", "Nendeln", "Oberplanken", "Planken", "Rotenboden", "Ruggell",
                  "Schaan", "Schaanwald", "Schönberg", "Triesen", "Liechtenstein")  # fmt: skip
+        # Nor any note ExpenseAddMultipleFromMarkor draws from (AndroidWorld's expense.py _NOTES), the
+        # "Reimbursable." marker, or an amount; Pro Expense's fixed category labels are app UI, not task values.
+        notes = ("Paid by card", "Urgent", "Monthly recurring", "Want to have", "A need",
+                 "Remember to transfer funds", "I may repeat this", "Reimbursable")  # fmt: skip
         for app, note in SKILLS.items():
             self.assertFalse([town for town in towns if town in note], app)
+            self.assertFalse([value for value in notes if value.lower() in note.lower()], app)
             self.assertIsNone(
                 re.search(r"\d+\.\d{3,}", note), app
             )  # no coordinates, no 0.001 degree tolerance
+            # No amounts: AndroidWorld writes them as f"${amount / 100}", so "$224.8" as well as "$31.25".
+            self.assertIsNone(re.search(r"\$\d|\d+\.\d{1,2}\b", note), app)
 
     def test_each_skill_is_a_folder_with_a_skill_md(self):
         from gui_agent.skills import SKILLS, SKILLS_DIR, parse_skill
 
         folders = sorted(path.parent.name for path in SKILLS_DIR.glob("*/SKILL.md"))
-        self.assertEqual(folders, ["osmand"])
+        self.assertEqual(folders, ["osmand", "pro_expense"])
         fields, notes = parse_skill((SKILLS_DIR / "osmand" / "SKILL.md").read_text(encoding="utf-8"))
         self.assertEqual((fields["name"], fields["app"]), ("osmand", "OsmAnd"))
         self.assertTrue(fields["description"])
         self.assertEqual(SKILLS["OsmAnd"], notes)
+        fields, notes = parse_skill((SKILLS_DIR / "pro_expense" / "SKILL.md").read_text(encoding="utf-8"))
+        self.assertEqual((fields["name"], fields["app"]), ("pro_expense", "Pro Expense"))
+        self.assertEqual(SKILLS["Pro Expense"], notes)
 
     def test_a_malformed_skill_is_refused(self):
         import tempfile
