@@ -58,6 +58,7 @@ def main():
         if args.exploration_apps:
             for app in EXPLORATION_APPS:
                 set_up(app, installed, env)
+            require_osmand_maps(args.adb, serial)
     finally:
         env.close()
 
@@ -68,6 +69,20 @@ def set_up(app, installed, env):
         setup.maybe_install_app(app, env)
     setup.setup_app(app, env)
     print(f"SETUP_OK {app.app_name} ({app.package_name()})", flush=True)
+
+
+def require_osmand_maps(adb, serial):
+    """Exit 1 unless OsmAnd's offline maps are on the device: its setup can log success without them."""
+    for name in apps.OsmAndApp.MAP_NAMES:
+        path = apps.OsmAndApp.DEVICE_MAPS_PATH + name
+        listing = subprocess.run(
+            [adb, "-s", serial, "shell", "su", "0", "ls", path], capture_output=True, text=True, timeout=30
+        )
+        if listing.returncode or path not in listing.stdout:
+            sys.exit(
+                f"error: OsmAnd map {path} is not on {serial}; rerun this script with --exploration-apps."
+            )
+    print("SETUP_OK OsmAnd offline map on the device", flush=True)
 
 
 def deny_contacts_notifications(adb, serial):

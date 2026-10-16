@@ -307,6 +307,35 @@ def environment_metadata(adb, serial):
     return metadata
 
 
+# Data files a task needs on the device, beyond its app. AndroidWorld's OsmAndApp.setup copies the offline
+# map (apps.OsmAndApp.DEVICE_MAPS_PATH + MAP_NAMES); without it no Liechtenstein place can be found.
+TASK_DEVICE_FILES = {
+    "OsmAndTrack": ("/storage/emulated/0/Android/data/net.osmand/files/Liechtenstein_europe.obf",),
+}
+
+
+def require_task_files(adb, serial, tasks):
+    """Fail unless the device holds every data file the planned tasks need (TASK_DEVICE_FILES).
+
+    On 16 Oct 2026 OsmAnd's map was gone after emulator crashes although setup had reported success, and
+    Baseline searched for 88 steps before giving up: that episode measured the device, not the agent.
+    Runs before any task data is touched.
+    """
+    for task in dict.fromkeys(tasks):
+        for path in TASK_DEVICE_FILES.get(task, ()):
+            listing = subprocess.run(
+                [adb, "-s", serial, "shell", "su", "0", "ls", path],
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+            if listing.returncode or path not in listing.stdout:
+                raise RuntimeError(
+                    f"{task} needs {path} on the device; run scripts/setup_task_apps.py --exploration-apps. "
+                    "No task was initialized."
+                )
+
+
 def require_console_recording(adb, serial):
     """Fail unless the emulator console offers `screenrecord start` and `stop`.
 

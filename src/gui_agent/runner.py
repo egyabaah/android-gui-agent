@@ -28,6 +28,7 @@ from .device import (
     recover_recording,
     require_console_recording,
     require_emulator,
+    require_task_files,
     reset_app_settings,
 )
 from .providers.presets import resolve
@@ -719,6 +720,7 @@ def execute(args, rows):
     avd_directory = find_avd_directory(args.avd_name, args.avd_directory)
     platform = environment_metadata(adb, serial)
     require_console_recording(adb, serial)
+    require_task_files(adb, serial, [row["task"] for row in rows])
     out = (Path(args.output_dir) / uuid.uuid4().hex).resolve()
     out.mkdir(parents=True, exist_ok=False)
     frozen = freeze_document(args, rows)

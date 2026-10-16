@@ -36,6 +36,31 @@ class DeviceTests(unittest.TestCase):
         self.assertEqual(metadata["transition_animation_scale"], "1.0")
         self.assertEqual(metadata["animator_duration_scale"], "1.0")
 
+    def test_a_task_whose_data_file_is_missing_stops_the_batch_before_it_starts(self):
+        # 16 Oct 2026: OsmAnd's offline map was gone, and Baseline searched 88 steps before giving up.
+        mapped = device.TASK_DEVICE_FILES["OsmAndTrack"][0]
+        calls = []
+
+        def run(listing):
+            def fake(command, **kwargs):
+                calls.append(command)
+                return SimpleNamespace(returncode=0 if listing else 1, stdout=listing)
+
+            return fake
+
+        with patch.object(device.subprocess, "run", side_effect=run(mapped + "\n")):
+            device.require_task_files("adb", "emulator-5554", ["OsmAndTrack", "OsmAndTrack"])
+        self.assertEqual(len(calls), 1)
+        with (
+            patch.object(device.subprocess, "run", side_effect=run("")),
+            self.assertRaisesRegex(RuntimeError, "Liechtenstein_europe.obf"),
+        ):
+            device.require_task_files("adb", "emulator-5554", ["OsmAndTrack"])
+        calls.clear()
+        with patch.object(device.subprocess, "run", side_effect=run("")):
+            device.require_task_files("adb", "emulator-5554", ["ContactsAddContact", "MarkorCreateNote"])
+        self.assertEqual(calls, [])
+
     def test_emulator_identity_must_match_selected_avd(self):
         outcomes = [
             SimpleNamespace(returncode=0, stdout="device\n"),

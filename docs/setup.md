@@ -214,7 +214,9 @@ an ASCII apostrophe, but API 33 shows "Don’t allow", so the prompt would other
 The opt-in exploration tasks (`ExpenseAddMultipleFromMarkor`, `OsmAndTrack`; never in a published
 series) need two more apps. Add `--exploration-apps` to also set up Pro Expense and OsmAnd with its
 offline Liechtenstein map; AndroidWorld downloads the OsmAnd APK, about 350 MB, from its storage
-bucket.
+bucket. The script then checks that the map is on the device (`SETUP_OK OsmAnd offline map on the
+device`), and `gui-agent run` checks it again before a batch with `OsmAndTrack` changes any task
+data: an emulator crash once left OsmAnd without its map although setup had succeeded.
 
 This is setup for all five allowed apps, while the CLI still selects the original three tasks
 by default. App installation, onboarding, map download and data resets require authorization
