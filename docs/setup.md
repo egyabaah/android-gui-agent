@@ -12,11 +12,9 @@ Pixel 6 AVD on API 33.
 
 ## Offline (any OS)
 
-For teammate review, clone the named GitHub branch with an account that has repository access:
-
 ```bash
-git clone --branch fix/emmanuel-extension-review --single-branch https://github.com/felixapel/agentic-ai-group-project.git agent
-cd agent
+git clone https://github.com/egyabaah/android-gui-agent.git
+cd android-gui-agent
 python -m venv .venv
 source .venv/bin/activate          # PowerShell: .venv\Scripts\Activate.ps1
 python -m pip install -e ".[anthropic]" -r requirements/test-images.txt
@@ -226,7 +224,7 @@ registry/serialization checks did not start the AVD or verify its installed apps
 ### 4. Check, probe, first run
 
 ```bash
-cd agentic-ai-group-project
+cd android-gui-agent
 export PATH="$HOME/.local/share/androidworld/venv/bin:$PATH"
 gui-agent doctor --live --probe
 gui-agent run --phase development --tasks ContactsAddContact --trials 1 --variants baseline \
