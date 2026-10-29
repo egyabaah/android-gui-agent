@@ -12,29 +12,52 @@ Pixel 6 AVD on API 33.
 
 ## Offline (any OS)
 
+For teammate review, clone the named GitHub branch with an account that has repository access:
+
 ```bash
-git clone https://github.com/felixapel/agentic-ai-group-project.git
-cd agentic-ai-group-project
+git clone --branch fix/emmanuel-extension-review --single-branch https://github.com/felixapel/agentic-ai-group-project.git agent
+cd agent
 python -m venv .venv
 source .venv/bin/activate          # PowerShell: .venv\Scripts\Activate.ps1
-python -m pip install -e ".[anthropic]"
+python -m pip install -e ".[anthropic]" -r requirements/test-images.txt
 python -B -m unittest discover -s tests
 gui-agent --help
 ```
 
+For the exact packaged snapshot instead, clone `06_git-repository-v1.5.0-rc.1.bundle` from
+the extracted ZIP. It lands on `45ceb672`; the GitHub branch includes later tools and documentation.
+The local tag and ZIP have not been published as a GitHub release. The existing live host's
+environment needs no reinstall for reviewing this branch.
+
 - `.[anthropic]` adds the official Anthropic SDK. The rest of the package uses only the
   standard library.
+- `requirements/test-images.txt` pins test-only NumPy/Pillow so coordinate-pixel and normalized
+  credential adapter regressions execute. Both Linux 3.11/3.13 candidate suites ran without
+  skips. On Windows, two POSIX-only process-group tests skip, and two symlink tests skip unless
+  Developer Mode or admin rights allow creating symlinks. Docker intentionally omits image
+  libraries and skips four image-dependent tests;
+  that Docker check alone is insufficient. See [candidate validation](emmanuel-submission-validation.md).
 - `pip install -e ".[dev]"` adds ruff, at the version CI uses.
-- With uv: `uv sync --all-extras`, then `uv run gui-agent ...`. `uv.lock` pins every version,
+- With uv: `uv sync --frozen --all-extras`, then
+  `uv pip install -r requirements/test-images.txt` and
+  `uv run --no-sync gui-agent ...`. The normal offline suite requires zero skips with these
+  test dependencies; a later exact sync may remove them, so reinstall them after syncing.
+  `uv.lock` pins the project dependencies,
   and uv downloads Python 3.11 itself if your system has an older one.
 - Python 3.11 or newer. If `python` is missing or older, try `python3` (macOS, Linux) or
   `py -3.13` (Windows), or use uv.
 - If PowerShell refuses to run `Activate.ps1`, run
   `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once, or skip activation and call
   `.venv\Scripts\python -m gui_agent ...`.
-- CI ran these commands on Linux, macOS and Windows with Python 3.11 and 3.13 for every
+- Historical CI ran tests on Linux, macOS and Windows with Python 3.11 and 3.13 for every
   release up to `v1.4.4`; it now runs them on Linux (see [CONTRIBUTING](../CONTRIBUTING.md)).
-  A fresh clone also passes on 3.12 and 3.14. To check the published numbers offline, see
+  [Gitea run 6452](http://192.168.0.122:3010/felix/agentic-ai-group-project/actions/runs/6452)
+  validates `45ceb672` on Linux 3.11/3.13 with 363 tests/zero skips, and
+  [run 6461](http://192.168.0.122:3010/felix/agentic-ai-group-project/actions/runs/6461)
+  validates `8049059` with 407 tests/zero skips; both require homelab access. A later HEAD
+  needs its own exact-commit CI. See the validation note for
+  local/CI/live SDK versions and evidence availability.
+  Earlier 3.12/3.14 checks do not establish support for the changed candidate. To check the published numbers offline, see
   [results/README.md](../results/README.md#check-the-numbers-yourself).
 
 ## API keys
@@ -162,7 +185,7 @@ Keep it running in its own terminal:
 
 ```bash
 ~/Android/Sdk/emulator/emulator -avd AgenticTum_Disposable -port 5554 -no-snapshot \
-  -grpc localhost:8554 -no-window -no-audio
+  -grpc 8554 -no-window -no-audio
 ```
 
 It boots in about 12 s on the reference host. To check that it is ready (prints `1`):
@@ -187,6 +210,18 @@ This runs AndroidWorld's own app setup for Contacts, Markor and Simple SMS Messe
 install, onboarding, default SMS app, and a per-app snapshot that every task restores. It also
 denies the Contacts notification prompt for good. AndroidWorld's setup taps "Don't allow" with
 an ASCII apostrophe, but API 33 shows "Don’t allow", so the prompt would otherwise reappear.
+
+The opt-in exploration tasks (`ExpenseAddMultipleFromMarkor`, `OsmAndTrack`; never in a published
+series) need two more apps. Add `--exploration-apps` to also set up Pro Expense and OsmAnd with its
+offline Liechtenstein map; AndroidWorld downloads the OsmAnd APK, about 350 MB, from its storage
+bucket. The script then checks that the map is on the device (`SETUP_OK OsmAnd offline map on the
+device`), and `gui-agent run` checks it again before a batch with `OsmAndTrack` changes any task
+data: an emulator crash once left OsmAnd without its map although setup had succeeded.
+
+This is setup for all five allowed apps, while the CLI still selects the original three tasks
+by default. App installation, onboarding, map download and data resets require authorization
+under [AGENTS.md](../AGENTS.md); do not run setup as an offline check. The extension's local
+registry/serialization checks did not start the AVD or verify its installed apps/map.
 
 ### 4. Check, probe, first run
 

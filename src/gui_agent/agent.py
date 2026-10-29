@@ -25,7 +25,10 @@ class Observation:
     index. `image_bytes` is not part of as_dict(): it is saved with the trace and, when images are on,
     sent to the model. `element_ids` (one Android view ID or None per element) and `foreground_package`
     (the app in front) are not part of as_dict() either: the trace keeps them for the completion gate,
-    and the model never sees them, so its input is the same as up to v1.3.1.
+    and the model never sees the full IDs (it sees only the short name of an element with no text and no
+    description, as that element's `resource_id`). `visual_key` (android_env.
+    visual_key: the screenshot below the status bar as coarse grey cells) lets the no-progress guard and the
+    loop alerts see a change that shows only in pixels, such as a panned map (issue #29; same_view).
     """
 
     elements: list[dict]
@@ -36,6 +39,7 @@ class Observation:
     image_format: str = "png"
     element_ids: list | None = None
     foreground_package: str | None = None
+    visual_key: str | None = None
 
     def as_dict(self):
         return {"elements": self.elements, "width": self.width, "height": self.height, "screen": self.screen}
@@ -221,7 +225,87 @@ def transcript_history(trace, *, budget=TRANSCRIPT_CHAR_BUDGET, chunk=TRANSCRIPT
     return entries[start:]
 
 
-def harness_status(trace):
+# Loop alerts look at the last LOOP_WINDOW steps that chose an action. The no-progress guard stops only
+# the same action on the same screen 3 times in a row; these catch cycles such as Markor, Pro Expense,
+# Markor, Pro Expense (seen live: 40 switches without logging anything, 8 Oct 2026).
+LOOP_WINDOW = 10
+LOOP_APP_SWITCHES = 6
+LOOP_SCREEN_REPEATS = 3
+
+
+# Two screenshots show the same view when at most this many of their visual_key cells differ, each by
+# one level: a blinking cursor near a level boundary moves one cell, sometimes two, across it (about 1
+# screen in 8). More would hide a small map pan over plain ground, which changes only a few cells.
+VISUAL_CELL_TOLERANCE = 2
+
+
+def same_view(first, second):
+    """Whether two visual keys (android_env.visual_key) show the same view; True when either is missing.
+
+    Without a key the guard and the alerts compare the elements alone, as before issue #29.
+    """
+    if first is None or second is None:
+        return True
+    if len(first) != len(second):
+        return False
+    try:
+        differences = [abs(int(a, 16) - int(b, 16)) for a, b in zip(first, second, strict=True) if a != b]
+    except ValueError:  # not a visual_key: count it as a change, never stop an episode on it
+        return False
+    return len(differences) <= VISUAL_CELL_TOLERANCE and all(d <= 1 for d in differences)
+
+
+def _screen_key(record):
+    """A record's screen for loop detection: its elements without the status bar, whose clock ticks.
+
+    loop_alerts compares the screenshots too (same_view), so a map panned to a new place is a new screen
+    although its elements did not change.
+    """
+    elements = (record.get("observation") or {}).get("elements") or []
+    ids = record.get("element_ids") or [None] * len(elements)
+    kept = [
+        element
+        for element, view in zip(elements, ids, strict=False)
+        if not str(view or "").startswith("com.android.systemui:")
+    ]
+    return json.dumps(kept, sort_keys=True, ensure_ascii=False)
+
+
+def loop_alerts(trace, current=None):
+    """Plain-language alerts for loops in the recent steps; an empty list when there are none.
+
+    `trace` holds the earlier steps; `current` is the step being decided, whose screen is compared with
+    the recent ones (the same screen 3 times in the window, the current one included, raises the alert).
+    """
+    recent = [record for record in trace if record.get("action")][-LOOP_WINDOW:]
+    alerts = []
+    opened = [
+        str(r["action"].get("app_name")).casefold()
+        for r in recent
+        if r["action"].get("action_type") == "open_app"
+    ]
+    if len(opened) >= LOOP_APP_SWITCHES and len(set(opened)) <= 2:
+        names = {name.casefold(): name for name in APP_NAMES}
+        apps = " and ".join(sorted(names.get(app, app) for app in set(opened)))
+        alerts.append(
+            f"In the last {len(recent)} steps you opened {apps} {len(opened)} times. Switching back and forth "
+            "is not making progress: use what your progress notes already hold and act on it."
+        )
+    if current is not None and current.get("observation"):
+        screen = _screen_key(current)
+        view = current.get("visual_key")
+        steps = [
+            r["step"] for r in recent if _screen_key(r) == screen and same_view(r.get("visual_key"), view)
+        ]
+        if len(steps) + 1 >= LOOP_SCREEN_REPEATS:
+            alerts.append(
+                f"This screen is the same as at steps {', '.join(map(str, steps))}: you are going in a circle. "
+                "Change your approach."
+            )
+    return alerts
+
+
+def harness_status(trace, current=None):
     """The status the harness keeps across the whole episode, rebuilt from the trace (not from the model).
 
     `progress`: every non-empty `progress_note` the model wrote, with its step. Unlike the transcript,
@@ -231,9 +315,11 @@ def harness_status(trace):
     expectation that failed, until a later register lists it under `resolved_issues`. A verdict on a
     refused `complete` opens nothing (the refusal reasons already reach the model as that step's result),
     and neither does a step whose action failed before it ran: its expectation was never tested. Steps
-    without an accepted answer have no note and no register, so they add nothing.
+    without an accepted answer have no note and no register, so they add nothing. `closed_issue_steps`:
+    the issues already resolved, so a register that lists one again is not refused for it; the policy
+    reads it, but it is not part of what the model is shown.
     """
-    progress, issues, previous = [], {}, None
+    progress, issues, closed, previous = [], {}, set(), None
     for record in trace:
         model = record.get("model") or {}
         note = model.get("progress_note")
@@ -251,13 +337,19 @@ def harness_status(trace):
                     "observed": evidence.get("previous_postcondition_reason"),
                 }
         for resolved in evidence.get("resolved_issues") or []:
-            issues.pop(resolved.get("issue_step"), None)
+            if issues.pop(resolved.get("issue_step"), None) is not None:
+                closed.add(resolved["issue_step"])
         previous = (
             evidence.get("expected_postcondition"),
             (record.get("action") or {}).get("action_type"),
             record.get("status") != "error",
         )
-    return {"progress": progress, "open_issues": list(issues.values())}
+    return {
+        "progress": progress,
+        "open_issues": list(issues.values()),
+        "closed_issue_steps": sorted(closed - set(issues)),
+        "alerts": loop_alerts(trace, current),
+    }
 
 
 def _unique_field(record, field_id):
@@ -301,8 +393,11 @@ def completion_gate_problems(goal, checklist, trace, open_issues):
 
     Checked in code, never by the model: no issue may be open, the checklist may not be empty, and each
     item must cite an element of an observation in this episode's trace (by step and index). An item
-    with a `required_value` must quote that value verbatim from the goal, and the cited element must show
-    it (element_shows: verbatim, or for a phone number its digits in one number run), so
+    with a `required_value` must quote that value verbatim from the goal, or have been read in another app
+    before the agent typed anything and not already shown in the cited step's app then (_read_elsewhere: a
+    task that copies records from a note into a form; a mistyped value such as "b98q_clever_catmd" appears
+    only after typing, a row the form app already listed cannot vouch for itself), and the cited element
+    must show it (element_shows: verbatim, or for a phone number its digits in one number run), so
     "b98q_clever_catmd" on screen cannot stand in for "b98q_clever_cat.md". The goal is
     the text the agent is given anyway; task parameters and verifier state are never read.
     Every file name and +phone number in the goal (goal_values) must also be part of some item's
@@ -341,8 +436,11 @@ def completion_gate_problems(goal, checklist, trace, open_issues):
             continue
         if value is None:
             continue
-        if value not in goal:
-            problems.append(f"{item['requirement']}: required_value {value!r} does not appear in the goal.")
+        if value not in goal and not _read_elsewhere(trace, value, step):
+            problems.append(
+                f"{item['requirement']}: required_value {value!r} is not in the goal, and was not read in "
+                "another app before you started typing (or that app already showed it)."
+            )
         elif not element_shows(elements[index], value):
             shown = " | ".join(str(elements[index].get(key) or "") for key in ELEMENT_TEXT_FIELDS)
             problems.append(
@@ -380,18 +478,131 @@ def completion_gate_problems(goal, checklist, trace, open_issues):
     return problems
 
 
+def _typing_may_have_run(record):
+    """Use the trace's result, not just the proposed action, to establish a typing cutoff.
+
+    GuiAgent records a pre-submission refusal as error, a possible submission as outcome_unknown,
+    and the adapter confirms submission in result.submitted_to_environment. Legacy executed records
+    (including those without status/result) still count. An explicit uncertain result counts too;
+    this is provenance accounting, never permission to replay an action.
+    """
+    if (record.get("action") or {}).get("action_type") != "input_text":
+        return False
+    result = record.get("result") or {}
+    if record.get("status") == "outcome_unknown" or result.get("action_outcome_unknown"):
+        return True
+    if "submitted_to_environment" in result:
+        return result["submitted_to_environment"] is not False
+    return record.get("status") not in {"error", "stopped"}
+
+
+def _read_elsewhere(trace, value, cited_step):
+    """Whether `value` was read in another app than the cited step's, before the agent typed anything.
+
+    Only screens up to the first submitted or possibly submitted input_text count (a step's observation
+    is taken before its action runs); confirmed pre-submission refusals are excluded,
+    so a value the agent produced (a file name typed in two parts, saved as "b98q_clever_catmd") cannot
+    vouch for itself; with no typing at all nothing counts. The value must also not be shown in the cited
+    step's app before typing: ExpenseAddMultipleFromMarkor loads its 100 noise rows into Pro Expense as well
+    as into the Markor note, so only a row read in Markor and new in Pro Expense passes. Screens of an
+    unknown app (foreground lookup failed) count for neither. element_shows matches whole tokens, so
+    "155.29" is read from "Pest Control|$155.29|Housing". Known limits: a value the form app offers
+    before typing (a category chip such as "Housing") is refused, so null is the way to list it, as is a
+    target name that a longer noise name on screen contains ("Charity" in "Charity Donations"); typing
+    first in a search field before reading the source makes every non-goal value fail. A noise row that
+    the form app shows only after typing started (scrolled into view later), or that was on a screen
+    whose app lookup failed, can still vouch for itself; the gate cannot check which rows were selected.
+    """
+    typed = [r.get("step") for r in trace if _typing_may_have_run(r)]
+    cited_app = next((r.get("foreground_package") for r in trace if r.get("step") == cited_step), None)
+    if not typed or cited_app is None:
+        return False
+    read = False
+    for record in trace:
+        if record.get("step") > min(typed):
+            break
+        elements = (record.get("observation") or {}).get("elements") or []
+        app = record.get("foreground_package")
+        if app is None or not any(element_shows(element, value) for element in elements):
+            continue
+        if app == cited_app:
+            return False
+        read = True
+    return read
+
+
+INFEASIBLE_REFUSAL = (
+    "infeasible is not accepted yet: the task may still be possible. In your progress note, list what you "
+    "tried and what is still untried (other screens and menus, search options, scrolling, the other apps the "
+    "goal names). If nothing is left, answer infeasible again."
+)
+
+
+def unsourced_typing_alerts(goal, trace):
+    """An alert when the last step typed a value found in neither the goal, nor a screen, nor a progress note.
+
+    The screens that count are those up to the step that first typed this text (each observation is taken
+    before its action runs), and the progress notes of the steps before it, so a value cannot vouch for
+    itself once typed, nor through a note that only announces it. Matching ignores case and
+    accepts a part of a longer text ("Nendeln" in the goal's "Nendeln, Liechtenstein"). Seen live on
+    13 Oct 2026: evidence_state typed coordinates "from memory", 2.8 km from the town the goal named. An
+    alert, not a refusal: a search word the agent tries is legitimate typing.
+    """
+    if not trace:
+        return []
+    last, action = trace[-1], trace[-1].get("action") or {}
+    text = str(action.get("text") or "").strip()
+    if not _typing_may_have_run(last) or last.get("status") != "executed" or not text:
+        return []
+    folded = text.casefold()
+    first = min(
+        r["step"]
+        for r in trace
+        if _typing_may_have_run(r)
+        and str((r.get("action") or {}).get("text") or "").strip().casefold() == folded
+    )
+    sources = [goal]
+    for record in trace:
+        note = (record.get("model") or {}).get("progress_note")
+        if isinstance(note, str) and record.get("step") < first:
+            sources.append(note)
+        if record.get("step") <= first:
+            for element in (record.get("observation") or {}).get("elements") or []:
+                sources.extend(str(element.get(key) or "") for key in ELEMENT_TEXT_FIELDS)
+    if any(folded in source.casefold() for source in sources):
+        return []
+    return [
+        f"At step {last['step']} you typed {text!r}, which is in neither the goal, nor a screen you saw before, "
+        "nor an earlier progress note. Take values from the goal or a screen, never from memory."
+    ]
+
+
 class ActionOutcomeUnknown(RuntimeError):
     """The UI transport may have submitted an action; never replay it blindly."""
 
 
+class ActionRefused(ValueError):
+    """The harness refused the model's answer or action before anything reached the device.
+
+    A malformed or invalid answer, an action the observation does not allow (a disabled target, an index
+    that names no element) or a target that went stale before the tap. Nothing changed on the device and
+    the reason reaches the model as the step's result, so it costs a slot of the larger refusal budget,
+    not of the error budget. In the OsmAndTrack runs such refusals ended every Evidence State failure with
+    the OsmAnd skill and most of the local small-model failures (docs/osmand-exploration.md).
+    """
+
+
 # The only apps the agent may open. The validator and the response schema in policy.py read this tuple;
 # the prompt (policy.SYSTEM) writes the names out, and a test keeps it naming exactly these apps.
-APP_NAMES = ("Contacts", "Markor", "Simple SMS Messenger")
+APP_NAMES = ("Contacts", "Markor", "Simple SMS Messenger", "Pro Expense", "OsmAnd")
 # Their Android packages, for the completion gate's check of the app in front.
 APP_PACKAGES = {
     "Contacts": "com.google.android.contacts",
     "Markor": "net.gsantner.markor",
     "Simple SMS Messenger": "com.simplemobiletools.smsmessenger",
+    # The exploration tasks only (tasks.EXPLORATION_TASK_SPECS).
+    "Pro Expense": "com.arduia.expense",
+    "OsmAnd": "net.osmand",
 }
 
 # The subset of AndroidWorld's JSONAction the agent may send: action_type -> (allowed, required fields).
@@ -402,7 +613,8 @@ ACTION_CONTRACTS = {
     "click": ({"index", "x", "y"}, set()),
     "input_text": ({"index", "text"}, {"index", "text"}),
     "open_app": ({"app_name"}, {"app_name"}),
-    "scroll": ({"direction"}, {"direction"}),
+    # With index, AndroidWorld swipes inside that element's box (a list or a row of options).
+    "scroll": ({"direction", "index"}, {"direction"}),
     "navigate_back": (set(), set()),
     "navigate_home": (set(), set()),
     "keyboard_enter": (set(), set()),
@@ -455,6 +667,9 @@ def validate_action(action, observation):
         not isinstance(action["direction"], str) or action["direction"] not in {"up", "down", "left", "right"}
     ):
         raise ValueError("direction must be up, down, left or right.")
+    if kind == "scroll" and action.get("index") == 0:
+        # AndroidWorld reads index 0 as "no index" and would swipe the whole screen instead.
+        raise ValueError("scroll cannot target index 0; leave index null to scroll the whole screen.")
     if kind == "status" and (
         not isinstance(action["goal_status"], str) or action["goal_status"] not in {"complete", "infeasible"}
     ):
@@ -469,6 +684,9 @@ class GuiAgent:
     `completion_gate` (evidence_state runs), a `complete` claim must first pass completion_gate_problems;
     a refused claim becomes that step's result and the episode goes on, at most
     `max_completion_refusals` times, after which the next claim stands and is marked "overridden".
+    The first `max_infeasible_refusals` answers of `infeasible` are returned the same way, with
+    INFEASIBLE_REFUSAL as the reason (runner passes 1: evidence_state gave up twice on a feasible
+    OsmAndTrack, 13 Oct 2026); the step and action budgets still end an episode that only gives up.
     """
 
     def __init__(
@@ -482,14 +700,18 @@ class GuiAgent:
         max_ui_actions=None,
         max_episode_seconds=None,
         max_errors=3,
+        max_refusals=10,
         max_no_progress=3,
         completion_gate=False,
         max_completion_refusals=2,
+        max_infeasible_refusals=0,
     ):
-        limits = (max_steps, max_errors, max_no_progress, max_completion_refusals)
+        limits = (max_steps, max_errors, max_refusals, max_no_progress, max_completion_refusals)
         optional_limits = (max_model_requests, max_ui_actions)
         if type(completion_gate) is not bool:
             raise ValueError("completion_gate must be a boolean.")
+        if type(max_infeasible_refusals) is not int or max_infeasible_refusals < 0:
+            raise ValueError("max_infeasible_refusals must be a non-negative integer.")
         if any(type(value) is not int or value < 1 for value in limits) or any(
             value is not None and (type(value) is not int or value < 1) for value in optional_limits
         ):
@@ -508,19 +730,23 @@ class GuiAgent:
         self.max_model_requests, self.max_ui_actions = max_model_requests, max_ui_actions
         self.max_episode_seconds = max_episode_seconds
         self.max_errors, self.max_no_progress = max_errors, max_no_progress
+        self.max_refusals, self.refusals = max_refusals, 0
         self.episode_started = None
         self.trace, self.previous_signatures = [], []
         self.model_calls, self.ui_actions, self.errors = 0, 0, 0
         self.completion_gate, self.max_completion_refusals = completion_gate, max_completion_refusals
         self.completion_refusals = 0
+        self.max_infeasible_refusals, self.infeasible_refusals = max_infeasible_refusals, 0
 
     def step(self, goal):
         """One step: observe, decide, validate, execute. Returns a StepResult; `done` ends the episode.
 
         `done` is True when a budget is spent, the model declares `status`, the same state and action
-        repeat, an action's outcome is unknown, or the error budget runs out. A ValueError, OSError,
-        RuntimeError, KeyError or TypeError is recorded as an error and the episode goes on; any other
-        exception leaves step() after its trace line is written. A budget already spent at the start
+        repeat, an action's outcome is unknown, or the error or refusal budget runs out. An ActionRefused
+        (nothing reached the device) is recorded as a refused error and costs a refusal slot; any other
+        ValueError, OSError, RuntimeError, KeyError or TypeError is recorded as an error and costs an error
+        slot; either way the episode goes on until its budget is spent. Any other exception leaves step()
+        after its trace line is written. A budget already spent at the start
         returns at once and records nothing.
 
         Writes to output_dir: the screenshot (screen_NNN.<format>), step_in_progress.json (rewritten as
@@ -554,6 +780,8 @@ class GuiAgent:
                 record["element_ids"] = observation.element_ids
             if observation.foreground_package is not None:
                 record["foreground_package"] = observation.foreground_package
+            if observation.visual_key is not None:
+                record["visual_key"] = observation.visual_key
             record["observation_id"] = observation_id(observation)
             record["observation_text"] = observation_text(observation)
             if observation.image_bytes:
@@ -565,7 +793,9 @@ class GuiAgent:
             # dropped, and the harness status, rebuilt from the whole trace, keeps what they held.
             context = transcript_history(self.trace[:-1])
             record["transcript_first_step"] = context[0]["step"] if context else None
-            status = {"current_step": step, **harness_status(self.trace[:-1])}
+            status = {"current_step": step, **harness_status(self.trace[:-1], current=record)}
+            if self.completion_gate:  # evidence_state: a code check next to the model's own assessment
+                status["alerts"] = status["alerts"] + unsourced_typing_alerts(goal, self.trace[:-1])
             record["harness_status"] = status
             # step_in_progress.json is rewritten at each stage ("deciding", "action_validated") and when the
             # step ends. trace.jsonl only gets finished steps, so after a crash or a watchdog kill the last
@@ -590,22 +820,29 @@ class GuiAgent:
             if self.max_model_requests is not None and self.model_calls > self.max_model_requests:
                 record.update(status="stopped", result={"stop_reason": "model_request_budget"})
                 return StepResult(True, {"stop_reason": "model_request_budget", "claimed_complete": False})
-            validate_action(action, observation)
+            try:
+                validate_action(action, observation)
+            except ValueError as exc:
+                raise ActionRefused(str(exc)) from None
             record["status"] = "action_validated"
             atomic_json(self.output_dir / "step_in_progress.json", record)
             # No-progress check. State and action are hashed before the action runs, so a repeat that the
             # environment then refuses (a stale target, say) still counts, and the max_no_progress-th
-            # identical pair stops the episode before that action is sent. The screenshot is not part of the
-            # state (tracked as issue #29): a change that shows only in pixels looks like no change.
+            # identical pair stops the episode before that action is sent. The screenshots must also show
+            # the same view (same_view on visual_key), so a change that shows only in pixels (a panned map)
+            # is progress (issue #29), while the status bar and a blinking cursor are not.
             # A status action never reaches the device, and a refused `complete` may be repeated on purpose,
             # so only UI actions count.
             if action["action_type"] != "status":
                 signature = json.dumps({"state": observation.as_dict(), "action": action}, sort_keys=True)
-                self.previous_signatures.append(hashlib.sha256(signature.encode()).hexdigest())
+                digest = hashlib.sha256(signature.encode()).hexdigest()
+                self.previous_signatures.append((digest, observation.visual_key))
+            recent = self.previous_signatures[-self.max_no_progress :]
             if (
                 action["action_type"] != "status"
-                and len(self.previous_signatures) >= self.max_no_progress
-                and len(set(self.previous_signatures[-self.max_no_progress :])) == 1
+                and len(recent) >= self.max_no_progress
+                and len({digest for digest, _ in recent}) == 1
+                and all(same_view(view, recent[-1][1]) for _, view in recent)
             ):
                 record.update(status="stopped", result={"stop_reason": "no_progress"})
                 return StepResult(True, {"stop_reason": "no_progress", "claimed_complete": False})
@@ -619,6 +856,17 @@ class GuiAgent:
                 record.update(status="stopped", result={"stop_reason": "episode_time_budget"})
                 return StepResult(True, {"stop_reason": "episode_time_budget", "claimed_complete": False})
             if kind == "status":
+                if (
+                    action["goal_status"] == "infeasible"
+                    and self.infeasible_refusals < self.max_infeasible_refusals
+                ):
+                    # Not an error: like a refused `complete`, the reason reaches the model as this step's result.
+                    self.infeasible_refusals += 1
+                    record.update(
+                        status="infeasible_refused",
+                        result={"infeasible_refused": True, "reasons": [INFEASIBLE_REFUSAL]},
+                    )
+                    return StepResult(False, {"stop_reason": "continue"})
                 gate = None
                 if self.completion_gate and action["goal_status"] == "complete":
                     evidence = (record.get("model") or {}).get("evidence_state") or {}
@@ -670,11 +918,22 @@ class GuiAgent:
             except Exception as observation_error:
                 record["post_unknown_observation_error"] = type(observation_error).__name__
             return StepResult(True, {"stop_reason": "action_outcome_unknown", "claimed_complete": False})
+        except ActionRefused as exc:
+            # Refused before anything reached the device (a malformed answer, a stale target): the reason
+            # is this step's result, and the episode ends only when the refusal budget is spent.
+            self.refusals += 1
+            record.update(
+                status="error", result={"error": str(exc), "error_type": type(exc).__name__, "refused": True}
+            )
+            spent = self.refusals >= self.max_refusals
+            return StepResult(
+                spent, {"stop_reason": "refusal_budget" if spent else "continue", "claimed_complete": False}
+            )
         except (ValueError, OSError, RuntimeError, KeyError, TypeError) as exc:
-            # A rejected or failed decision or action (a malformed answer, a stale target, a provider or
-            # I/O error) becomes a recorded error that costs one slot of the error budget, not a crash:
-            # an exception leaving step() would skip the verifier. ActionOutcomeUnknown is a RuntimeError,
-            # so its handler above has to stay first.
+            # A failed decision or action (a provider or I/O error, a refused credential) becomes a recorded
+            # error that costs one slot of the error budget, not a crash: an exception leaving step() would
+            # skip the verifier. ActionOutcomeUnknown is a RuntimeError and ActionRefused a ValueError, so
+            # their handlers above have to stay first.
             self.errors += 1
             record.update(status="error", result={"error": str(exc), "error_type": type(exc).__name__})
             return StepResult(
@@ -767,9 +1026,12 @@ def evaluate_episode(agent, goal):
         "real_model_calls": agent.model_calls,
         "model_requests": agent.model_calls,
         "errors": agent.errors,
+        # Answers and actions refused before anything reached the device (ActionRefused), counted apart.
+        "refusals": agent.refusals,
         # The gate's verdict on the final claim (None without a gate or a final `complete`) and how many
         # claims it refused before; both describe the agent, never the verifier's score.
         "completion_gate": response.data.get("completion_gate") if response.done else None,
         "completion_refusals": agent.completion_refusals,
+        "infeasible_refusals": agent.infeasible_refusals,
         "wall_seconds": time.perf_counter() - started,
     }

@@ -40,8 +40,8 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
-      - name: Install with the optional Anthropic SDK (runs its wire tests too)
-        run: python -m pip install -e ".[anthropic]"
+      - name: Install SDK and image test dependencies (wire and pixel regressions)
+        run: python -m pip install -e ".[anthropic]" -r requirements/test-images.txt
       - name: Unit tests
         run: python -B -m unittest discover -s tests -v
       - name: Plan smoke (project model, no emulator, no model call)

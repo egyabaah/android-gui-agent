@@ -6,7 +6,9 @@ checks. The parent (execute) holds the emulator lock and the watchdog from super
 """
 
 import copy
+import dataclasses
 import hashlib
+import importlib
 import json
 import os
 import random
@@ -26,6 +28,7 @@ from .device import (
     recover_recording,
     require_console_recording,
     require_emulator,
+    require_task_files,
     reset_app_settings,
 )
 from .providers.presets import resolve
@@ -72,7 +75,10 @@ def resolve_provider(args):
 
 
 def source_hash():
-    """SHA-256 over the relative path and raw bytes of every .py file in the package.
+    """SHA-256 over the relative path and raw bytes of every .py file and every skills/*/SKILL.md file.
+
+    The skills are prompt text (skills.app_skills), so they are code for this purpose. A tree without
+    SKILL.md files, such as every published tag, hashes exactly as before skills existed.
 
     Frozen into manifests and collections, so any code change refuses a frozen manifest (read_manifest)
     and a worker started from other code: a published series can only be rerun at its tag. It hashes
@@ -80,7 +86,7 @@ def source_hash():
     differently (see .gitattributes).
     """
     h = hashlib.sha256()
-    for path in sorted(PACKAGE.rglob("*.py")):
+    for path in sorted([*PACKAGE.rglob("*.py"), *PACKAGE.glob("skills/*/SKILL.md")]):
         h.update(path.relative_to(PACKAGE.parent).as_posix().encode())
         h.update(path.read_bytes())
     return h.hexdigest()
@@ -207,6 +213,60 @@ def installed_tasks(names, expected_revision):
     return resolve_tasks(task_registry.get_registry(task_registry.ANDROID_WORLD_FAMILY), names)
 
 
+# How a dataclass in task params (AndroidWorld's sqlite_schema_utils.Expense, say) is stored in JSON.
+DATACLASS_KEY = "__dataclass__"
+
+
+def params_to_json(value):
+    """Task params in a form JSON can hold: a dataclass becomes its fields plus DATACLASS_KEY.
+
+    Plain params (the three course tasks) come back unchanged, so their params_sha256 does not move.
+    """
+    if dataclasses.is_dataclass(value) and not isinstance(value, type):
+        kind = type(value)
+        fields = {
+            field.name: params_to_json(getattr(value, field.name)) for field in dataclasses.fields(value)
+        }
+        return {DATACLASS_KEY: f"{kind.__module__}:{kind.__qualname__}", **fields}
+    if isinstance(value, dict):
+        return {key: params_to_json(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [params_to_json(item) for item in value]
+    return value
+
+
+def params_from_json(value, *, allowed_modules=("android_world.",)):
+    """The inverse of params_to_json, for the task constructor. Only AndroidWorld classes are rebuilt."""
+    if isinstance(value, dict):
+        if DATACLASS_KEY in value:
+            module, _, name = str(value[DATACLASS_KEY]).partition(":")
+            if not any(module == allowed or module.startswith(allowed) for allowed in allowed_modules):
+                raise ValueError(
+                    f"Refusing to rebuild {module}:{name}; only android_world classes are allowed."
+                )
+            kind = importlib.import_module(module)
+            for part in name.split("."):
+                kind = getattr(kind, part, None)
+            # Only a dataclass defined in that module under that name: a name may not walk to an imported
+            # module's function (adb_utils:os.system) or to anything else that could run on construction.
+            if not (
+                isinstance(kind, type)
+                and dataclasses.is_dataclass(kind)
+                and kind.__module__ == module
+                and kind.__qualname__ == name
+            ):
+                raise ValueError(f"Refusing to rebuild {module}:{name}: not a dataclass defined there.")
+            fields = {
+                key: params_from_json(item, allowed_modules=allowed_modules) for key, item in value.items()
+            }
+            fields.pop(DATACLASS_KEY)
+            return kind(**fields)
+        return {key: params_from_json(item, allowed_modules=allowed_modules) for key, item in value.items()}
+    if isinstance(value, list):
+        return [params_from_json(item, allowed_modules=allowed_modules) for item in value]
+    return value
+
+
 def materialize(rows, task_types):
     """Save actual generated params once per case; variants receive deep copies."""
     import numpy as np
@@ -218,7 +278,7 @@ def materialize(rows, task_types):
         if case_id not in cases:
             random.seed(row["seed"])
             np.random.seed(row["seed"])
-            cases[case_id] = task_types[row["task"]].generate_random_params()
+            cases[case_id] = params_to_json(task_types[row["task"]].generate_random_params())
         row["params"] = copy.deepcopy(cases[case_id])
         row["params_sha256"] = canonical_hash(row["params"])
     return prepared
@@ -430,7 +490,7 @@ def run_worker(request_path):
         )
         random.seed(row["seed"])
         np.random.seed(row["seed"])
-        task = task_types[row["task"]](copy.deepcopy(row["params"]))
+        task = task_types[row["task"]](params_from_json(copy.deepcopy(row["params"])))
         monitor.call("reset_environment", PHASE_SECONDS["reset_environment"], env.reset, go_home=True)
         row["app_settings_reset"] = monitor.call(
             "reset_app_settings",
@@ -463,7 +523,8 @@ def run_worker(request_path):
             },
         )
         wrapped = MonitoredEnvironment(
-            AndroidWorldEnvironment(env, task),
+            # 0.5 s between the extra reads that wait for a screen to settle (android_env.SETTLE_CHECKS).
+            AndroidWorldEnvironment(env, task, settle_seconds=0.5),
             monitor,
             observe_seconds=config["observe_seconds"],
             execute_seconds=config["execute_seconds"],
@@ -483,6 +544,8 @@ def run_worker(request_path):
             max_episode_seconds=row["agent_time_budget_seconds"],
             # The gate reads the evidence register, which only evidence_state writes.
             completion_gate=row["variant"] == "evidence_state",
+            # The first `infeasible` is returned once with a request to list what is still untried.
+            max_infeasible_refusals=1,
         )
         row["status"] = "running"
         atomic_json(run_dir / "result.json", row)
@@ -657,6 +720,7 @@ def execute(args, rows):
     avd_directory = find_avd_directory(args.avd_name, args.avd_directory)
     platform = environment_metadata(adb, serial)
     require_console_recording(adb, serial)
+    require_task_files(adb, serial, [row["task"] for row in rows])
     out = (Path(args.output_dir) / uuid.uuid4().hex).resolve()
     out.mkdir(parents=True, exist_ok=False)
     frozen = freeze_document(args, rows)

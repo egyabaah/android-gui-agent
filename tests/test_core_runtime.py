@@ -17,14 +17,15 @@ from support import ROOT, TEST_TMP
 sys.path.insert(0, str(ROOT / "src"))
 from gui_agent.agent import (
     ActionOutcomeUnknown,
+    ActionRefused,
     GuiAgent,
     Observation,
     evaluate_episode,
     observation_id,
     validate_action,
 )
-from gui_agent.android_env import AndroidWorldEnvironment
-from gui_agent.policy import ModelPolicy
+from gui_agent.android_env import AndroidWorldEnvironment, device_typed, serialize_elements
+from gui_agent.policy import InvalidAnswer, ModelPolicy
 from gui_agent.providers import ProviderResponseError
 
 
@@ -147,6 +148,54 @@ class RuntimeTests(unittest.TestCase):
                 self.assertNotIn("action", previous)
                 self.assertEqual(previous["result"]["submitted_to_environment"], True)
                 self.assertNotIn("screenshot", previous)
+
+    def test_refusals_cost_refusal_slots_and_real_errors_cost_error_slots(self):
+        # In the OsmAndTrack runs, stale-screen refusals, an uncited coordinate tap and an issue resolved
+        # twice ended episodes whose route was complete (docs/osmand-exploration.md). Nothing of these
+        # reached the device, so they get their own, larger budget.
+        class StaleTarget(Environment):
+            def execute(self, action):
+                raise ActionRefused("The screen changed since this observation, so the action was not sent.")
+
+        class Refusing:
+            real_model = False
+
+            def decide(self, *args):
+                raise InvalidAnswer("Provider action was malformed or invalid: index 900", {})
+
+        class Failing:
+            real_model = False
+
+            def decide(self, *args):
+                raise ProviderResponseError("HTTP 400: the endpoint rejected the request", {})
+
+        click = {"action_type": "click", "index": 0}
+        disabled = Environment()
+        disabled.observe = lambda: Observation([{"text": "Save", "enabled": False}], 100, 100)
+        refusing_cases = [
+            ("stale target", StaleTarget(), SequencePolicy([click] * 9)),
+            ("invalid answer", Environment(), Refusing()),
+            ("disabled target", disabled, SequencePolicy([click] * 9)),
+        ]
+        for name, env, policy in refusing_cases:
+            with self.subTest(name), tempfile.TemporaryDirectory(dir=TEST_TMP) as tmp:
+                # max_no_progress above the refusal budget, so the repeated click is not stopped first.
+                agent = GuiAgent(env, policy, tmp, max_errors=3, max_refusals=4, max_no_progress=9)
+                result = evaluate_episode(agent, "goal")
+                trace = [json.loads(line) for line in (Path(tmp) / "trace.jsonl").read_text().splitlines()]
+                self.assertEqual(
+                    (result["stop_reason"], result["refusals"], result["errors"]), ("refusal_budget", 4, 0)
+                )
+                self.assertTrue(all(step["result"]["refused"] for step in trace))
+                self.assertEqual(env.actions, [])
+        with tempfile.TemporaryDirectory(dir=TEST_TMP) as tmp:
+            agent = GuiAgent(Environment(), Failing(), tmp, max_errors=3, max_refusals=4)
+            result = evaluate_episode(agent, "goal")
+            self.assertEqual(
+                (result["stop_reason"], result["refusals"], result["errors"]), ("error_budget", 0, 3)
+            )
+        with self.assertRaises(ValueError):
+            GuiAgent(Environment(), Failing(), TEST_TMP, max_refusals=0)
 
     def test_provider_error_retains_response_metadata_and_physical_count(self):
         class BadPolicy:
@@ -437,7 +486,25 @@ def element(text):
 
 
 class AdapterTests(unittest.TestCase):
-    def test_field_ids_are_recorded_beside_the_observation_not_shown_to_the_model(self):
+    def test_an_unlabeled_element_shows_its_short_view_id_name(self):
+        # Simple SMS Messenger's check mark: no text, no description, only a view ID.
+        icon = element("")
+        icon.resource_name = "com.simplemobiletools.smsmessenger:id/new_conversation_confirm"
+        labeled = element("Save")
+        labeled.resource_name = "net.gsantner.markor:id/save"
+        described = element("")
+        described.content_description, described.resource_name = "Add", "com.arduia.expense:id/fb_main_add"
+        bare = element("")
+        bare.resource_name = None
+        odd = element("")
+        odd.resource_name = "no-id-separator"
+        rows = serialize_elements([icon, labeled, described, bare, odd])
+        self.assertEqual(
+            [row["resource_id"] for row in rows], ["new_conversation_confirm", None, None, None, None]
+        )
+        self.assertNotIn("com.simplemobiletools.smsmessenger:id/", json.dumps(rows))
+
+    def test_full_view_ids_are_recorded_beside_the_observation_not_shown_to_the_model(self):
         class Image:
             width, height = 100, 100
 
@@ -523,7 +590,8 @@ class AdapterTests(unittest.TestCase):
         with patch.dict(sys.modules, modules):
             adapter.observe()
             native.pixels = Pixels(b"changed")
-            with self.assertRaisesRegex(ValueError, "stale"):
+            # ActionRefused: nothing was sent, so it costs a refusal slot, not an error slot.
+            with self.assertRaisesRegex(ActionRefused, "stale"):
                 adapter.execute({"action_type": "click", "x": 1, "y": 1})
             self.assertEqual(native.actions, [])
             native.pixels = Pixels(b"original", (101, 100, 3))
@@ -539,12 +607,66 @@ class AdapterTests(unittest.TestCase):
                 native.elements = [element("Save")]
                 adapter.observe()
                 native.elements = changed
-                with self.subTest(changed=len(changed)), self.assertRaisesRegex(ValueError, "screen changed"):
+                with (
+                    self.subTest(changed=len(changed)),
+                    self.assertRaisesRegex(ActionRefused, "screen changed"),
+                ):
                     adapter.execute({"action_type": "click", "index": 0})
             native.elements = [element("Save")]
             adapter.observe()
             adapter.execute({"action_type": "click", "index": 0})
             self.assertEqual(len(native.actions), 2)
+
+    def test_typed_text_loses_its_accents_and_the_result_says_so(self):
+        self.assertEqual(device_typed("Schönberg"), "Schonberg")
+        self.assertEqual(device_typed("Café №5 ✓"), "Cafe No5 ")
+        self.assertEqual(device_typed("plain ASCII"), "plain ASCII")
+
+        class Native:
+            def __init__(self):
+                self.actions = []
+                self.pixels = types.SimpleNamespace(shape=(100, 100, 3), tobytes=lambda: b"same")
+                field = element("")
+                field.is_editable = True
+                self.elements = [field]
+
+            def get_state(self, **kwargs):
+                return types.SimpleNamespace(ui_elements=self.elements, pixels=self.pixels)
+
+            def execute_action(self, action):
+                self.actions.append(action)
+
+        native = Native()
+        adapter = AndroidWorldEnvironment(native, None)
+        modules = {
+            "android_world": types.ModuleType("android_world"),
+            "android_world.env": types.ModuleType("android_world.env"),
+            "android_world.env.json_action": types.ModuleType("json_action"),
+        }
+        modules["android_world.env.json_action"].JSONAction = lambda **kwargs: kwargs
+
+        class Image:
+            width, height = 100, 100
+
+            def convert(self, mode):
+                return self
+
+            def save(self, stream, format):
+                stream.write(b"image")
+
+        pil, pil_image = types.ModuleType("PIL"), types.ModuleType("PIL.Image")
+        pil_image.fromarray = lambda pixels: Image()
+        pil.Image = pil_image
+        modules.update({"PIL": pil, "PIL.Image": pil_image})
+        with patch.dict(sys.modules, modules):
+            adapter.observe()
+            result = adapter.execute({"action_type": "input_text", "index": 0, "text": "Schönberg"})
+            self.assertEqual(result["typed_as"], "Schonberg")
+            # The harness sends the goal's text unchanged; only the device loses the accent.
+            self.assertEqual(native.actions[-1]["text"], "Schönberg")
+            adapter.observe()
+            result = adapter.execute({"action_type": "input_text", "index": 0, "text": "Schaanwald"})
+            self.assertNotIn("typed_as", result)
 
 
 if __name__ == "__main__":

@@ -45,7 +45,7 @@ class FakeTask:
 class FakeAdapter:
     """Each observation differs, so the no-progress guard never fires."""
 
-    def __init__(self, env, task):
+    def __init__(self, env, task, **options):
         self.count = 0
 
     def observe(self):

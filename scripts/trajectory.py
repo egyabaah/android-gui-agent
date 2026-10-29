@@ -29,15 +29,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from gui_agent.agent import transcript_history  # noqa: E402
-from gui_agent.policy import EVIDENCE_INSTRUCTION, SYSTEM, action_schema, transcript_messages  # noqa: E402
+from gui_agent.policy import action_schema, system_prompt, transcript_messages  # noqa: E402
 from gui_agent.runner import source_hash  # noqa: E402
 
 FORMAT = "GUI_TRAJECTORY_V1"
-
-
-def system_prompt(variant):
-    """The system prompt the policy sends for `variant`."""
-    return SYSTEM + ("\n" + EVIDENCE_INSTRUCTION if variant == "evidence_state" else "")
 
 
 def rebuild_requests(trace, goal, variant, images=True):
@@ -51,7 +46,7 @@ def rebuild_requests(trace, goal, variant, images=True):
     transport before it sends).
     """
     evidence_variant = variant == "evidence_state"
-    system = system_prompt(variant)
+    system = system_prompt(variant, goal)
     requests, previous_evidence = {}, None
     for position, record in enumerate(trace):
         model = record.get("model")
@@ -69,7 +64,11 @@ def rebuild_requests(trace, goal, variant, images=True):
             "observation": record["observation"],
             "observation_id": record.get("observation_id"),
             "previous_evidence": previous_evidence,
-            "harness_status": {"progress": status.get("progress") or [], "open_issues": open_issues},
+            "harness_status": {
+                "progress": status.get("progress") or [],
+                "open_issues": open_issues,
+                "alerts": status.get("alerts") or [],
+            },
         }
         messages = transcript_messages(system, goal, history, json.dumps(context, ensure_ascii=False))
         if images and record.get("screenshot"):
@@ -141,13 +140,15 @@ def trajectory(collection, row, metadata, *, with_requests=True):
                 "stop_reason",
                 "steps",
                 "errors",
+                "refusals",
                 "completion_gate",
                 "completion_refusals",
+                "infeasible_refusals",
                 "status",
             )
         },
         "code": {"run_source_sha256": run_hash, "this_source_sha256": current, "requests": note},
-        "system_prompt": system_prompt(variant) if exact else None,
+        "system_prompt": system_prompt(variant, goal) if exact and goal else None,
         "action_schema": action_schema(evidence_state=variant == "evidence_state") if exact else None,
         "steps": steps,
     }
@@ -163,7 +164,8 @@ def markdown(data):
         "",
         f"**Outcome:** verifier {outcome['verifier_score']}, agent claimed complete: "
         f"{outcome['agent_claimed_complete']}, stop: `{outcome['stop_reason']}`, steps: {outcome['steps']}, "
-        f"gate: {outcome['completion_gate']} ({outcome['completion_refusals']} refusals)",
+        f"gate: {outcome['completion_gate']} ({outcome['completion_refusals']} completion refusals), "
+        f"refused answers or actions: {outcome.get('refusals')}",
         "",
         f"**Requests:** {data['code']['requests']}.",
     ]

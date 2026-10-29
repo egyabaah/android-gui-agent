@@ -121,7 +121,8 @@ then lower bounds (`≥`).
   key, or none, so it never picks up `ANTHROPIC_*` credentials from the environment or profile
   files.
 - **A reply that contains the key is refused.** Redaction protects the stored copy, but the action
-  is built from the reply itself. So a reply that holds the key (also as JSON escapes) becomes an
+  is built from the reply itself. So a reply that holds the key (literally, as JSON escapes, or
+  after the device's NFKD/ASCII transform, including fullwidth characters) becomes an
   agent error before it is parsed: it is never typed into the device or quoted in a message.
   This applies to every configured value, whatever its length. The only exceptions are the
   placeholders that local servers document as "any key will do", matched exactly: `EMPTY`
@@ -130,11 +131,13 @@ then lower bounds (`≥`).
   stored as it is, and only the provider metadata fields replace it. Any other dummy value, such
   as `x`, counts as a credential, so a reply that happens to contain it is refused. A server that
   needs no key needs no `--api-key-env` at all.
-- **Provider metadata keeps no copy of the key**, neither as written nor in JSON escapes (`\u0041`,
+- **Provider metadata keeps no copy of the key**, neither as written, after NFKD/ASCII normalization, nor in JSON escapes (`\u0041`,
   `\"` and the like). Property names are redacted as well as values. A field that holds the key
-  only in escapes is withheld as a whole, and a body or request ID cut inside a key keeps no part
+  only in escapes or normalized form is withheld as a whole, including nested property names
+  and values; a body or request ID cut inside a key keeps no part
   of it. A key encoded further (escaped twice, base64) is not detected: only an endpoint that
-  hides the key on purpose writes it so, and that endpoint already holds it.
+  hides the key on purpose writes it so, and that endpoint already holds it. This guard covers
+  the actual device transform, not arbitrary encodings, spellings or secret discovery.
 - **A key with a line break or another control character is refused before any request.** HTTP
   libraries reject such a header with an error that quotes it, key included. A key file often
   ends with a newline.

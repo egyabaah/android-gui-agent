@@ -140,6 +140,15 @@ class HarnessStatusTests(unittest.TestCase):
         ]
         self.assertEqual(harness_status(trace)["open_issues"], [])
 
+    def test_a_resolved_issue_is_remembered_as_closed(self):
+        trace = [
+            record(1, previous="not_applicable"),
+            record(2, previous="not_met"),
+            record(3, previous="met", resolved=[{"issue_step": 2}]),
+            record(4, previous="not_met"),
+        ]
+        self.assertEqual(harness_status(trace)["closed_issue_steps"], [2])
+
     def test_a_refused_complete_does_not_open_an_issue(self):
         trace = [record(1, previous="not_applicable", kind="status"), record(2, previous="not_met")]
         self.assertEqual(harness_status(trace)["open_issues"], [])
@@ -181,8 +190,172 @@ class GateProblemTests(unittest.TestCase):
         self.assertIn("completion_checklist is empty", self.check([])[0])
 
     def test_refuses_a_value_that_is_not_in_the_goal(self):
-        checklist = [item("File name", "b98q_clever_catmd", 1, 0)]
-        self.assertIn("does not appear in the goal", self.check(checklist)[0])
+        # The wrong name appears only after the agent typed: it cannot vouch for itself.
+        self.trace[0]["observation"]["elements"][0]["text"] = "my_note"
+        self.trace[0]["action"] = {"action_type": "input_text", "index": 0, "text": "b98q_clever_cat"}
+        self.trace[1]["observation"]["elements"][0]["text"] = "b98q_clever_catmd"
+        checklist = [item("File name", "b98q_clever_catmd", 2, 0)]
+        self.assertIn("is not in the goal", self.check(checklist)[0])
+
+    def test_refuses_a_value_that_no_screen_and_not_the_goal_shows(self):
+        self.trace[1]["observation"]["elements"].append({"text": "Wrong"})
+        problems = self.check([item("Text", "Wrong", 2, 1)])
+        self.assertTrue(any("'Wrong' is not in the goal" in problem for problem in problems), problems)
+
+    def test_accepts_a_value_read_on_a_screen_before_typing_started(self):
+        # ExpenseAddMultipleFromMarkor: the amounts come from the Markor note, not from the goal.
+        # AndroidWorld's goal: it names Pro Expense last, the app the task ends in.
+        goal = (
+            "Go through the transactions in my_expenses.txt in Markor. "
+            "Log the reimbursable transactions in the pro expense."
+        )
+        checklist = [item("Source", "my_expenses.txt", 1, 0), item("Name", "Pest Control", 3, 0),
+                     item("Amount", "155.29", 3, 1)]  # fmt: skip
+        # The goal names the file it reads, so the gate wants it listed too (a documented limit).
+        self.assertEqual(completion_gate_problems(goal, checklist, self.expense_trace(), []), [])
+
+    @staticmethod
+    def expense_trace(expense_list=""):
+        markor, expense = "net.gsantner.markor", "com.arduia.expense"
+        return [
+            {"step": 1, "foreground_package": markor,
+             "observation": {"elements": [{"text": "my_expenses.txt"},
+                                          {"text": "Pest Control|$155.29|Housing|Monthly recurring"}]},
+             "action": {"action_type": "open_app", "app_name": "Pro Expense"}},
+            {"step": 2, "foreground_package": expense, "observation": {"elements": [{"text": expense_list}]},
+             "action": {"action_type": "input_text", "index": 0, "text": "Pest Control"}},
+            {"step": 3, "foreground_package": expense,
+             "observation": {"elements": [{"text": "Pest Control"}, {"text": "155.29 USD"}]}},
+        ]  # fmt: skip
+
+    def test_a_row_the_form_app_already_listed_cannot_vouch_for_itself(self):
+        # Pro Expense starts with the same 100 noise rows as the Markor note.
+        trace = self.expense_trace(expense_list="Pest Control 155.29 USD")
+        (problem,) = completion_gate_problems(
+            "Log the transactions.", [item("Name", "Pest Control", 3, 0)], trace, []
+        )
+        self.assertIn("already showed it", problem)
+
+    def test_without_typing_no_screen_vouches_for_a_value(self):
+        trace = self.expense_trace()
+        for record in trace:
+            record.pop("action", None)
+        (problem,) = completion_gate_problems(
+            "Log the transactions.", [item("Name", "Pest Control", 3, 0)], trace, []
+        )
+        self.assertIn("is not in the goal", problem)
+
+    def test_refuses_a_value_first_read_after_typing_started(self):
+        goal = "Log the transactions."
+        trace = [
+            {"step": 1, "foreground_package": "com.arduia.expense", "observation": {"elements": [{"text": "Name"}]},
+             "action": {"action_type": "input_text", "index": 0, "text": "Rent"}},
+            {"step": 2, "foreground_package": "net.gsantner.markor", "observation": {"elements": [{"text": "Rent"}]}},
+            {"step": 3, "foreground_package": "com.arduia.expense", "observation": {"elements": [{"text": "Rent"}]}},
+        ]  # fmt: skip
+        (problem,) = completion_gate_problems(goal, [item("Name", "Rent", 3, 0)], trace, [])
+        self.assertIn("is not in the goal", problem)
+
+    @staticmethod
+    def refused_then_copied_trace():
+        typing = {"action_type": "input_text", "index": 0, "text": "Rent"}
+        return [
+            {"step": 1, "status": "error", "foreground_package": "com.arduia.expense",
+             "observation": {"elements": [{"text": "Name"}]}, "action": typing,
+             "result": {"error": "Stale screen", "error_type": "ValueError"}},
+            {"step": 2, "status": "executed", "foreground_package": "net.gsantner.markor",
+             "observation": {"elements": [{"text": "Rent"}]}},
+            {"step": 3, "status": "executed", "foreground_package": "com.arduia.expense",
+             "observation": {"elements": [{"text": "Name"}]}, "action": typing,
+             "result": {"submitted_to_environment": True}},
+            {"step": 4, "foreground_package": "com.arduia.expense",
+             "observation": {"elements": [{"text": "Rent"}]}},
+        ]  # fmt: skip
+
+    def test_refused_typing_does_not_invalidate_a_later_source_read(self):
+        for explicit in (False, True):
+            trace = self.refused_then_copied_trace()
+            if explicit:
+                trace[0]["result"]["submitted_to_environment"] = False
+            with self.subTest(explicit=explicit):
+                self.assertEqual(
+                    completion_gate_problems(
+                        "Copy from Markor to Pro Expense.", [item("Name", "Rent", 4, 0)], trace, []
+                    ),
+                    [],
+                )
+
+    def test_submitted_uncertain_and_legacy_typing_still_cut_off_source_evidence(self):
+        for status, result in (
+            ("error", {"submitted_to_environment": True}),
+            ("outcome_unknown", {"action_outcome_unknown": True}),
+            ("error", {"submitted_to_environment": None}),
+            ("executed", {}),
+            (None, {}),  # old records do not require a submission or status field
+        ):
+            trace = self.refused_then_copied_trace()
+            trace[0].update(status=status, result=result)
+            with self.subTest(status=status, result=result):
+                problems = completion_gate_problems(
+                    "Copy from Markor to Pro Expense.", [item("Name", "Rent", 4, 0)], trace, []
+                )
+                self.assertTrue(any("is not in the goal" in p for p in problems), problems)
+
+    def test_actual_refusal_read_type_complete_sequence_passes_without_a_typing_alert(self):
+        class ChangingScreens:
+            def __init__(self):
+                self.reads, self.submitted, self.calls = 0, [], 0
+
+            def observe(self):
+                app = "net.gsantner.markor" if self.reads == 1 else "com.arduia.expense"
+                text = "Rent" if self.reads in (1, 3) else "Name"
+                self.reads += 1
+                return Observation(
+                    [{"text": text, "editable": True, "enabled": True, "bounds": [0, 0, 100, 100]}],
+                    foreground_package=app,
+                )
+
+            def execute(self, chosen):
+                self.calls += 1
+                if self.calls == 1:
+                    raise ValueError("Stale screen; action was not submitted.")
+                self.submitted.append(chosen)
+                return {"submitted_to_environment": True}
+
+        replies = [
+            lambda c: {
+                "action_type": "input_text",
+                "index": 0,
+                "text": "Rent",
+                "evidence_state": evidence(c),
+            },
+            lambda c: {
+                "action_type": "open_app",
+                "app_name": "Pro Expense",
+                "evidence_state": evidence(c, previous="unknown"),
+            },
+            lambda c: {
+                "action_type": "input_text",
+                "index": 0,
+                "text": "Rent",
+                "evidence_state": evidence(c, previous="unknown"),
+            },
+            lambda c: {
+                "action_type": "complete",
+                "evidence_state": evidence(c, previous="unknown", checklist=[item("Name", "Rent", 4, 0)]),
+            },
+        ]
+        backend, env = ScriptedBackend(replies), ChangingScreens()
+        with tempfile.TemporaryDirectory(dir=TEST_TMP) as tmp:
+            agent = GuiAgent(
+                env, ModelPolicy(backend, images=False, variant="evidence_state"), tmp, completion_gate=True
+            )
+            for _ in range(4):
+                result = agent.step("Copy from Markor to Pro Expense.")
+        self.assertEqual([r["status"] for r in agent.trace], ["error", "executed", "executed", "finished"])
+        self.assertEqual([a["action_type"] for a in env.submitted], ["open_app", "input_text"])
+        self.assertEqual(backend.contexts[-1]["harness_status"]["alerts"], [])
+        self.assertEqual(result.data["completion_gate"], "passed")
 
     def test_refuses_unknown_steps_and_elements(self):
         checklist = [item("A", None, 9, 0), item("B", None, 2, 5)]
@@ -452,6 +625,33 @@ class FinalAppTests(unittest.TestCase):
 
 
 class GateEpisodeTests(unittest.TestCase):
+    def test_an_issue_resolved_again_is_ignored_and_one_never_opened_is_refused(self):
+        # The OsmAndTrack runs: the model resolved issue 24 at step 25 and listed it again at step 26; the
+        # refusal cost an error slot of an episode whose route was complete (docs/osmand-exploration.md).
+        def wait(previous_verdict, resolved=(), kind="wait"):
+            # Alternating action types, so the no-progress guard does not stop the unchanged screen.
+            def reply(context):
+                register = evidence(context, previous=previous_verdict, resolved=resolved)
+                return {"action_type": kind, "evidence_state": register}
+
+            return reply
+
+        fixed = {"issue_step": 2, "observed_element_indices": [0], "evidence": "The screen shows progress"}
+        never = {"issue_step": 9, "observed_element_indices": [0], "evidence": "The screen shows progress"}
+        replies = [
+            wait("not_applicable"),
+            wait("not_met", kind="keyboard_enter"),
+            wait("met", [fixed]),
+            wait("met", [fixed], kind="keyboard_enter"),
+            wait("met", [never]),
+        ]
+        result, _, trace = run(replies, ["x"], max_steps=5)
+        self.assertEqual([step["status"] for step in trace], ["executed"] * 4 + ["error"])
+        self.assertEqual(trace[3]["model"]["repeated_resolved_issues"], [2])
+        self.assertEqual(trace[3]["model"]["evidence_state"]["resolved_issues"], [])
+        self.assertIn("Resolved issue 9 is not an open issue", trace[4]["result"]["error"])
+        self.assertEqual((result["errors"], result["refusals"]), (0, 1))
+
     def test_a_refused_complete_continues_the_episode_and_tells_the_model_why(self):
         def wrong(context):
             register = evidence(context, checklist=[item("Name", "b98q_clever_cat.md", 1, 0)], indices=[])

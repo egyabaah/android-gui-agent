@@ -8,8 +8,13 @@
 !src/
 !src/gui_agent/
 !src/gui_agent/**/*.py
+!src/gui_agent/skills/*/SKILL.md
 !scripts/
 !scripts/episode_pages.py
+!scripts/compare_series.py
+!scripts/submission/
+!scripts/submission/package_checks.py
+!scripts/submission/preflight.py
 !tests/
 !tests/*.py
 !requirements/

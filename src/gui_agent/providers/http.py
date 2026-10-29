@@ -4,6 +4,7 @@ import ipaddress
 import json
 import re
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -45,18 +46,30 @@ def _unescaped(text):
     return _SHORT_ESCAPE.sub(lambda match: _SHORT_DECODED[match.group(1)], text)
 
 
+def _holds_key(text, api_key):
+    """Include the NFKD/ASCII conversion used by android_env.device_typed, not arbitrary decoders.
+
+    A compatibility spelling (or non-ASCII characters interspersed in a key) can become the
+    configured credential when AndroidWorld types it. Refuse before parsing an executable action.
+    """
+    return api_key in text or api_key in unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode(
+        "ascii"
+    )
+
+
 def _safe_raw(value, api_key):
     """Retain response evidence without reproducing a configured credential.
 
     The key is replaced where it appears as is, in dictionary keys as well as values. A string that
-    still holds it once JSON escapes are decoded is withheld as a whole: escaped text cannot be
-    redacted in place reliably. Two keys that become equal this way keep only the later value.
+    still holds it after JSON unescaping or the device's NFKD/ASCII normalization is withheld as a
+    whole: encoded text cannot be redacted in place reliably. Other Unicode is kept unchanged.
+    Two keys that become equal this way keep only the later value.
     """
     if isinstance(value, str):
         if not api_key:
             return value
         value = value.replace(api_key, "[REDACTED]")
-        return WITHHELD if api_key in _unescaped(value) else value
+        return WITHHELD if _holds_key(_unescaped(value), api_key) else value
     if isinstance(value, list):
         return [_safe_raw(item, api_key) for item in value]
     if isinstance(value, dict):
@@ -74,7 +87,7 @@ PLACEHOLDER_KEYS = frozenset({"EMPTY", "lm-studio", "ollama", "sk-no-key-require
 def _contains(value, needle):
     """True if `needle` occurs in any string of a decoded JSON value, keys included."""
     if isinstance(value, str):
-        return needle in value
+        return _holds_key(value, needle)
     if isinstance(value, dict):
         return any(_contains(key, needle) or _contains(item, needle) for key, item in value.items())
     if isinstance(value, list):
@@ -89,12 +102,13 @@ def refuse_echoed_key(raw, api_key, metadata):
     are built from the reply itself: an echoed key could be typed into the device or quoted in a
     message. So the whole reply becomes a ProviderResponseError (an error step; nothing runs) and is
     never rewritten into a different action. JSON escapes are decoded first, so a key written as
-    \\uXXXX escapes is found too. The exact values in PLACEHOLDER_KEYS are exempt; stored evidence is
+    \\uXXXX escapes or converted by the device's NFKD/ASCII normalization is found too.
+    The exact values in PLACEHOLDER_KEYS are exempt; stored evidence is
     still redacted for them too (_safe_raw).
     """
     if not api_key or api_key in PLACEHOLDER_KEYS or not isinstance(raw, str):
         return
-    found = api_key in raw
+    found = _holds_key(raw, api_key)
     if not found:
         try:
             found = _contains(json.loads(extract_json_object(raw)), api_key)
@@ -251,8 +265,9 @@ def _drop_cut_key(text, api_key):
         return text
     text = re.sub(r"\\(u[0-9a-fA-F]{0,3})?$", "", text)  # an escape the cap cut in half
     plain = _unescaped(text)
-    for size in range(min(len(api_key) - 1, len(plain)), 0, -1):
-        if plain.endswith(api_key[:size]):
+    normalized = unicodedata.normalize("NFKD", plain).encode("ascii", "ignore").decode("ascii")
+    for size in range(min(len(api_key) - 1, max(len(plain), len(normalized))), 0, -1):
+        if plain.endswith(api_key[:size]) or normalized.endswith(api_key[:size]):
             return text[: max(0, len(text) - 6 * size)]
     return text
 

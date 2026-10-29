@@ -1,4 +1,5 @@
-"""The project's three AndroidWorld tasks (one per course difficulty row) and the paired run plan.
+"""The project's three AndroidWorld tasks (one per course difficulty row), the opt-in exploration tasks
+and the paired run plan.
 
 cli.py builds the plan with make_plan (plan, freeze, run); runner.py checks the installed AndroidWorld
 against TASK_SPECS with resolve_tasks; report.py and doctor.py reuse the constants.
@@ -28,6 +29,16 @@ TASK_SPECS = (
     TaskSpec("MarkorCreateNoteAndSms", "multi_app", ("markor", "simple sms messenger")),
 )
 TASKS = tuple(spec.name for spec in TASK_SPECS)
+# Exploration only, never in the default plan or a published series: selectable by name with --tasks.
+# ExpenseAddMultipleFromMarkor was the group's first choice for the multi-app row: find the 2
+# reimbursable rows among 102 in a Markor note and log them in Pro Expense.
+# OsmAndTrack (complexity 12): save a track through 2-4 Liechtenstein towns, in order, in the OsmAnd maps
+# app; the verifier wants a track point within 0.001 degrees of each town, so the points must sit on them.
+EXPLORATION_TASK_SPECS = (
+    TaskSpec("ExpenseAddMultipleFromMarkor", "multi_app", ("pro expense", "markor")),
+    TaskSpec("OsmAndTrack", "real_work", ("osmand",)),
+)
+ALL_TASKS = TASKS + tuple(spec.name for spec in EXPLORATION_TASK_SPECS)
 VARIANTS = ("baseline", "evidence_state")
 
 
@@ -52,6 +63,9 @@ def parse_selection(value, allowed, label):
 # confirmation is frozen and held out (the only seeds the docs call held out).
 # Confirmation (301-303) was added after the v1.0.0 failure analysis, so no fix was tuned on it.
 PHASE_SEEDS = {"development": 100, "final": 200, "confirmation": 300}
+# Development may also run any trial 1-99 (seeds 101-199), so fixes made on seeds 101-103 can be checked on
+# seeds nobody looked at, drawn beforehand. Final and confirmation keep their three frozen trials.
+DEVELOPMENT_TRIALS = tuple(range(1, 100))
 
 
 def make_plan(
@@ -68,20 +82,21 @@ def make_plan(
     """
     if phase not in PHASE_SEEDS:
         raise ValueError(f"Phase must be one of {sorted(PHASE_SEEDS)}.")
-    tasks = parse_selection(tasks, TASKS, "tasks")
+    tasks = parse_selection(tasks, TASKS if tasks is None else ALL_TASKS, "tasks")
     variants = parse_selection(variants, VARIANTS, "variants")
     if isinstance(trials, str):
         try:
             trials = [int(value.strip()) for value in trials.split(",")]
         except ValueError:
             raise ValueError("Trials must be comma-separated integers 1,2,3.") from None
-    trials = parse_selection(trials, (1, 2, 3), "trials")
+    allowed = DEVELOPMENT_TRIALS if phase == "development" else (1, 2, 3)
+    trials = parse_selection(trials, (1, 2, 3) if trials is None else allowed, "trials")
     rows = []
     for task in tasks:
         for trial in trials:
             # Alternate over tasks as well as trials, so neither variant runs first in most
             # pairs; the canonical task index keeps each task's order selection-independent.
-            order = list(variants) if (TASKS.index(task) + trial) % 2 else list(reversed(variants))
+            order = list(variants) if (ALL_TASKS.index(task) + trial) % 2 else list(reversed(variants))
             seed = PHASE_SEEDS[phase] + trial
             for pair_order, variant in enumerate(order, 1):
                 rows.append(
@@ -115,8 +130,8 @@ def resolve_tasks(installed_registry, names):
 
     Raises ValueError if a task is missing from the registry or its app_names differ from TaskSpec.apps.
     """
-    names = parse_selection(names, TASKS, "tasks")
-    specs = {spec.name: spec for spec in TASK_SPECS}
+    names = parse_selection(names, TASKS if names is None else ALL_TASKS, "tasks")
+    specs = {spec.name: spec for spec in TASK_SPECS + EXPLORATION_TASK_SPECS}
     selected = {}
     for name in names:
         if name not in installed_registry:

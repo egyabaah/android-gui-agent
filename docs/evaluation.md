@@ -1,5 +1,22 @@
 # Evaluation
 
+The frozen protocol and course checklist below describe the historical three-task study
+(66 counted episodes across Series 1–3). The post-presentation candidate `v1.5.0-rc.1`
+changes shared prompts, interaction checks and provenance rules and adds two opt-in tasks.
+Its current checks are in [candidate validation](emmanuel-submission-validation.md): Gitea
+CI 6452 passes for the packaged commit `45ceb672`, and run 6461 for the review-branch commit
+`8049059` (407 tests). Full playback review remains open, and any later commit needs its own
+exact-commit CI. Historical checklist items marked done do not close those gates. All
+historical data/manifests stay unchanged.
+
+The development smoke matrix was five tasks × seed 101 × both variants = ten episodes. All ten
+are recorded (D01–D10): seven official scores of 1.0, and 0.0 for Expense `evidence_state`
+and both OsmAnd variants. It is debugging evidence, never an unseen success-rate study. A
+separately authorized formal comparison would
+need the original 24 Series-3 episodes
+(including confirmation) plus 12 new-task episodes: 36 total. A 30-row five-task plan omits
+the six original confirmation episodes. No new experimental series has started.
+
 **Research question.** With the same model and the same observed inputs, does evidence-linked
 postcondition checking (`evidence_state`) raise verified task completion over `baseline`?
 
@@ -17,7 +34,7 @@ postcondition checking (`evidence_state`) raise verified task completion over `b
 | evidence register, postcondition | what `evidence_state` adds to every action: the screen elements it relies on, the screen it expects next (the postcondition), and whether the previous expectation came true. It is the model's own claim, not verification. Up to v1.3.1 it did not block `complete`; the code after v1.3.1 gates `complete` on it (see [architecture](architecture.md#policy-variants-policypy)) |
 | collection | the folder `runs/<id>` that one `gui-agent run` writes: inputs, one folder per attempt, the attempt ledger and results |
 | manifest, freeze | `data/*_inputs.json`, written once by `gui-agent freeze`: every case's task parameters, the model and its configuration (budgets included), the AndroidWorld commit and the source hash. Its SHA-256 digest sits beside it in a `.sha256` file. A run whose configuration differs is refused |
-| source hash | SHA-256 over `src/gui_agent/**/*.py`. Any code change gives a new hash, so a frozen manifest can only be rerun at its tag |
+| source hash | SHA-256 over `src/gui_agent/**/*.py` and the app skills `src/gui_agent/skills/*/SKILL.md` (none up to `v1.4.7`, so earlier hashes are unchanged). Any code change gives a new hash, so a frozen manifest can only be rerun at its tag |
 | series | runs made with one frozen code state: v1.0.0 is the final study, v1.1.0 is series 2 (the same 18 cases after two changes made together, plus the confirmation) |
 
 ## Requirements checklist

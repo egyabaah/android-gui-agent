@@ -280,7 +280,13 @@ def recover_recording(adb, serial, run_dir, avd_directory):
 
 
 def environment_metadata(adb, serial):
-    """Readonly metadata for the verified disposable AVD; no personal device access."""
+    """Readonly metadata for the verified disposable AVD; no personal device access.
+
+    The three animation scales are recorded because they change the agent's results: with animations on,
+    a screen often finishes changing after it was read, and the stale-target check refuses the next tap
+    (docs/mac-replication.md). The published Linux host keeps the defaults; the Mac runs set them to 0.
+    A value of "null" means the setting was never changed, so the default of 1.0 applies.
+    """
     commands = {
         "build_fingerprint": ["shell", "getprop", "ro.build.fingerprint"],
         "locale": ["shell", "getprop", "persist.sys.locale"],
@@ -288,6 +294,9 @@ def environment_metadata(adb, serial):
         "display_size": ["shell", "wm", "size"],
         "display_density": ["shell", "wm", "density"],
         "package_versions": ["shell", "pm", "list", "packages", "--show-versioncode"],
+        "window_animation_scale": ["shell", "settings", "get", "global", "window_animation_scale"],
+        "transition_animation_scale": ["shell", "settings", "get", "global", "transition_animation_scale"],
+        "animator_duration_scale": ["shell", "settings", "get", "global", "animator_duration_scale"],
     }
     metadata = {}
     for key, command in commands.items():
@@ -296,6 +305,35 @@ def environment_metadata(adb, serial):
             raise RuntimeError(f"Cannot record emulator {key}; no task initialized.")
         metadata[key] = result.stdout.strip()
     return metadata
+
+
+# Data files a task needs on the device, beyond its app. AndroidWorld's OsmAndApp.setup copies the offline
+# map (apps.OsmAndApp.DEVICE_MAPS_PATH + MAP_NAMES); without it no Liechtenstein place can be found.
+TASK_DEVICE_FILES = {
+    "OsmAndTrack": ("/storage/emulated/0/Android/data/net.osmand/files/Liechtenstein_europe.obf",),
+}
+
+
+def require_task_files(adb, serial, tasks):
+    """Fail unless the device holds every data file the planned tasks need (TASK_DEVICE_FILES).
+
+    On 16 Oct 2026 OsmAnd's map was gone after emulator crashes although setup had reported success, and
+    Baseline searched for 88 steps before giving up: that episode measured the device, not the agent.
+    Runs before any task data is touched.
+    """
+    for task in dict.fromkeys(tasks):
+        for path in TASK_DEVICE_FILES.get(task, ()):
+            listing = subprocess.run(
+                [adb, "-s", serial, "shell", "su", "0", "ls", path],
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+            if listing.returncode or path not in listing.stdout:
+                raise RuntimeError(
+                    f"{task} needs {path} on the device; run scripts/setup_task_apps.py --exploration-apps. "
+                    "No task was initialized."
+                )
 
 
 def require_console_recording(adb, serial):

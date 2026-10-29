@@ -61,6 +61,17 @@ class RunnerTests(unittest.TestCase):
         positions = [events.index(name) for name in names]
         self.assertEqual(positions, sorted(positions), msg=f"expected {order} in {events}")
 
+    def test_development_may_use_fresh_seeds_while_frozen_phases_keep_three(self):
+        # Seeds 121 and 158 were drawn at random to check fixes made on seeds 101-103.
+        rows = make_plan(tasks="ContactsAddContact", trials="21,58", phase="development")
+        self.assertEqual(sorted({r["seed"] for r in rows}), [121, 158])
+        self.assertEqual({r["seed"] for r in make_plan(phase="development")}, {101, 102, 103})
+        for phase in ("final", "confirmation"):
+            with self.subTest(phase), self.assertRaisesRegex(ValueError, "Invalid trials"):
+                make_plan(trials="4", phase=phase)
+        with self.assertRaisesRegex(ValueError, "Invalid trials"):
+            make_plan(trials="100", phase="development")
+
     def test_final_plan_is_18_pending_paired_trials(self):
         rows = make_plan()
         self.assertEqual(len(rows), 18)
@@ -292,7 +303,7 @@ class RunnerTests(unittest.TestCase):
                 self.initialized = False
 
         class Adapter:
-            def __init__(self, environment, task):
+            def __init__(self, environment, task, **options):
                 pass
 
             def observe(self):
