@@ -10,7 +10,7 @@ Preparation uses the [GitHub review branch `fix/emmanuel-extension-review`](http
 comparison commit `653157d`, package checks commit `04969d3`. Both preserve the runtime below.
 Its commit `8049059` passed Gitea CI run 6461 (below). The older branch `test/emmanuel-improvements`
 is the earlier snapshot (`e5ab156` on GitHub, `45ceb672` on Gitea) without these tools. The approved
-[next route](series4-protocol.md) merges Emmanuel's actual PRs into a separate extension,
+[next route](../series4-protocol.md) merges Emmanuel's actual PRs into a separate extension,
 then our separate follow-up PR, leaving main unchanged.
 
 The preserved RC1 package commit `45ceb672204eb35e476abb8b4f36302fe9b51c7b` passes its
@@ -96,7 +96,7 @@ image-dependent tests exercised by both host suites. No unexpected test failure 
 weakening assertions. Offline checks do not supply formal outcomes, package verification,
 human playback, authenticated evidence downloads or exact-head CI.
 
-The tracked [package tools](../scripts/submission/README.md) require a new final tag, runtime
+The tracked [package tools](../../scripts/submission/README.md) require a new final tag, runtime
 freeze, all 36 raw attempts/reports, checked private-release downloads, historical inventory
 and explicit candidate pins before creating output. Their positive full RC2 build and verifier
 have **not** run; current gates correctly prevent a premature package.
@@ -170,7 +170,7 @@ No GitHub PR retarget, merge or repository-setting change was made by these five
 ## Recorded development checks — ten of ten
 
 A plain-language summary of these runs, feature by feature, is in
-[emmanuel-extension-results.md](emmanuel-extension-results.md).
+[emmanuel-extension-results.md](../emmanuel-extension-results.md).
 
 Each episode had its own approval accepting a manual dollar ceiling, not a hard cap.
 D01 used the clean `45ceb672` package checkpoint; D02–D10 used clean
@@ -312,11 +312,11 @@ branch's updated documentation and subsequent CI/live evidence do not silently r
   refusal consumes one of the three error slots; D09 ended on three of them. The Series 4
   OsmAnd budgets raise steps and actions but not this error budget, so OsmAnd outcomes partly
   reflect screen settling. Decide before the runtime freeze whether to accept and report this.
-- Emmanuel's [OsmAnd account](osmand-exploration.md) is author-reported; cited raw collections
+- Emmanuel's [OsmAnd account](../osmand-exploration.md) is author-reported; cited raw collections
   and recordings are unavailable. Its numerical observations remain outside verified tables.
 - The completion gate checks shown values, not persistence; it can miss omitted requirements,
   unknown foreground state and some expense noise, and can refuse valid category/search flows.
-  The coordinate recheck reduces a race window but cannot close it. See [architecture](architecture.md).
+  The coordinate recheck reduces a race window but cannot close it. See [architecture](../architecture.md).
 - Full playback review remains pending, including historical passing episodes. Agent review
   and a successful decode are not human sign-off.
 - The old package verifier's 100 MiB cap is retained; the actual Moodle upload limit is still

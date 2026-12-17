@@ -23,14 +23,14 @@ freezing runtime/manifests. A later `docs/emmanuel-series4-evidence` PR contains
 outcomes and documentation. Neither PR targets main. These new branches/PRs are preparation;
 the existing GitHub review link above remains the available snapshot until publication.
 
-The [Series 4 protocol](series4-protocol.md) records 36 candidate-only episodes, compared with
+The [Series 4 protocol](../series4-protocol.md) records 36 candidate-only episodes, compared with
 the 24 historical Series 3 cases, plus 12 new-task cases. All five development workflows must
 first receive engineering review. Felix has deferred full human playback to teammate review
 after the work; it remains open before a submission-readiness claim. Every paid episode still
-needs separate approval under [AGENTS.md](../AGENTS.md).
+needs separate approval under [AGENTS.md](../../AGENTS.md).
 
 The local preparation includes an offline raw-evidence comparison and sanitized
-[package tools](../scripts/submission/README.md). They do not create results or replace the
+[package tools](../../scripts/submission/README.md). They do not create results or replace the
 preserved RC1 package. There is no RC2 package or exact-head CI result yet.
 
 ## Provenance and credit
@@ -97,7 +97,7 @@ uv run --no-sync ruff format --check .
 ```
 
 Installation can require network access. Keep `--no-sync` so a later uv invocation does not
-remove the image pins. The [README](../README.md#a-run-the-tests-any-os) provides venv/pip commands
+remove the image pins. The [README](../../README.md#a-run-the-tests-any-os) provides venv/pip commands
 for Linux, macOS and Windows. Tests use fake providers and devices, without paid models or an
 emulator. The branch runs 407 tests with zero skips on Linux (the older `e5ab156` snapshot ran
 363). Windows skips four (POSIX-only and symlink tests). Docker intentionally skips four
@@ -168,7 +168,7 @@ Before integration or submission:
 
 1. Preserve the completed ten development cases and their engineering reviews. Any additional
    live episode requires its own reviewed command, task/variant, seed/parameters, model,
-   budgets, output directory and disposable AVD approval, per [AGENTS.md](../AGENTS.md).
+   budgets, output directory and disposable AVD approval, per [AGENTS.md](../../AGENTS.md).
    Keep every started attempt and official score; no retry is planned.
 2. Complete full recording playback by final submission review, as Felix requested; keep human
    review distinct from the engineering review required before the formal study.
@@ -183,9 +183,9 @@ Before integration or submission:
 5. Select a delivery artifact after confirming the actual Moodle byte limit. The existing ZIP
    passes its local package verifier at 101,603,213 bytes, below 100 MiB but above decimal 100 MB.
    New raw smoke media is separate and does not fit its remaining local-cap space.
-   [SUBMISSION.md](../SUBMISSION.md) indexes that preserved snapshot; the original 27-slide talk
+   [SUBMISSION.md](SUBMISSION.md) indexes that preserved snapshot; the original 27-slide talk
    plus two historical errata pages stays intact, and
-   [the dated supplement](post-presentation-extension-2026-10-15.md) is separate. The old
+   [the dated supplement](../post-presentation-extension-2026-10-15.md) is separate. The old
    `v1.4.7` package remains the evaluated fallback. No upload or replacement is authorized.
 
 The candidate refuses published manifests with a source mismatch. Historical reproduction must

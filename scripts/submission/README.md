@@ -104,4 +104,4 @@ Current preparation: 407 host tests, zero skips, on Python 3.11.15 and 3.13.13; 
 407 with four documented image-library skips. The tools received independent read-only review.
 The full RC2 positive build/verifier, final-head CI, PDF/media/access checks and named human
 playback are pending. Preserve failed/unverified attempts and refuse a readiness claim until
-the required evidence exists. See the [validation record](../../docs/emmanuel-submission-validation.md).
+the required evidence exists. See the [validation record](../../docs/course/emmanuel-submission-validation.md).

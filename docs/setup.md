@@ -34,7 +34,7 @@ environment needs no reinstall for reviewing this branch.
   skips. On Windows, two POSIX-only process-group tests skip, and two symlink tests skip unless
   Developer Mode or admin rights allow creating symlinks. Docker intentionally omits image
   libraries and skips four image-dependent tests;
-  that Docker check alone is insufficient. See [candidate validation](emmanuel-submission-validation.md).
+  that Docker check alone is insufficient. See [candidate validation](course/emmanuel-submission-validation.md).
 - `pip install -e ".[dev]"` adds ruff, at the version CI uses.
 - With uv: `uv sync --frozen --all-extras`, then
   `uv pip install -r requirements/test-images.txt` and

@@ -15,13 +15,13 @@ The evaluated `v1.4.7` submission and the talk as given are preserved.
 
 ## Next candidate and preserved ZIP
 
-The approved [Series 4 protocol](docs/series4-protocol.md) uses a separate
+The approved [Series 4 protocol](../series4-protocol.md) uses a separate
 `test/emmanuel-submission` branch. Emmanuel's actual PRs merge there, followed by a separate
 follow-up PR, then a frozen 36-episode study. Main stays unchanged. The new RC2 tag/ZIP and
 private evidence release do not exist yet; they require development checks, individual live
 approvals, exact-head CI, evidence verification and a fresh package build. Full human playback
 is deferred to teammate review and remains an open readiness gate. The
-[reusable package tools](scripts/submission/README.md) are preparation, not proof of a new ZIP.
+[reusable package tools](../../scripts/submission/README.md) are preparation, not proof of a new ZIP.
 Ten development episodes are recorded: seven official scores of 1.0, one Expense score of
 0.0 at its UI-action budget and both OsmAnd variants scoring 0.0 at their error budgets. Engineering review
 passes with those limitations retained; human playback remains pending.
@@ -29,8 +29,8 @@ passes with those limitations retained; human playback remains pending.
 The remainder of this index describes the preserved RC1 snapshot. Do not interpret its archive
 verification or historical results as current-candidate submission readiness.
 
-For teammate setup and offline commands, start with the [review guide](docs/emmanuel-testing.md).
-The [validation note](docs/emmanuel-submission-validation.md) records current CI, development
+For teammate setup and offline commands, start with the [review guide](emmanuel-testing.md).
+The [validation note](emmanuel-submission-validation.md) records current CI, development
 outcomes, evidence availability and open gates. These Markdown updates are newer than the
 preserved ZIP; its PDFs/source/bundle still describe their pre-live/pre-CI snapshot.
 
@@ -170,7 +170,7 @@ the git bundle) and a live host: Linux x86-64 with KVM, the Android emulator and
   Series-3 rerun checks out `v1.4.0` or `v1.4.7`; v1.0.0 and series 2 use their own tags.
 - This preserved index's first-live checkpoint was Contacts baseline/101: score 1.0,
   seven steps/requests, confirmed teardown and 17 recording timestamp diagnostics. The current
-  development status (ten episodes, D01–D10) is in the [validation note](docs/emmanuel-submission-validation.md).
+  development status (ten episodes, D01–D10) is in the [validation note](emmanuel-submission-validation.md).
   Full human playback remains pending. New collections/videos are outside this preserved ZIP.
 - Gitea CI 6452 validates `45ceb672`; run 6461 validates `8049059`. Any later commit requires
   new exact-commit CI before being called CI-green. Offline plans/tests are not verifier results.

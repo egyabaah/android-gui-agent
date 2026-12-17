@@ -12,7 +12,7 @@ outcome is available. This protocol records the selected design; it does not aut
 `fix/emmanuel-extension-review` (`8049059` passed Gitea run 6461). The older review branch
 `test/emmanuel-improvements` points to `e5ab156` on GitHub and `45ceb672` on Gitea.
 **Route change, 15 October 2026:** Felix chose `fix/emmanuel-extension-review` as the branch
-for Emmanuel's PRs and handed the work to him ([handoff](emmanuel-handoff.md)). The rest of this
+for Emmanuel's PRs and handed the work to him ([handoff](course/emmanuel-handoff.md)). The rest of this
 section records the earlier plan. The earlier intended integration branch was `test/emmanuel-submission`, starting from the preserved main
 baseline. Emmanuel Gyabaah's
 actual PRs #62, #63, #64, #65 and #66 merge there in that order, with all 17 original commits
@@ -27,7 +27,7 @@ Gitea evidence does not override GitHub's merge requirements.
 Following [CONTRIBUTING.md](../CONTRIBUTING.md), verify green Gitea CI for each original PR's
 exact head before its merge. The five separately approved pushes now have successful runs
 6455, 6457, 6458, 6459 and 6460, with original optional test skips disclosed in the
-[validation note](emmanuel-submission-validation.md#completed-ci--emmanuels-five-original-pr-heads).
+[validation note](course/emmanuel-submission-validation.md#completed-ci--emmanuels-five-original-pr-heads).
 Recheck those exact heads before integration; these runs do not validate our corrected follow-up.
 
 Our preparation uses `fix/emmanuel-extension-review` and a separate PR into the extension
@@ -47,7 +47,7 @@ preserved; a non-default branch does not guarantee GitHub contribution-calendar 
   D09 OsmAnd has score 0.0 after three stale-index refusals exhausted its error budget.
   D10 OsmAnd has score 0.0 after one stale-index refusal and two invalid policy responses.
   Their full human playback is pending. Current
-  identities and evidence are in the [validation note](emmanuel-submission-validation.md).
+  identities and evidence are in the [validation note](course/emmanuel-submission-validation.md).
 - Complete trace/recording and independent engineering review of the development episodes
   before the study. Felix has deferred full human playback to his teammate after the work;
   retain it as an open submission-readiness gate, including for all formal episodes. A named

@@ -22,7 +22,7 @@ is still open. Work on
   OK, four skips. No Linux CI has run for these commits yet.
 - Ten development episodes on seed 101 (D01–D10): seven scored 1.0. D07 (Expense,
   `evidence_state`) ran out of UI actions. D09 and D10 (OsmAnd, both variants) ran out of error
-  slots. [What worked and what failed, feature by feature](emmanuel-extension-results.md);
+  slots. [What worked and what failed, feature by feature](../emmanuel-extension-results.md);
   full records in the [validation note](emmanuel-submission-validation.md). Human video
   playback is still pending.
 
@@ -34,7 +34,7 @@ Your PRs are open and stacked: #62 targets `main`, #63 targets `feat/exploration
 
 On 15 October 2026 Felix chose this branch as the place for your PRs. That replaces the earlier
 plan to merge them into a new `test/emmanuel-submission` branch, which older text in
-[series4-protocol.md](series4-protocol.md) still describes. All of their commits are already in
+[series4-protocol.md](../series4-protocol.md) still describes. All of their commits are already in
 `fix/emmanuel-extension-review`. To attach them here:
 
 1. On each PR page (#62 to #66), click **Edit** next to the title and change the base branch to
@@ -62,25 +62,25 @@ uv run --no-sync python -B -m unittest discover -s tests   # 407 tests
 uv run --no-sync ruff check . && uv run --no-sync ruff format --check .
 ```
 
-Without uv, use the venv/pip commands in the [README](../README.md#a-run-the-tests-any-os).
+Without uv, use the venv/pip commands in the [README](../../README.md#a-run-the-tests-any-os).
 
 ## Known limits from the last review
 
 - **OsmAnd error budget.** Each stale-screen refusal on the live map used one of three error
   slots; D09 ended on three of them. Addressed on `fix/refusals-and-evidence-rules`: answers and
   actions refused before reaching the device now have their own budget of 10 (`refusal_budget`),
-  following the next steps in [osmand-exploration.md](osmand-exploration.md); checked in
-  [refusals-and-evidence-checks.md](refusals-and-evidence-checks.md).
+  following the next steps in [osmand-exploration.md](../osmand-exploration.md); checked in
+  [refusals-and-evidence-checks.md](../refusals-and-evidence-checks.md).
 - **Truncated error bodies.** `_drop_cut_key` in `src/gui_agent/providers/http.py` can keep a
   few leading key characters in one contrived case: a capped HTTP error body where escaped
   combining marks are interleaved with the key. It never reaches the device; this is low priority.
-- **OsmAnd evidence.** Your [OsmAnd account](osmand-exploration.md) is still author-reported:
+- **OsmAnd evidence.** Your [OsmAnd account](../osmand-exploration.md) is still author-reported:
   its raw logs and videos are not in the repository. Adding them would let others verify it.
 
 ## What is still open
 
 The formal Series 4 study has not started. The design is in the
-[protocol](series4-protocol.md): 24 matched historical cases plus 12 new-task cases. Still missing:
+[protocol](../series4-protocol.md): 24 matched historical cases plus 12 new-task cases. Still missing:
 
 - the three canonical manifests;
 - exact-head CI for the final commit;
@@ -92,4 +92,4 @@ The formal Series 4 study has not started. The design is in the
 - the group's submission decision.
 
 Live episodes cost money. Each needs its own approval and the disposable emulator, as
-[AGENTS.md](../AGENTS.md) says. Until those gates close, the group's submission remains `v1.4.7`.
+[AGENTS.md](../../AGENTS.md) says. Until those gates close, the group's submission remains `v1.4.7`.

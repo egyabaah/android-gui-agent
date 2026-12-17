@@ -173,6 +173,7 @@ tests/           offline unittest suite (no emulator, no network)
 scripts/         emulator and app setup, reports, episode pages, trajectory dumps
 results/         report tables, episode pages and raw traces of the three series
 docs/            results, failure analysis, architecture, evaluation, setup, exploration notes
+docs/course/     course records: submission index, handover and validation notes
 ```
 
 ## Team

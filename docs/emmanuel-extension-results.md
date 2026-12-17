@@ -3,7 +3,7 @@
 Status on 15 October 2026, for runtime source SHA-256
 `0e67be27d12ad9afde5986aa988689d74db9699f35f596abd37ca19110d8a99e`. That runtime is Emmanuel
 Gyabaah's PRs #62–#66 plus three later fixes. This page gives the evidence in plain terms; the full
-records, IDs and hashes are in the [validation note](emmanuel-submission-validation.md).
+records, IDs and hashes are in the [validation note](course/emmanuel-submission-validation.md).
 
 ## Short answer
 

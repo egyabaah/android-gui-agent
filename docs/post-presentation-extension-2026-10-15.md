@@ -97,7 +97,7 @@ runtime hash.
   generation. All 455 inventoried historical data/results/slide file hashes remain unchanged.
 - The fresh ZIP passes archive/source-install/report, bundle/authorship, PDF and media checks,
   including 363 extracted-source tests with zero skips and 76 canonical historical recordings.
-  The unchanged ZIP hash and size are recorded in [SUBMISSION.md](../SUBMISSION.md).
+  The unchanged ZIP hash and size are recorded in [SUBMISSION.md](course/SUBMISSION.md).
 
 Series 4 preparation adds the independently reviewed raw-evidence comparison (`653157d`)
 and packaging guards (`04969d3`) without runtime changes. Both full host suites now pass
@@ -123,7 +123,7 @@ trace's empty open-issue state; independent review found no demonstrated validat
 All ten recordings decode, cleanup completes and independent provenance reviews pass. All full human
 playback remains pending; Felix deferred it to teammate review after the work. Raw evidence and
 generated pages are local-only, outside the preserved ZIP and the GitHub clone. The
-[validation record](emmanuel-submission-validation.md) gives IDs/hashes, decoder diagnostics and
+[validation record](course/emmanuel-submission-validation.md) gives IDs/hashes, decoder diagnostics and
 availability. These development cases do not estimate reliable success rates or count as formal
 Series 4 evidence.
 
@@ -140,7 +140,7 @@ Each uses only `AgenticTum_Disposable`, declared request/time/spending limits, a
 the official verifier. The first approved setup stopped on onboarding warnings; separately
 approved narrower recovery then installed/onboarded Expense and OsmAnd with verified downloads
 and map bytes. Non-probe readiness checks and independent review pass. These setup checks
-do not establish task success. See the [validation note](emmanuel-submission-validation.md#app-setup-and-recovery).
+do not establish task success. See the [validation note](course/emmanuel-submission-validation.md#app-setup-and-recovery).
 Every started attempt remains evidence, including failures/aborts. Development smokes never
 become a formal study retrospectively.
 
@@ -164,6 +164,6 @@ The evaluated `v1.4.7` ZIP remains untouched as the fallback. Moodle upload and 
 remain unauthorized; prepare the comparison for a group decision after the work. Original PR
 order and the squash-only repository setting must be reconciled while preserving Emmanuel's commits and credit.
 
-See [candidate validation](emmanuel-submission-validation.md) for the evidence summary and
-[SUBMISSION.md](../SUBMISSION.md) for the package index. Inside the ZIP those documents live
+See [candidate validation](course/emmanuel-submission-validation.md) for the evidence summary and
+[SUBMISSION.md](course/SUBMISSION.md) for the package index. Inside the ZIP those documents live
 under `05_source-code/` and retain their earlier snapshot status.

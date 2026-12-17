@@ -3,7 +3,7 @@
 The frozen protocol and course checklist below describe the historical three-task study
 (66 counted episodes across Series 1–3). The post-presentation candidate `v1.5.0-rc.1`
 changes shared prompts, interaction checks and provenance rules and adds two opt-in tasks.
-Its current checks are in [candidate validation](emmanuel-submission-validation.md): Gitea
+Its current checks are in [candidate validation](course/emmanuel-submission-validation.md): Gitea
 CI 6452 passes for the packaged commit `45ceb672`, and run 6461 for the review-branch commit
 `8049059` (407 tests). Full playback review remains open, and any later commit needs its own
 exact-commit CI. Historical checklist items marked done do not close those gates. All
@@ -41,8 +41,7 @@ postcondition checking (`evidence_state`) raise verified task completion over `b
 
 This is the project's single checklist. Part 1 is what the course asks for and nothing more.
 Part 2 is our own, stricter protocol; the course does not require it. Part 3 is optional
-engineering. The items for the day of the talk are in
-[presentation.md](presentation.md#presentation-day-checklist).
+engineering. The talk's own notes and slides are not part of the public repository.
 
 Sources of part 1: the course brief D1 (pp. 4, 6–8 and 48–50) and the block-week syllabus
 (§2 and §3). Both were supplied privately and are not redistributed here. Checked against both
@@ -65,13 +64,13 @@ on 8 Oct 2026. "Open" items need people, not code.
 | Trajectory logs (syllabus §3; D1 p. 8) | `trace.jsonl` per episode in [results/raw](../results/raw), [series 2](../results/series2/raw) and [series 3](../results/series3/raw); one page per episode in [episodes](../results/episodes/README.md); a readable request-and-reply dump per episode with `scripts/trajectory.py` | done |
 | At least one failure analysed (syllabus §3; D1 p. 8) | [failure-analysis.md](failure-analysis.md): the lost dot and the leftover extension (v1.0.0), done declared before saving (development and series 2), with the trace step and video time | done |
 | One documented improvement with before/after results (syllabus §3) | series 2 on the 18 frozen v1.0.0 cases: composite task 0/6 → 6/6, plus 6/6 on new seeds. Two changes were applied together, so the gain cannot be attributed to either ([failure-analysis.md](failure-analysis.md#series-2-the-fix-before-and-after)) | done |
-| Demo and selected use case (D1 p. 8) | demo GIF in the [README](../README.md); in the talk one recorded episode played in full ([presentation.md](presentation.md#demo-and-clips)) | done: recorded clips in the talk on 9 Oct 2026 (slides 10, 12 and 19 of the deck as given) |
+| Demo and selected use case (D1 p. 8) | demo GIF in the [README](../README.md); in the talk one recorded episode played in full | done: recorded clips in the talk on 9 Oct 2026 (slides 10, 12 and 19 of the deck as given) |
 | The project is assessed on design, implementation, evaluation quality and critical analysis (syllabus §3) | design: [architecture.md](architecture.md); implementation: `src/gui_agent` and its tests; evaluation: the [Protocol](#protocol) and [results.md](results.md); analysis: [failure-analysis.md](failure-analysis.md) and the limits in [results.md](results.md#limits) | addressed; the graders judge it |
 | Reproducibility, an assessment criterion (syllabus §3) | pinned AndroidWorld commit and environment, frozen manifests with SHA-256, source hash, the [offline number check](../results/README.md#check-the-numbers-yourself), CI | done |
-| Presentation of 10–30 min plus 5–10 min Q&A, covering the use case, design, implementation, results, findings and at least one failure (syllabus §3; D1 p. 8) | [presentation.md](presentation.md), [slides](slides/slides.pdf); slide 1 names all five members; the deck as given: `01_presentation_2026-10-09.pdf` in the Moodle upload | done: given on 9 Oct 2026 |
-| Active participation in the discussion after the other groups' talks, part of the presentation grade (syllabus §3) | the discussion after the other groups' talks on 9 Oct 2026 ([presentation.md](presentation.md#presentation-day-checklist)) | the graders judge it |
+| Presentation of 10–30 min plus 5–10 min Q&A, covering the use case, design, implementation, results, findings and at least one failure (syllabus §3; D1 p. 8) | slide 1 names all five members; the deck as given: `01_presentation_2026-10-09.pdf` in the Moodle upload | done: given on 9 Oct 2026 |
+| Active participation in the discussion after the other groups' talks, part of the presentation grade (syllabus §3) | the discussion after the other groups' talks on 9 Oct 2026 | the graders judge it |
 | Group of 3–5 (D1 pp. 4 and 6); the syllabus says 2–4 | five members | **open:** see below |
-| Submission (syllabus) | a Moodle upload of one zip, described in [SUBMISSION.md](../SUBMISSION.md); D1 and the syllabus state no channel, format or deadline | submitted on Moodle as one zip; **open:** the deadline, see below |
+| Submission (syllabus) | a Moodle upload of one zip, described in [SUBMISSION.md](course/SUBMISSION.md); D1 and the syllabus state no channel, format or deadline | submitted on Moodle as one zip; **open:** the deadline, see below |
 
 ### 2. This project's additional protocol (stricter than the course; not required by it)
 
@@ -119,7 +118,7 @@ Not done, and not to be marked done by anyone who cannot confirm it:
 
 - **Group size.** D1 says 3–5, the syllabus says 2–4; the team has five.
 - **Submission deadline.** The upload goes to Moodle as one zip
-  ([SUBMISSION.md](../SUBMISSION.md)); the deadline is not recorded here.
+  ([SUBMISSION.md](course/SUBMISSION.md)); the deadline is not recorded here.
 - **Access.** Graders can open the private repository, and the release videos play on another
   member's machine.
 
