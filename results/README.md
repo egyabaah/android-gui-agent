@@ -116,8 +116,8 @@ writes `SHA256SUMS`; those files are what the release holds.
 ### Release links: the one edit not made by these tools
 
 The videos and screenshot archives were first release assets of the course repository, which is
-private. This repository hosts the same files under the same tags (`v1.0.0`, `v1.1.0`, `v1.4.1`),
-and the release links in these pages and the docs were pointed at it with
+private. This repository hosts the same files under the same tags (`v1.0.0`, `v1.1.0`, `v1.4.1`; the
+releases `v1.2.0` and `v1.4.0` hold release notes only), and the release links in these pages and the docs were pointed at it with
 [scripts/rehost_release_links.py](../scripts/rehost_release_links.py). The script changes only the
 owner and name in `https://github.com/<owner>/<name>/releases/...` and refuses any file in which
 anything else would change; regenerating the pages needs the run directories, which are not here.

@@ -17,7 +17,7 @@ The tools that built and checked the Moodle package are in
 course repository's tags and files, so they do not work on this public repository: the
 presentation slides and notes are not published here.
 
-Links in these records to branches of the course repository (`felixapel/agentic-ai-group-project`)
-and to the team's self-hosted CI (`192.168.0.122`) are not publicly reachable. The results and
-the episode videos they refer to are in [results/](../../results/) and in this repository's
-releases.
+Links in these records to branches and pull requests of the course repository
+(`felixapel/agentic-ai-group-project`) and to the team's self-hosted CI (`192.168.0.122`) are not
+publicly reachable. The results and the episode videos they refer to are in
+[results/](../../results/) and in this repository's releases.

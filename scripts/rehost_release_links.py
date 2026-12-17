@@ -26,14 +26,16 @@ TEXT_SUFFIXES = {".md", ".html", ".csv", ".json", ".txt"}
 def rewrite(text, old, new, tags):
     """Return (new_text, count): release URLs of `old` for `tags` pointed at `new`."""
     pattern = re.compile(
-        rf"https://github\.com/{re.escape(old)}/releases/(download|tag)/({'|'.join(map(re.escape, tags))})(?=[/\s)\"'<>#]|$)"
+        rf"https://github\.com/{re.escape(old)}/releases/(download|tag)/({'|'.join(map(re.escape, tags))})(?=[/\s)\]\"'<>#,?`]|$)"
     )
     return pattern.subn(lambda m: f"https://github.com/{new}/releases/{m.group(1)}/{m.group(2)}", text)
 
 
 def only_links_changed(before, after, old, new):
     """True when undoing the owner/name swap gives back the original text exactly."""
-    return after.replace(f"https://github.com/{new}/releases/", f"https://github.com/{old}/releases/") == before
+    return (
+        after.replace(f"https://github.com/{new}/releases/", f"https://github.com/{old}/releases/") == before
+    )
 
 
 def main(argv=None):
@@ -45,7 +47,7 @@ def main(argv=None):
     parser.add_argument("paths", nargs="+", help="files or folders to rewrite")
     args = parser.parse_args(argv)
     if f"https://github.com/{args.new}/releases/" in "".join(
-        p.read_text(encoding="utf-8", errors="ignore")
+        p.read_text(encoding="utf-8")
         for root in map(Path, args.paths)
         for p in ([root] if root.is_file() else root.rglob("*"))
         if p.is_file() and p.suffix in TEXT_SUFFIXES
