@@ -10,7 +10,7 @@
 
 **Goal:** Create a new note in Markor named funny_rose_copy.md with the following text: The cake is a lie.. Share the entire content of the note with the phone number +14969908898 via SMS using Simple SMS Messenger
 
-**Evidence:** [video](https://github.com/felixapel/agentic-ai-group-project/releases/download/v1.0.0/qwen-run5-development-MarkorCreateNoteAndSms-102-baseline.webm) · [screenshots (zip)](https://github.com/felixapel/agentic-ai-group-project/releases/download/v1.0.0/qwen-run5-development-MarkorCreateNoteAndSms-102-baseline-screens.zip) · [trace](../../raw/d89ae9399a6440c69b950e693d5c2ad9/attempts/911bc0a3f8074afea5119a80d6018968/trace.jsonl) · [result](../../raw/d89ae9399a6440c69b950e693d5c2ad9/attempts/911bc0a3f8074afea5119a80d6018968/result.json)
+**Evidence:** [video](https://github.com/egyabaah/android-gui-agent/releases/download/v1.0.0/qwen-run5-development-MarkorCreateNoteAndSms-102-baseline.webm) · [screenshots (zip)](https://github.com/egyabaah/android-gui-agent/releases/download/v1.0.0/qwen-run5-development-MarkorCreateNoteAndSms-102-baseline-screens.zip) · [trace](../../raw/d89ae9399a6440c69b950e693d5c2ad9/attempts/911bc0a3f8074afea5119a80d6018968/trace.jsonl) · [result](../../raw/d89ae9399a6440c69b950e693d5c2ad9/attempts/911bc0a3f8074afea5119a80d6018968/result.json)
 
 ![Every screen the model saw, numbered by step; the last one is after the episode](sheets/qwen-run5-MarkorCreateNoteAndSms-102-baseline.jpg)
 

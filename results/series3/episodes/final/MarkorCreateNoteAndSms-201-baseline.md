@@ -8,7 +8,7 @@
 
 **Goal:** Create a new note in Markor named kind_tiger_arUR.txt with the following text: You can't make an omelette without breaking a few eggs.. Share the entire content of the note with the phone number +14778972970 via SMS using Simple SMS Messenger
 
-**Evidence:** [video](https://github.com/felixapel/agentic-ai-group-project/releases/download/v1.4.1/series3-final-MarkorCreateNoteAndSms-201-baseline.webm) · [screenshots (zip)](https://github.com/felixapel/agentic-ai-group-project/releases/download/v1.4.1/series3-final-MarkorCreateNoteAndSms-201-baseline-screens.zip) · [trace](../../raw/0306b684c84144ccbd9214be4c15e260/attempts/8b4406357d2e4b8c91f66b20ad330251/trace.jsonl) · [result](../../raw/0306b684c84144ccbd9214be4c15e260/attempts/8b4406357d2e4b8c91f66b20ad330251/result.json)
+**Evidence:** [video](https://github.com/egyabaah/android-gui-agent/releases/download/v1.4.1/series3-final-MarkorCreateNoteAndSms-201-baseline.webm) · [screenshots (zip)](https://github.com/egyabaah/android-gui-agent/releases/download/v1.4.1/series3-final-MarkorCreateNoteAndSms-201-baseline-screens.zip) · [trace](../../raw/0306b684c84144ccbd9214be4c15e260/attempts/8b4406357d2e4b8c91f66b20ad330251/trace.jsonl) · [result](../../raw/0306b684c84144ccbd9214be4c15e260/attempts/8b4406357d2e4b8c91f66b20ad330251/result.json)
 
 ![Every screen the model saw, numbered by step; the last one is after the episode](sheets/MarkorCreateNoteAndSms-201-baseline.jpg)
 

@@ -8,7 +8,7 @@
 
 **Goal:** Create a new note in Markor named backup_silly_penguin.txt with the following text: When in Rome, do as the Romans do.. Share the entire content of the note with the phone number +18626791488 via SMS using Simple SMS Messenger
 
-**Evidence:** [video](https://github.com/felixapel/agentic-ai-group-project/releases/download/v1.4.1/series3-confirmation-MarkorCreateNoteAndSms-303-baseline.webm) · [screenshots (zip)](https://github.com/felixapel/agentic-ai-group-project/releases/download/v1.4.1/series3-confirmation-MarkorCreateNoteAndSms-303-baseline-screens.zip) · [trace](../../raw/e07c7619f8c04da19d46dbd2dc84085b/attempts/09376bc33387492f98c39589db97af47/trace.jsonl) · [result](../../raw/e07c7619f8c04da19d46dbd2dc84085b/attempts/09376bc33387492f98c39589db97af47/result.json)
+**Evidence:** [video](https://github.com/egyabaah/android-gui-agent/releases/download/v1.4.1/series3-confirmation-MarkorCreateNoteAndSms-303-baseline.webm) · [screenshots (zip)](https://github.com/egyabaah/android-gui-agent/releases/download/v1.4.1/series3-confirmation-MarkorCreateNoteAndSms-303-baseline-screens.zip) · [trace](../../raw/e07c7619f8c04da19d46dbd2dc84085b/attempts/09376bc33387492f98c39589db97af47/trace.jsonl) · [result](../../raw/e07c7619f8c04da19d46dbd2dc84085b/attempts/09376bc33387492f98c39589db97af47/result.json)
 
 ![Every screen the model saw, numbered by step; the last one is after the episode](sheets/MarkorCreateNoteAndSms-303-baseline.jpg)
 

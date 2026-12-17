@@ -8,7 +8,7 @@
 
 **Goal:** Create a new contact for Santiago Lopez. Their number is +17633606770.
 
-**Evidence:** [video](https://github.com/felixapel/agentic-ai-group-project/releases/download/v1.4.1/series3-final-ContactsAddContact-202-evidence_state.webm) · [screenshots (zip)](https://github.com/felixapel/agentic-ai-group-project/releases/download/v1.4.1/series3-final-ContactsAddContact-202-evidence_state-screens.zip) · [trace](../../raw/0306b684c84144ccbd9214be4c15e260/attempts/5c1c9bd760dc4413b54cc21b0cabdbde/trace.jsonl) · [result](../../raw/0306b684c84144ccbd9214be4c15e260/attempts/5c1c9bd760dc4413b54cc21b0cabdbde/result.json)
+**Evidence:** [video](https://github.com/egyabaah/android-gui-agent/releases/download/v1.4.1/series3-final-ContactsAddContact-202-evidence_state.webm) · [screenshots (zip)](https://github.com/egyabaah/android-gui-agent/releases/download/v1.4.1/series3-final-ContactsAddContact-202-evidence_state-screens.zip) · [trace](../../raw/0306b684c84144ccbd9214be4c15e260/attempts/5c1c9bd760dc4413b54cc21b0cabdbde/trace.jsonl) · [result](../../raw/0306b684c84144ccbd9214be4c15e260/attempts/5c1c9bd760dc4413b54cc21b0cabdbde/result.json)
 
 ![Every screen the model saw, numbered by step; the last one is after the episode](sheets/ContactsAddContact-202-evidence_state.jpg)
 

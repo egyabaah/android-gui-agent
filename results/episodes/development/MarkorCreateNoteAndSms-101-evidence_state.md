@@ -8,7 +8,7 @@
 
 **Goal:** Create a new note in Markor named fine_monkey_edited.md with the following text: Better late than never.. Share the entire content of the note with the phone number +13934735714 via SMS using Simple SMS Messenger
 
-**Evidence:** [video](https://github.com/felixapel/agentic-ai-group-project/releases/download/v1.0.0/development-MarkorCreateNoteAndSms-101-evidence_state.webm) · [screenshots (zip)](https://github.com/felixapel/agentic-ai-group-project/releases/download/v1.0.0/development-MarkorCreateNoteAndSms-101-evidence_state-screens.zip) · [trace](../../raw/c9f2cad6f0544c5c9fe9a834d3753428/attempts/d928a586162548d4be2c0c8cdb631b6d/trace.jsonl) · [result](../../raw/c9f2cad6f0544c5c9fe9a834d3753428/attempts/d928a586162548d4be2c0c8cdb631b6d/result.json)
+**Evidence:** [video](https://github.com/egyabaah/android-gui-agent/releases/download/v1.0.0/development-MarkorCreateNoteAndSms-101-evidence_state.webm) · [screenshots (zip)](https://github.com/egyabaah/android-gui-agent/releases/download/v1.0.0/development-MarkorCreateNoteAndSms-101-evidence_state-screens.zip) · [trace](../../raw/c9f2cad6f0544c5c9fe9a834d3753428/attempts/d928a586162548d4be2c0c8cdb631b6d/trace.jsonl) · [result](../../raw/c9f2cad6f0544c5c9fe9a834d3753428/attempts/d928a586162548d4be2c0c8cdb631b6d/result.json)
 
 ![Every screen the model saw, numbered by step; the last one is after the episode](sheets/MarkorCreateNoteAndSms-101-evidence_state.jpg)
 

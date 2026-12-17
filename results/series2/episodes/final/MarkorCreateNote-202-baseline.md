@@ -8,7 +8,7 @@
 
 **Goal:** Create a new note in Markor named sure_yacht_edited.md with the following text: Dry cleaning is ready for pick-up.
 
-**Evidence:** [video](https://github.com/felixapel/agentic-ai-group-project/releases/download/v1.1.0/series2-final-MarkorCreateNote-202-baseline.webm) · [screenshots (zip)](https://github.com/felixapel/agentic-ai-group-project/releases/download/v1.1.0/series2-final-MarkorCreateNote-202-baseline-screens.zip) · [trace](../../raw/e4eb44fe099642b7888ed59b44ebd81b/attempts/8075e917a33e4d70b848ede787b7d2fa/trace.jsonl) · [result](../../raw/e4eb44fe099642b7888ed59b44ebd81b/attempts/8075e917a33e4d70b848ede787b7d2fa/result.json)
+**Evidence:** [video](https://github.com/egyabaah/android-gui-agent/releases/download/v1.1.0/series2-final-MarkorCreateNote-202-baseline.webm) · [screenshots (zip)](https://github.com/egyabaah/android-gui-agent/releases/download/v1.1.0/series2-final-MarkorCreateNote-202-baseline-screens.zip) · [trace](../../raw/e4eb44fe099642b7888ed59b44ebd81b/attempts/8075e917a33e4d70b848ede787b7d2fa/trace.jsonl) · [result](../../raw/e4eb44fe099642b7888ed59b44ebd81b/attempts/8075e917a33e4d70b848ede787b7d2fa/result.json)
 
 ![Every screen the model saw, numbered by step; the last one is after the episode](sheets/MarkorCreateNote-202-baseline.jpg)
 

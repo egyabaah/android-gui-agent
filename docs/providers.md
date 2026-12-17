@@ -145,7 +145,7 @@ then lower bounds (`≥`).
   property names were not redacted; only `\uXXXX` and `\/` escapes were decoded, so a key with a
   quote or backslash was kept in its escaped form; a request ID was cut before redaction; and on
   the OpenAI transports a key with a line break reached the trace through urllib's error
-  ([release notes](https://github.com/felixapel/agentic-ai-group-project/releases/tag/v1.2.0)).
+  ([release notes](https://github.com/egyabaah/android-gui-agent/releases/tag/v1.2.0)).
 - **The model identity is checked on every response.** The returned model must be one of:
   - exactly the requested ID;
   - a dated snapshot of it, e.g. `gpt-5-mini` → `gpt-5-mini-2025-08-07`;

@@ -8,7 +8,7 @@
 
 **Goal:** Create a new note in Markor named sharp_owl_O6Mh.md with the following text: Cleanliness is next to godliness.. Share the entire content of the note with the phone number +12178402485 via SMS using Simple SMS Messenger
 
-**Evidence:** [video](https://github.com/felixapel/agentic-ai-group-project/releases/download/v1.1.0/series2-confirmation-MarkorCreateNoteAndSms-301-evidence_state.webm) · [screenshots (zip)](https://github.com/felixapel/agentic-ai-group-project/releases/download/v1.1.0/series2-confirmation-MarkorCreateNoteAndSms-301-evidence_state-screens.zip) · [trace](../../raw/5b32b52e28934c19936704c790aaf9cf/attempts/04999d1f00db48bb929eee288f4943b0/trace.jsonl) · [result](../../raw/5b32b52e28934c19936704c790aaf9cf/attempts/04999d1f00db48bb929eee288f4943b0/result.json)
+**Evidence:** [video](https://github.com/egyabaah/android-gui-agent/releases/download/v1.1.0/series2-confirmation-MarkorCreateNoteAndSms-301-evidence_state.webm) · [screenshots (zip)](https://github.com/egyabaah/android-gui-agent/releases/download/v1.1.0/series2-confirmation-MarkorCreateNoteAndSms-301-evidence_state-screens.zip) · [trace](../../raw/5b32b52e28934c19936704c790aaf9cf/attempts/04999d1f00db48bb929eee288f4943b0/trace.jsonl) · [result](../../raw/5b32b52e28934c19936704c790aaf9cf/attempts/04999d1f00db48bb929eee288f4943b0/result.json)
 
 ![Every screen the model saw, numbered by step; the last one is after the episode](sheets/MarkorCreateNoteAndSms-301-evidence_state.jpg)
 

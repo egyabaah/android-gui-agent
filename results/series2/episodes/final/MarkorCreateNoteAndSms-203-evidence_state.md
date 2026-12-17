@@ -8,7 +8,7 @@
 
 **Goal:** Create a new note in Markor named b98q_clever_cat.md with the following text: Your dentist appointment is scheduled for 2 PM on Thursday.. Share the entire content of the note with the phone number +13512118594 via SMS using Simple SMS Messenger
 
-**Evidence:** [video](https://github.com/felixapel/agentic-ai-group-project/releases/download/v1.1.0/series2-final-MarkorCreateNoteAndSms-203-evidence_state.webm) · [screenshots (zip)](https://github.com/felixapel/agentic-ai-group-project/releases/download/v1.1.0/series2-final-MarkorCreateNoteAndSms-203-evidence_state-screens.zip) · [trace](../../raw/e4eb44fe099642b7888ed59b44ebd81b/attempts/8fadffe9fd084f9a80c13d0fb719b2b0/trace.jsonl) · [result](../../raw/e4eb44fe099642b7888ed59b44ebd81b/attempts/8fadffe9fd084f9a80c13d0fb719b2b0/result.json)
+**Evidence:** [video](https://github.com/egyabaah/android-gui-agent/releases/download/v1.1.0/series2-final-MarkorCreateNoteAndSms-203-evidence_state.webm) · [screenshots (zip)](https://github.com/egyabaah/android-gui-agent/releases/download/v1.1.0/series2-final-MarkorCreateNoteAndSms-203-evidence_state-screens.zip) · [trace](../../raw/e4eb44fe099642b7888ed59b44ebd81b/attempts/8fadffe9fd084f9a80c13d0fb719b2b0/trace.jsonl) · [result](../../raw/e4eb44fe099642b7888ed59b44ebd81b/attempts/8fadffe9fd084f9a80c13d0fb719b2b0/result.json)
 
 ![Every screen the model saw, numbered by step; the last one is after the episode](sheets/MarkorCreateNoteAndSms-203-evidence_state.jpg)
 

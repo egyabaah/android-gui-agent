@@ -20,13 +20,13 @@ source hash, and the runner refuses the frozen manifest.
 | [annotations.csv](annotations.csv) | Human review: failure class, first divergence step, video time, reviewer, note (filled for the six PARTIAL episodes, PR #40; empty for passing episodes) |
 | [index.csv](index.csv), [index.json](index.json) | All counted rows, machine-readable |
 | [raw/](raw/) | The original run files, unchanged: per collection `inputs.json`, `attempts.jsonl`, `results.json`, `results.csv`; per attempt `result.json` and `trace.jsonl` |
-| [series2/](series2/README.md) | **Series 2:** the 18 final cases again after the v1.0.0 fixes, plus the composite task on held-out seeds 301–303. Same layout as this folder; videos in the [v1.1.0 release](https://github.com/felixapel/agentic-ai-group-project/releases/tag/v1.1.0) |
-| [series3/](series3/README.md) | **Series 3:** the same 24 cases with the code of `v1.4.0` (transcript, progress list, completion gate), protocol committed before the run. Same layout, plus [usage-cache.md](series3/usage-cache.md); videos in the [v1.4.1 release](https://github.com/felixapel/agentic-ai-group-project/releases/tag/v1.4.1) |
+| [series2/](series2/README.md) | **Series 2:** the 18 final cases again after the v1.0.0 fixes, plus the composite task on held-out seeds 301–303. Same layout as this folder; videos in the [v1.1.0 release](https://github.com/egyabaah/android-gui-agent/releases/tag/v1.1.0) |
+| [series3/](series3/README.md) | **Series 3:** the same 24 cases with the code of `v1.4.0` (transcript, progress list, completion gate), protocol committed before the run. Same layout, plus [usage-cache.md](series3/usage-cache.md); videos in the [v1.4.1 release](https://github.com/egyabaah/android-gui-agent/releases/tag/v1.4.1) |
 | [development/](development/) | The same report for the Claude Haiku 5.5 development round (seed 101) |
 | [development-qwen/](development-qwen/) | The four Qwen3.8-27B development runs of the before/after improvement |
 
 Videos and full-size screenshots are too large for git. They are assets of the
-[v1.0.0 release](https://github.com/felixapel/agentic-ai-group-project/releases/tag/v1.0.0):
+[v1.0.0 release](https://github.com/egyabaah/android-gui-agent/releases/tag/v1.0.0):
 
 - `<phase>-<task>-<seed>-<variant>.webm`: the full screen recording of one episode;
 - `<phase>-<task>-<seed>-<variant>-screens.zip`: every screenshot the model saw, full size;
@@ -103,7 +103,7 @@ gui-agent report runs/dev-haiku/81c388b1f52e4f9fb063af3557d3e8b8 \
 python scripts/episode_pages.py \
   --report results/index.json results/development/index.json results/development-qwen/index.json \
   --runs runs/final runs/dev-haiku runs/dev-pilots --out results --intro results/episodes-intro.md \
-  --release-url https://github.com/felixapel/agentic-ai-group-project/releases/download/v1.0.0 \
+  --release-url https://github.com/egyabaah/android-gui-agent/releases/download/v1.0.0 \
   --price claude-haiku-5-5 0.10 0.50 --stage-release dist/
 ```
 
@@ -112,3 +112,12 @@ writes `SHA256SUMS`; those files are what the release holds.
 
 `gui-agent report` is the only source of outcome numbers in the docs and slides.
 `scripts/episode_pages.py` only reformats its rows and the traces into pages.
+
+### Release links: the one edit not made by these tools
+
+The videos and screenshot archives were first release assets of the course repository, which is
+private. This repository hosts the same files under the same tags (`v1.0.0`, `v1.1.0`, `v1.4.1`),
+and the release links in these pages and the docs were pointed at it with
+[scripts/rehost_release_links.py](../scripts/rehost_release_links.py). The script changes only the
+owner and name in `https://github.com/<owner>/<name>/releases/...` and refuses any file in which
+anything else would change; regenerating the pages needs the run directories, which are not here.

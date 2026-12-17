@@ -8,7 +8,7 @@
 
 **Goal:** Create a new contact for Emilia Wang. Their number is +18570839347.
 
-**Evidence:** [video](https://github.com/felixapel/agentic-ai-group-project/releases/download/v1.0.0/development-ContactsAddContact-101-baseline.webm) · [screenshots (zip)](https://github.com/felixapel/agentic-ai-group-project/releases/download/v1.0.0/development-ContactsAddContact-101-baseline-screens.zip) · [trace](../../raw/81c388b1f52e4f9fb063af3557d3e8b8/attempts/e90f47f2176540e892b0b8a6e6e64fde/trace.jsonl) · [result](../../raw/81c388b1f52e4f9fb063af3557d3e8b8/attempts/e90f47f2176540e892b0b8a6e6e64fde/result.json)
+**Evidence:** [video](https://github.com/egyabaah/android-gui-agent/releases/download/v1.0.0/development-ContactsAddContact-101-baseline.webm) · [screenshots (zip)](https://github.com/egyabaah/android-gui-agent/releases/download/v1.0.0/development-ContactsAddContact-101-baseline-screens.zip) · [trace](../../raw/81c388b1f52e4f9fb063af3557d3e8b8/attempts/e90f47f2176540e892b0b8a6e6e64fde/trace.jsonl) · [result](../../raw/81c388b1f52e4f9fb063af3557d3e8b8/attempts/e90f47f2176540e892b0b8a6e6e64fde/result.json)
 
 ![Every screen the model saw, numbered by step; the last one is after the episode](sheets/ContactsAddContact-101-baseline.jpg)
 

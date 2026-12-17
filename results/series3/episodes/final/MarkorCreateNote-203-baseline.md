@@ -8,7 +8,7 @@
 
 **Goal:** Create a new note in Markor named b98q_clever_cat.md with the following text: Your dentist appointment is scheduled for 2 PM on Thursday.
 
-**Evidence:** [video](https://github.com/felixapel/agentic-ai-group-project/releases/download/v1.4.1/series3-final-MarkorCreateNote-203-baseline.webm) · [screenshots (zip)](https://github.com/felixapel/agentic-ai-group-project/releases/download/v1.4.1/series3-final-MarkorCreateNote-203-baseline-screens.zip) · [trace](../../raw/0306b684c84144ccbd9214be4c15e260/attempts/6f2ee7976f49428aa5fe05b520fa10de/trace.jsonl) · [result](../../raw/0306b684c84144ccbd9214be4c15e260/attempts/6f2ee7976f49428aa5fe05b520fa10de/result.json)
+**Evidence:** [video](https://github.com/egyabaah/android-gui-agent/releases/download/v1.4.1/series3-final-MarkorCreateNote-203-baseline.webm) · [screenshots (zip)](https://github.com/egyabaah/android-gui-agent/releases/download/v1.4.1/series3-final-MarkorCreateNote-203-baseline-screens.zip) · [trace](../../raw/0306b684c84144ccbd9214be4c15e260/attempts/6f2ee7976f49428aa5fe05b520fa10de/trace.jsonl) · [result](../../raw/0306b684c84144ccbd9214be4c15e260/attempts/6f2ee7976f49428aa5fe05b520fa10de/result.json)
 
 ![Every screen the model saw, numbered by step; the last one is after the episode](sheets/MarkorCreateNote-203-baseline.jpg)
 

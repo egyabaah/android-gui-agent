@@ -10,7 +10,7 @@
 
 **Goal:** Create a new note in Markor named fine_monkey_edited.md with the following text: Better late than never.
 
-**Evidence:** [video](https://github.com/felixapel/agentic-ai-group-project/releases/download/v1.0.0/qwen-run4-development-MarkorCreateNote-101-baseline.webm) · [screenshots (zip)](https://github.com/felixapel/agentic-ai-group-project/releases/download/v1.0.0/qwen-run4-development-MarkorCreateNote-101-baseline-screens.zip) · [trace](../../raw/8e2c7b64fdfc48a5ac9061223e87ffd1/attempts/7f1401c54fe84976ae2a7185c9967d60/trace.jsonl) · [result](../../raw/8e2c7b64fdfc48a5ac9061223e87ffd1/attempts/7f1401c54fe84976ae2a7185c9967d60/result.json)
+**Evidence:** [video](https://github.com/egyabaah/android-gui-agent/releases/download/v1.0.0/qwen-run4-development-MarkorCreateNote-101-baseline.webm) · [screenshots (zip)](https://github.com/egyabaah/android-gui-agent/releases/download/v1.0.0/qwen-run4-development-MarkorCreateNote-101-baseline-screens.zip) · [trace](../../raw/8e2c7b64fdfc48a5ac9061223e87ffd1/attempts/7f1401c54fe84976ae2a7185c9967d60/trace.jsonl) · [result](../../raw/8e2c7b64fdfc48a5ac9061223e87ffd1/attempts/7f1401c54fe84976ae2a7185c9967d60/result.json)
 
 ![Every screen the model saw, numbered by step; the last one is after the episode](sheets/qwen-run4-MarkorCreateNote-101-baseline.jpg)
 

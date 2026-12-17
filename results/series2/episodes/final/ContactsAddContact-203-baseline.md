@@ -8,7 +8,7 @@
 
 **Goal:** Create a new contact for Alice Alves. Their number is +17930949303.
 
-**Evidence:** [video](https://github.com/felixapel/agentic-ai-group-project/releases/download/v1.1.0/series2-final-ContactsAddContact-203-baseline.webm) · [screenshots (zip)](https://github.com/felixapel/agentic-ai-group-project/releases/download/v1.1.0/series2-final-ContactsAddContact-203-baseline-screens.zip) · [trace](../../raw/e4eb44fe099642b7888ed59b44ebd81b/attempts/a8e624fa629e44fc82f3c998ba5afe6e/trace.jsonl) · [result](../../raw/e4eb44fe099642b7888ed59b44ebd81b/attempts/a8e624fa629e44fc82f3c998ba5afe6e/result.json)
+**Evidence:** [video](https://github.com/egyabaah/android-gui-agent/releases/download/v1.1.0/series2-final-ContactsAddContact-203-baseline.webm) · [screenshots (zip)](https://github.com/egyabaah/android-gui-agent/releases/download/v1.1.0/series2-final-ContactsAddContact-203-baseline-screens.zip) · [trace](../../raw/e4eb44fe099642b7888ed59b44ebd81b/attempts/a8e624fa629e44fc82f3c998ba5afe6e/trace.jsonl) · [result](../../raw/e4eb44fe099642b7888ed59b44ebd81b/attempts/a8e624fa629e44fc82f3c998ba5afe6e/result.json)
 
 ![Every screen the model saw, numbered by step; the last one is after the episode](sheets/ContactsAddContact-203-baseline.jpg)
 

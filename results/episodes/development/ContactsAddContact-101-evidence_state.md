@@ -8,7 +8,7 @@
 
 **Goal:** Create a new contact for Emilia Wang. Their number is +18570839347.
 
-**Evidence:** [video](https://github.com/felixapel/agentic-ai-group-project/releases/download/v1.0.0/development-ContactsAddContact-101-evidence_state.webm) · [screenshots (zip)](https://github.com/felixapel/agentic-ai-group-project/releases/download/v1.0.0/development-ContactsAddContact-101-evidence_state-screens.zip) · [trace](../../raw/f903cf60b3964696a7f378e10ade33e9/attempts/7093a699f522439da9cfc1903272bf00/trace.jsonl) · [result](../../raw/f903cf60b3964696a7f378e10ade33e9/attempts/7093a699f522439da9cfc1903272bf00/result.json)
+**Evidence:** [video](https://github.com/egyabaah/android-gui-agent/releases/download/v1.0.0/development-ContactsAddContact-101-evidence_state.webm) · [screenshots (zip)](https://github.com/egyabaah/android-gui-agent/releases/download/v1.0.0/development-ContactsAddContact-101-evidence_state-screens.zip) · [trace](../../raw/f903cf60b3964696a7f378e10ade33e9/attempts/7093a699f522439da9cfc1903272bf00/trace.jsonl) · [result](../../raw/f903cf60b3964696a7f378e10ade33e9/attempts/7093a699f522439da9cfc1903272bf00/result.json)
 
 ![Every screen the model saw, numbered by step; the last one is after the episode](sheets/ContactsAddContact-101-evidence_state.jpg)
 

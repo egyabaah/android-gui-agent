@@ -143,7 +143,7 @@ against $0.46). These are estimates from the recorded usage, not an invoice.
 | [raw/](raw) | The collections' inputs, ledgers and results, and every counted attempt's `result.json` and `trace.jsonl` |
 
 Videos and full-size screenshots are assets of the
-[v1.4.1 release](https://github.com/felixapel/agentic-ai-group-project/releases/tag/v1.4.1):
+[v1.4.1 release](https://github.com/egyabaah/android-gui-agent/releases/tag/v1.4.1):
 `series3-<phase>-<task>-<seed>-<variant>.webm` and `…-screens.zip`, with `SHA256SUMS`.
 
 ## Regenerate these files
@@ -158,7 +158,7 @@ python scripts/episode_pages.py \
   --report results/series3/final/index.json results/series3/confirmation/index.json \
   --runs runs/series3-final runs/series3-confirmation --out results/series3 --series series3 \
   --intro results/series3/episodes-intro.md \
-  --release-url https://github.com/felixapel/agentic-ai-group-project/releases/download/v1.4.1 \
+  --release-url https://github.com/egyabaah/android-gui-agent/releases/download/v1.4.1 \
   --price claude-haiku-5-5 0.10 0.50 --stage-release dist/
 ```
 

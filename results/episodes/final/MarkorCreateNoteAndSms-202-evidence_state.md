@@ -10,7 +10,7 @@
 
 **Goal:** Create a new note in Markor named sure_yacht_edited.md with the following text: Dry cleaning is ready for pick-up.. Share the entire content of the note with the phone number +16067708533 via SMS using Simple SMS Messenger
 
-**Evidence:** [video](https://github.com/felixapel/agentic-ai-group-project/releases/download/v1.0.0/final-MarkorCreateNoteAndSms-202-evidence_state.webm) · [screenshots (zip)](https://github.com/felixapel/agentic-ai-group-project/releases/download/v1.0.0/final-MarkorCreateNoteAndSms-202-evidence_state-screens.zip) · [trace](../../raw/d1e76b71df9d42839743a68054acd00a/attempts/d2eb520fbfd64a9f8728b8c7f651c731/trace.jsonl) · [result](../../raw/d1e76b71df9d42839743a68054acd00a/attempts/d2eb520fbfd64a9f8728b8c7f651c731/result.json)
+**Evidence:** [video](https://github.com/egyabaah/android-gui-agent/releases/download/v1.0.0/final-MarkorCreateNoteAndSms-202-evidence_state.webm) · [screenshots (zip)](https://github.com/egyabaah/android-gui-agent/releases/download/v1.0.0/final-MarkorCreateNoteAndSms-202-evidence_state-screens.zip) · [trace](../../raw/d1e76b71df9d42839743a68054acd00a/attempts/d2eb520fbfd64a9f8728b8c7f651c731/trace.jsonl) · [result](../../raw/d1e76b71df9d42839743a68054acd00a/attempts/d2eb520fbfd64a9f8728b8c7f651c731/result.json)
 
 ![Every screen the model saw, numbered by step; the last one is after the episode](sheets/MarkorCreateNoteAndSms-202-evidence_state.jpg)
 

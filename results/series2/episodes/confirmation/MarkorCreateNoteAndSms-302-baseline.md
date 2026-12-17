@@ -8,7 +8,7 @@
 
 **Goal:** Create a new note in Markor named fair_igloo_edited.md with the following text: Lunch meeting with Sarah at 1 PM Cafe L'amour.. Share the entire content of the note with the phone number +16638651803 via SMS using Simple SMS Messenger
 
-**Evidence:** [video](https://github.com/felixapel/agentic-ai-group-project/releases/download/v1.1.0/series2-confirmation-MarkorCreateNoteAndSms-302-baseline.webm) · [screenshots (zip)](https://github.com/felixapel/agentic-ai-group-project/releases/download/v1.1.0/series2-confirmation-MarkorCreateNoteAndSms-302-baseline-screens.zip) · [trace](../../raw/5b32b52e28934c19936704c790aaf9cf/attempts/5161dde93e5c4fdda31d3a4ec7b62024/trace.jsonl) · [result](../../raw/5b32b52e28934c19936704c790aaf9cf/attempts/5161dde93e5c4fdda31d3a4ec7b62024/result.json)
+**Evidence:** [video](https://github.com/egyabaah/android-gui-agent/releases/download/v1.1.0/series2-confirmation-MarkorCreateNoteAndSms-302-baseline.webm) · [screenshots (zip)](https://github.com/egyabaah/android-gui-agent/releases/download/v1.1.0/series2-confirmation-MarkorCreateNoteAndSms-302-baseline-screens.zip) · [trace](../../raw/5b32b52e28934c19936704c790aaf9cf/attempts/5161dde93e5c4fdda31d3a4ec7b62024/trace.jsonl) · [result](../../raw/5b32b52e28934c19936704c790aaf9cf/attempts/5161dde93e5c4fdda31d3a4ec7b62024/result.json)
 
 ![Every screen the model saw, numbered by step; the last one is after the episode](sheets/MarkorCreateNoteAndSms-302-baseline.jpg)
 

@@ -8,7 +8,7 @@
 
 **Goal:** Create a new contact for Thiago Alves. Their number is +15604579477.
 
-**Evidence:** [video](https://github.com/felixapel/agentic-ai-group-project/releases/download/v1.0.0/final-ContactsAddContact-201-baseline.webm) · [screenshots (zip)](https://github.com/felixapel/agentic-ai-group-project/releases/download/v1.0.0/final-ContactsAddContact-201-baseline-screens.zip) · [trace](../../raw/d1e76b71df9d42839743a68054acd00a/attempts/a7a05f38f1a94c8da25289252398c4ba/trace.jsonl) · [result](../../raw/d1e76b71df9d42839743a68054acd00a/attempts/a7a05f38f1a94c8da25289252398c4ba/result.json)
+**Evidence:** [video](https://github.com/egyabaah/android-gui-agent/releases/download/v1.0.0/final-ContactsAddContact-201-baseline.webm) · [screenshots (zip)](https://github.com/egyabaah/android-gui-agent/releases/download/v1.0.0/final-ContactsAddContact-201-baseline-screens.zip) · [trace](../../raw/d1e76b71df9d42839743a68054acd00a/attempts/a7a05f38f1a94c8da25289252398c4ba/trace.jsonl) · [result](../../raw/d1e76b71df9d42839743a68054acd00a/attempts/a7a05f38f1a94c8da25289252398c4ba/result.json)
 
 ![Every screen the model saw, numbered by step; the last one is after the episode](sheets/ContactsAddContact-201-baseline.jpg)
 

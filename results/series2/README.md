@@ -58,7 +58,7 @@ SMS texts approximately (see the [vocabulary](../../docs/evaluation.md#vocabular
 | [raw/](raw/) | The original run files, unchanged (layout as in [results/README.md](../README.md)) |
 
 Videos and full-size screenshots are assets of the
-[v1.1.0 release](https://github.com/felixapel/agentic-ai-group-project/releases/tag/v1.1.0):
+[v1.1.0 release](https://github.com/egyabaah/android-gui-agent/releases/tag/v1.1.0):
 `series2-<phase>-<task>-<seed>-<variant>.webm` and `…-screens.zip`, with `SHA256SUMS`. The
 prefix keeps them apart from the v1.0.0 files of the same cases.
 
@@ -90,6 +90,6 @@ python scripts/episode_pages.py \
   --report results/series2/final/index.json results/series2/confirmation/index.json \
   --runs runs/series2-final runs/series2-confirmation --out results/series2 --series series2 \
   --intro results/series2/episodes-intro.md \
-  --release-url https://github.com/felixapel/agentic-ai-group-project/releases/download/v1.1.0 \
+  --release-url https://github.com/egyabaah/android-gui-agent/releases/download/v1.1.0 \
   --price claude-haiku-5-5 0.10 0.50 --stage-release dist/
 ```
