@@ -39,6 +39,9 @@ live screens, app skills and checks on randomly drawn seeds.
 
 ## What I built
 
+A guided tour of each change, with the problem, the code and what the runs showed:
+[docs/my-contributions.md](docs/my-contributions.md).
+
 **During the course**
 - **Agent memory and completion gate:** an append-only transcript with the model's own earlier
   answers, prompt caching with a stable prefix, a progress list kept by the harness, and, in
