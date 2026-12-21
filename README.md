@@ -195,7 +195,8 @@ Five students: Felix Apel, Fiorella Medina, Emmanuel Gyabaah, Yihan Xue and Gary
 
 ## Licence
 
-No licence is assigned yet.
+The code and documentation are released under the [MIT License](LICENSE), copyright the five team
+members. AndroidWorld, its tasks and verifiers, and the apps it installs keep their own licences.
 
 ## Citation
 
