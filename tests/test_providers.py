@@ -530,6 +530,9 @@ class ProviderTests(unittest.TestCase):
             (action(index=2, x=960, y=2050), {"action_type": "click", "index": 2}, ["x", "y"]),
             (action(index=None, x=960, y=2050), {"action_type": "click", "x": 960, "y": 2050}, []),
             (action(), {"action_type": "click", "index": 0}, []),
+            # qwen3-vl:4b-instruct on Simple SMS Messenger's ✓: x copied into an index that names no element.
+            (action(index=900, x=900, y=150), {"action_type": "click", "x": 900, "y": 150}, ["index"]),
+            (action(index=150, x=900, y=150), {"action_type": "click", "x": 900, "y": 150}, ["index"]),
         ]
         for raw, expected, ignored in cases:
             response = {
@@ -545,6 +548,24 @@ class ProviderTests(unittest.TestCase):
                 decision, metadata = policy.decide("Goal", observation, [])
                 self.assertEqual(decision, expected)
                 self.assertEqual(metadata["ignored_fields"], ignored)
+
+    def test_an_invalid_index_is_refused_unless_it_copies_a_coordinate(self):
+        # Only a copied coordinate turns into a coordinate click: an off-by-one index (3 of 3 elements)
+        # with real coordinates, or a copied index without both coordinates, is still refused.
+        observation = Observation([{"text": "Create contact", "clickable": True, "enabled": True}] * 3)
+        for raw in (action(index=3, x=960, y=2050), action(index=900, x=900), action(index=True, x=1, y=1)):
+            response = {
+                "id": "chat_1",
+                "model": "qwen3.8-27b",
+                "choices": [{"finish_reason": "stop", "message": {"role": "assistant", "content": raw}}],
+            }
+            policy = create_policy("vllm", "qwen3.8-27b")
+            with (
+                self.subTest(raw=raw),
+                patch("gui_agent.providers.http._open_no_redirect", return_value=FakeResponse(response)),
+                self.assertRaisesRegex(ProviderResponseError, "index is not an element"),
+            ):
+                policy.decide("Goal", observation, [])
 
     def test_nullable_fields_use_any_of_which_every_provider_accepts(self):
         # The first Claude Haiku 5.5 probe got HTTP 400: "Enum value 'Contacts' does not match

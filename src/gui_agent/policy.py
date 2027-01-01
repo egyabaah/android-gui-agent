@@ -226,20 +226,30 @@ def action_schema(*, evidence_state=False):
     }
 
 
-def canonical_action(action):
+def canonical_action(action, element_count=None):
     """Keep only the fields the chosen action type uses, as AndroidWorld's JSONAction does.
 
     Strict schemas force every field to be present. Null means "unused" and normalize_action drops it
     before this, but models also put values into fields the action does not use (e.g. text on an
     open_app). Those are dropped, never executed, and returned by name so the caller can report them.
-    An index wins over x/y for a click, because AndroidWorld taps the element then.
+    An index wins over x/y for a click, because AndroidWorld taps the element then. One exception: an
+    index that names no element of the observation (`element_count` elements) and equals x or y is a
+    coordinate copied into the index field, as small models do (index 900, x 900, y 150 for a button at
+    that point), so the click keeps x and y. Any other invalid index is still refused.
     """
     kind = action.get("action_type")
     # Only a string can name a contract: a list or dict (possible in prompt mode) is unhashable, and the
     # TypeError would lose the provider metadata. validate_action then rejects it with a ValueError.
     allowed = set(ACTION_CONTRACTS[kind][0]) if isinstance(kind, str) and kind in ACTION_CONTRACTS else set()
     if kind == "click" and "index" in action:
-        allowed -= {"x", "y"}
+        index, point = action["index"], (action.get("x"), action.get("y"))
+        # type() is int, not isinstance: True == 1 would otherwise count as a copied coordinate.
+        copied = element_count is not None and type(index) is int and not _is_index(index, element_count)
+        copied = copied and index in point
+        if copied and None not in point:
+            allowed -= {"index"}
+        else:
+            allowed -= {"x", "y"}
     kept = {key: value for key, value in action.items() if key == "action_type" or key in allowed}
     return kept, sorted(set(action) - set(kept))
 
@@ -343,7 +353,7 @@ def normalize_action(
         if not isinstance(checklist, list) or not all(_valid_checklist_item(item) for item in checklist):
             raise ValueError("completion_checklist is malformed.")
     action = {key: value for key, value in parsed.items() if value is not None}
-    action, ignored = canonical_action(action)
+    action, ignored = canonical_action(action, len(observation.elements))
     if report is not None:
         report["ignored_fields"] = sorted(set(ignored) | set(extra))
     if action.get("action_type") in TERMINAL_ACTIONS:

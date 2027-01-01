@@ -91,7 +91,8 @@ separate click is needed. A test keeps these lines in step with the schema.
 The schema lists every field as required and nullable, which strict structured output needs.
 Python then keeps only the fields the chosen type uses, as AndroidWorld's `JSONAction` does.
 Dropped fields are recorded as `ignored_fields`, and an element index wins over x/y
-coordinates. `complete` and `infeasible` map to AndroidWorld's `status` action.
+coordinates. The exception is an index that names no element and equals x or y (a
+coordinate copied into the index field): that click keeps x and y. `complete` and `infeasible` map to AndroidWorld's `status` action.
 
 Every action is validated against the current observation:
 
