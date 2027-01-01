@@ -41,8 +41,8 @@ Several things changed at once and each cell is one to three runs, so the gain c
 one change.
 
 **The code of the last round.** The click rule was on a separate branch when I ran these episodes,
-not on `main`. The source code of the last round is identical to commit `cf2e785` of `main` plus
-that rule.
+not on `main`. It is now: the source code of commit `eed5af5` on `main` is identical to the code of
+the last round.
 
 ## Harder tasks
 
@@ -54,12 +54,12 @@ all rounds, Pro Expense in December.
 | `ExpenseAddMultipleFromMarkor` | 10 | 0 |
 | `OsmAndTrack` | 7 | 0 |
 
-- **More time did not help.** The last six of these episodes had up to four hours each instead of
-  one. Two used up their time and four ended after too many refused actions.
+- **More time did not help.** In the last six of these episodes the agent had about 3 hours 12 minutes
+  each instead of 39 minutes. Two used up their time and four ended after too many refused actions.
 - **Context window.** In three earlier episodes, two of them OsmAnd, Ollama refused requests
   because the replayed history was larger than the 32,768-token window. For the last six episodes I
-  made the history fit the window. The refused requests stopped, but the tasks still failed. This
-  change is not part of `main`.
+  made the history fit the window. The refused requests stopped, but the tasks still failed. Neither
+  this change nor the longer time limit is part of `main`, which allows at most one hour.
 - **Repeating itself.** In several episodes the model sent the same action again and again, up to
   37 times in a row.
 
