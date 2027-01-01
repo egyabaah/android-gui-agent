@@ -127,6 +127,9 @@ not in git.
   before the refusal budget, `OsmAndTrack` passed 0 of 2 (both stopped at the 3-error limit, mostly by refused answers and actions) and the
   Expense task 1 of 2
   ([trial runs](docs/emmanuel-extension-results.md)).
+- **Small local model:** Qwen3-VL 4B, running on the Mac through Ollama, passed 8 of 9 runs of the
+  course tasks in the last round (5 of 9 in the first) and none of the two harder tasks
+  ([every run](docs/local-model-results.md)).
 - **Full account:** [refusals-and-evidence-checks.md](docs/refusals-and-evidence-checks.md) and
   [osmand-exploration.md](docs/osmand-exploration.md).
 
