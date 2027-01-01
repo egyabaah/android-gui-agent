@@ -196,6 +196,9 @@ own correct notes, which a skill cannot fix.
   saw, for reading failures step by step.
 - **Mac replication** of Series 2 on an arm64 Mac, and a 32k context window for local Ollama models
   ([mac-replication.md](mac-replication.md)).
+- **Small local model:** Qwen3-VL 4B through Ollama passed 8 of 9 runs of the course tasks in the
+  last round and none of the two harder tasks *(own runs,
+  [local-model-results.md](local-model-results.md))*.
 
 ## How I worked
 
