@@ -30,7 +30,7 @@ live screens, app skills and checks on randomly drawn seeds.
   No advantage was shown.
 - **Harness work:** a separate budget for harmless refusals (two hard-task passes would otherwise
   have been stopped), a code check of the agent's "done" in `evidence_state`, and app skills; the
-  project's offline suite has 415 tests.
+  project's offline suite has 418 tests.
 - **Cost:** the 50 started episodes of the 16 October development runs cost about $2.90
   (estimated from token counts at Anthropic's prompt-cache prices).
 
@@ -164,7 +164,7 @@ git clone https://github.com/egyabaah/android-gui-agent.git
 cd android-gui-agent
 python3 -m venv .venv && source .venv/bin/activate
 python -m pip install -e ".[anthropic]" -r requirements/test-images.txt
-python -B -m unittest discover -s tests      # Ran 415 tests … OK
+python -B -m unittest discover -s tests      # Ran 418 tests … OK
 gui-agent plan --phase final                 # 18 pending rows; 0 model/emulator calls
 ```
 
